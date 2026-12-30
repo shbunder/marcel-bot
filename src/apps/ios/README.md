@@ -446,7 +446,22 @@ the device, so the app starts in it, and forgotten when the device signs out.
 A name, a tone and an AI have one value, whichever door changed them: Marcel's tone saved here is the one "Your
 Marcel" shows under Behaviour, and the other way round.
 
-The file as text is on the Mac only. The family's settings are not on the iPhone yet.
+**The family's settings** are a row under your own, for the owner and parents only (the server names the file `family` for nobody else).
+In the server's own order: each AI account under its name, then each member's settings together.
+
+- **An account**: which AI company it is with, the model behind each of its three levels, whether it costs
+  nothing, and whether the server has its key, which is only shown.
+- **A member**: which account they use, which levels they may use, how many dollars they may spend in a day
+  ("No limit" when empty), and whether Marcel may search the web for them. Each with what a wrong value can do.
+- **"Add an account…"** asks for a name (1 to 20 small letters or digits, starting with a letter), the company,
+  and a model for each level for who wants to give one. What the server refuses stands in the form, in its words.
+- **"Take “work” away…"** asks once, and says who uses the account now. An account in use, and the last one, the
+  server refuses in its own words.
+
+A heading with a member's name comes when the server says whom a setting is about; until then a member's settings
+stand together without one, and each line names the member.
+
+The file as text is on the Mac only.
 
 ### Signing in, and your devices
 

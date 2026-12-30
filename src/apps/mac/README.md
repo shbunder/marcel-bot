@@ -162,6 +162,23 @@ the device, so the app starts in it, and forgotten when the device signs out.
 A name, a tone and an AI have one value, whichever door changed them: saved here, Marcel's show in the
 conversation and a sidekick's on its project at once, and what is saved on another device shows here by itself.
 
+**The family's settings** follow your own on the same page, for the owner and parents only (the server names
+the file `family` for nobody else).
+In the server's own order: each AI account under its name, then each member's settings together.
+
+- **An account**: which AI company it is with, the model behind each of its three levels, whether it costs
+  nothing, and whether the server has its key, which is only shown.
+- **A member**: which account they use, which levels they may use, how many dollars they may spend in a day
+  ("No limit" when empty), and whether Marcel may search the web for them. Each with what a wrong value can do.
+- **"Add an account…"** asks for a name (1 to 20 small letters or digits, starting with a letter), the company,
+  and a model for each level for who wants to give one. What the server refuses stands in the form, in its words.
+- **"Take “work” away…"** asks once, and says who uses the account now. An account in use, and the last one, the
+  server refuses in its own words.
+
+A heading with a member's name comes when the server says whom a setting is about; until then a member's settings
+stand together without one, and each line names the member.
+"As a list" and "As a file" are there for the family's file too.
+
 ## Lent folders
 
 A Mac that is signed in can lend folders to its member's Marcel. "Lent folders" in the list shows them.
@@ -254,11 +271,12 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 67 tests: what the window shows and remembers, what it lends, what
-it reads about itself, and forty-two pictures of the window in light and dark (not signed in, waiting with its
+`make -C src/apps/mac test` runs the window's 68 tests: what the window shows and remembers, what it lends, what
+it reads about itself, and forty-four pictures of the window in light and dark (not signed in, waiting with its
 code, a conversation, the lent folders, the devices, letting a device in, a project, making a project, a folder
 the form refused, a delete that failed, the settings as a list and as a file, a mistake at its line, a file saved
-meanwhile, what the field on top found, what can stand under a setting, many projects, a part
+meanwhile, what the field on top found, a parent's settings with the family's, what can stand under a setting,
+many projects, a part
 folded away, the smallest size).
 Then it runs the 86 tests of `../MarcelLink`: what a lent folder gives and refuses, and the link itself.
 
