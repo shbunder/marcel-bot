@@ -38,6 +38,10 @@ class StandIn:
     starts: dict[str, bool] = field(default_factory=dict[str, bool])
     answers: list[str] | None = None
     lingers: bool = True
+    fails: list[str] = field(default_factory=list[str])
+    """Commands that fail, each once: the beginning of the command."""
+    closes_after: int = 0
+    """How many times launchd still finds an agent after it was taken out."""
     has_uv: bool = True
     changed: str = ''
     ran: list[str] = field(default_factory=list[str])
@@ -48,6 +52,9 @@ class StandIn:
     """What answers on each port: the name of the version."""
     ports: dict[str, int] = field(default_factory=dict[str, int])
     """The port each service that runs has."""
+    closing: int = 0
+    stuck: str | None = None
+    """What goes on answering on a port after a stop, as a program that is slow to close; None: nothing."""
 
     def computer(self, owner: str = '') -> Computer:
         return Computer(
@@ -56,7 +63,7 @@ class StandIn:
             checkout=self.home / 'checkout',
             run=self._run,
             show=self._show,
-            answers=lambda port: port in self.running,
+            answers=self.running.get,
             ask=None if self.answers is None else self._ask,
             say=self.said.append,
             owner=owner,
@@ -77,6 +84,10 @@ class StandIn:
 
     def _run(self, command: Sequence[str], at: Path | None) -> tuple[int, str]:
         self.ran.append(' '.join(command))
+        for failing in self.fails:
+            if self.ran[-1].startswith(failing):
+                self.fails.remove(failing)
+                return 5, 'Input/output error\n'
         program, rest = Path(command[0]).name, list(command[1:])
         if command[0].endswith('/bin/members'):
             return 0, self._members(Path(command[0]), rest)
@@ -132,8 +143,12 @@ class StandIn:
             self._started(Path(rest[-1]).stem)
         if rest[0] == 'bootout':
             name = rest[1].rpartition('/')[2]
+            self.closing = self.closes_after
             if not name.endswith('-backup'):
                 self._stopped(name)
+        if rest[0] == 'print':
+            self.closing -= 1
+            return (0, 'still there') if self.closing >= 0 else (113, 'Could not find service')
         return 0, ''
 
     def _loginctl(self, rest: list[str], at: Path | None) -> tuple[int, str]:
@@ -151,7 +166,10 @@ class StandIn:
 
     def _stopped(self, service: str) -> None:
         if service in self.ports:
-            del self.running[self.ports.pop(service)]
+            port = self.ports.pop(service)
+            del self.running[port]
+            if self.stuck is not None:
+                self.running[port] = self.stuck
 
 
 def edition(name: str, home: Path) -> Edition:
@@ -233,6 +251,7 @@ def test_the_program_reads_the_editions_settings_and_then_this_computers_secrets
         'set -a\n'
         f'. "{program}/settings.env"\n'
         'MARCEL_COMMIT=1a2b3c4d\n'
+        'MARCEL_VERSION=1a2b3c4d-1\n'
         f'[ -f "{secrets}" ] && . "{secrets}"\n'
         'set +a\n'
         f'cd "{program}/versions/1a2b3c4d-1" || exit 1\n'
@@ -296,8 +315,10 @@ def test_on_a_mac_it_is_a_launchd_agent_of_the_user_with_a_nightly_copy(home: Pa
     assert 'RunAtLoad' not in backup
     assert [command for command in box.ran if command.startswith('launchctl')] == [
         'launchctl bootout gui/501/marcel-bot-test',
+        'launchctl print gui/501/marcel-bot-test',
         f'launchctl bootstrap gui/501 {agents}/marcel-bot-test.plist',
         'launchctl bootout gui/501/marcel-bot-test-backup',
+        'launchctl print gui/501/marcel-bot-test-backup',
         f'launchctl bootstrap gui/501 {agents}/marcel-bot-test-backup.plist',
     ]
     assert not (home / '.config' / 'systemd').exists()
@@ -424,13 +445,100 @@ def test_installing_again_runs_the_new_version_keeps_the_data_and_the_one_before
     assert box.said[-4] == 'marcel-bot-test runs version 3c3c3c3c-1 at http://127.0.0.1:7521.'
 
 
-def test_the_same_commit_installed_again_is_a_version_of_its_own(home: Path) -> None:
-    box = StandIn(home)
+@pytest.mark.parametrize('system', SYSTEMS)
+def test_the_same_commit_installed_again_and_again_is_each_time_a_version_of_its_own(
+    home: Path, system: System
+) -> None:
+    """As after each change of a key in the secrets file. Older versions go, so the number is not how many are left."""
+    box = StandIn(home, system)
     install(box.computer(owner='Ann'), edition('test', home))
+
+    for _ in range(4):
+        install(box.computer(), edition('test', home))
+
+    versions = home / '.local' / 'share' / 'marcel-bot-test' / 'versions'
+    assert box.running == {7521: '1a2b3c4d-5'}
+    assert sorted(path.name for path in versions.iterdir()) == ['1a2b3c4d-4', '1a2b3c4d-5']
+
+
+@pytest.mark.parametrize(
+    ('system', 'failing'),
+    [
+        ('linux', 'systemctl --user restart'),
+        ('linux', 'systemctl --user daemon-reload'),
+        ('mac', 'launchctl bootstrap'),
+    ],
+)
+def test_a_new_version_that_cannot_even_be_started_gives_way_to_the_one_before(
+    home: Path, system: System, failing: str
+) -> None:
+    box = StandIn(home, system)
+    install(box.computer(owner='Ann'), edition('test', home))
+    box.commit = '2b2b2b2b'
+    box.fails = [failing]
+    box.said.clear()
+
+    done = main(['install', str(REPO / 'src' / 'editions' / 'test.env')], box.computer())
+
+    program = home / '.local' / 'share' / 'marcel-bot-test'
+    assert done == 1
+    assert box.running == {7521: '1a2b3c4d-1'}
+    assert (program / 'current').resolve() == program / 'versions' / '1a2b3c4d-1'
+    [said] = box.said
+    assert said.startswith(f'Not done: Version 2b2b2b2b-1 could not be started: `{failing}')
+    assert 'Input/output error. The version before it, 1a2b3c4d-1, runs again. Why: ' in said
+
+
+def test_a_first_version_that_cannot_be_started_says_so_and_is_stopped(home: Path) -> None:
+    box = StandIn(home, fails=['systemctl --user restart'])
+
+    assert main(['install', str(REPO / 'src' / 'editions' / 'test.env')], box.computer(owner='Ann')) == 1
+
+    assert box.said == [
+        'Not done: Version 1a2b3c4d-1 could not be started: `systemctl --user restart marcel-bot-test.service` '
+        'failed:\nInput/output error, and there is none before it, so marcel-bot-test is stopped. '
+        'Why: journalctl --user -u marcel-bot-test -n 30'
+    ]
+    assert box.running == {}
+
+
+def test_on_a_mac_an_agent_is_put_in_again_only_once_the_one_before_is_gone(home: Path) -> None:
+    """`launchctl bootout` comes back before the program has closed; putting it in again at once fails."""
+    box = StandIn(home, 'mac', closes_after=3)
+    install(box.computer(owner='Ann'), edition('test', home))
+    box.ran.clear()
 
     install(box.computer(), edition('test', home))
 
-    assert box.running == {7521: '1a2b3c4d-2'}
+    agent = [command for command in box.ran if command.startswith('launchctl') and 'backup' not in command]
+    assert agent == [
+        'launchctl bootout gui/501/marcel-bot-test',
+        *['launchctl print gui/501/marcel-bot-test'] * 4,
+        f'launchctl bootstrap gui/501 {home}/Library/LaunchAgents/marcel-bot-test.plist',
+    ]
+
+
+def test_on_a_mac_an_agent_that_never_goes_is_not_waited_for_forever(home: Path) -> None:
+    box = StandIn(home, 'mac', closes_after=1000)
+
+    install(box.computer(owner='Ann'), edition('test', home))
+
+    assert box.ran.count('launchctl print gui/501/marcel-bot-test') == 20
+
+
+@pytest.mark.parametrize('answering', ['1a2b3c4d-1', '', 'something else'])
+def test_only_the_new_version_answering_counts_as_started(home: Path, answering: str) -> None:
+    """Not the version before that is still closing, nor another program on the port: /health names the version."""
+    box = StandIn(home)
+    install(box.computer(owner='Ann'), edition('test', home))
+    box.commit = '2b2b2b2b'
+    box.starts['2b2b2b2b'] = False
+    box.stuck = answering
+    box.said.clear()
+
+    assert main(['install', str(REPO / 'src' / 'editions' / 'test.env')], box.computer()) == 1
+
+    assert box.said[0].startswith('Not done: Version 2b2b2b2b-1 did not answer within 3 seconds.')
 
 
 @pytest.mark.parametrize('system', SYSTEMS)
@@ -448,7 +556,7 @@ def test_a_new_version_that_does_not_start_gives_way_to_the_one_before(home: Pat
     assert box.running == {7521: '1a2b3c4d-1'}
     assert (program / 'current').resolve() == program / 'versions' / '1a2b3c4d-1'
     assert box.said == [
-        'Not done: Version bad0bad0-1 did not start within 3 seconds. The version before it, 1a2b3c4d-1, '
+        'Not done: Version bad0bad0-1 did not answer within 3 seconds. The version before it, 1a2b3c4d-1, '
         f'runs again. Why: {why}'
     ]
 
@@ -463,7 +571,7 @@ def test_it_says_so_when_the_version_before_does_not_answer_either(home: Path) -
     assert main(['install', str(REPO / 'src' / 'editions' / 'test.env')], box.computer()) == 1
 
     assert box.said == [
-        'Not done: Version bad0bad0-1 did not start within 3 seconds. The version before it, 1a2b3c4d-1, '
+        'Not done: Version bad0bad0-1 did not answer within 3 seconds. The version before it, 1a2b3c4d-1, '
         'was started again but does not answer. Why: journalctl --user -u marcel-bot-test -n 30'
     ]
 
@@ -481,11 +589,11 @@ def test_a_first_version_that_does_not_start_is_stopped_and_says_where_to_look(h
     )
     assert done == 1
     assert box.said == [
-        'Not done: Version 1a2b3c4d-1 did not start within 3 seconds, and there is none before it, so '
+        'Not done: Version 1a2b3c4d-1 did not answer within 3 seconds, and there is none before it, so '
         f'marcel-bot-test is stopped. Why: {why}'
     ]
     stopped = 'systemctl --user disable --now marcel-bot-test.service marcel-bot-test-backup.timer'
-    assert box.ran[-1] == (stopped if system == 'linux' else 'launchctl bootout gui/501/marcel-bot-test-backup')
+    assert box.ran[-1] == (stopped if system == 'linux' else 'launchctl print gui/501/marcel-bot-test-backup')
 
 
 # What is checked first.
@@ -670,6 +778,51 @@ def test_the_real_edition_asks_again_when_the_way_the_data_is_kept_changed(home:
     assert box.running == {7520: runs}
 
 
+@pytest.mark.parametrize('system', SYSTEMS)
+def test_a_version_that_keeps_the_data_in_another_way_and_does_not_start_leaves_nothing_running(
+    home: Path, system: System
+) -> None:
+    """The version before it is not started on data that the new one may have changed: whoever installs puts the
+    copy back first."""
+    box = StandIn(home, system, answers=['yes'])
+    install(box.computer(owner='Ann'), edition('family', home))
+    box.commit, box.data_form, box.starts = '2b2b2b2b', '2', {'2b2b2b2b': False}
+    box.said.clear()
+
+    done = main(['install', str(REPO / 'src' / 'editions' / 'family.env')], box.computer())
+
+    program = home / '.local' / 'share' / 'marcel-bot'
+    why = 'journalctl --user -u marcel-bot -n 30' if system == 'linux' else f'{program}/server.log'
+    assert done == 1
+    assert box.running == {}
+    assert (program / 'current').resolve() == program / 'versions' / '1a2b3c4d-1'
+    assert box.said == [
+        'Backed up to the copies, files: 3',
+        'Not done: Version 2b2b2b2b-1 did not answer within 3 seconds. It keeps the data in another way (from 1 to '
+        '2) and may have changed it, so the version before it, 1a2b3c4d-1, was not started and marcel-bot is '
+        f'stopped. To go back: put the copy in the copies back in {home}/.marcel-bot, then install the commit '
+        f'1a2b3c4d again. Why: {why}',
+    ]
+
+
+def test_the_test_edition_made_no_copy_and_says_so_when_such_a_version_does_not_start(home: Path) -> None:
+    box = StandIn(home)
+    install(box.computer(owner='Ann'), edition('test', home))
+    box.commit, box.data_form, box.fails = '2b2b2b2b', '2', ['systemctl --user restart']
+    box.said.clear()
+
+    assert main(['install', str(REPO / 'src' / 'editions' / 'test.env')], box.computer()) == 1
+
+    assert box.running == {}
+    [said] = box.said
+    assert said.startswith('Not done: Version 2b2b2b2b-1 could not be started: `systemctl --user restart')
+    assert (
+        'It keeps the data in another way (from 1 to 2) and may have changed it, so the version before it, '
+        '1a2b3c4d-1, was not started and marcel-bot-test is stopped. To go back: put a copy from before this '
+        f'install; none was made now back in {home}/.marcel-bot-test, then install the commit 1a2b3c4d again.'
+    ) in said
+
+
 def test_the_real_edition_with_a_question_and_nobody_to_answer_installs_nothing(home: Path) -> None:
     box = StandIn(home, branch='server/install', answers=None)
 
@@ -745,11 +898,15 @@ def test_on_this_computer_a_command_gives_its_code_and_all_it_printed(tmp_path: 
     assert computer.ask is None
 
 
-def test_on_this_computer_a_port_answers_only_when_its_health_does(capsys: pytest.CaptureFixture[str]) -> None:
+def test_on_this_computer_a_port_answers_with_the_version_its_health_names(capsys: pytest.CaptureFixture[str]) -> None:
+    says = [b'{"status": "ok", "version": "1a2b3c4d-1"}', b'{"status": "ok"}', b'["ok"]', b'<p>Another program</p>']
+
     class Health(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            self.send_response(200 if self.path == '/health' else 404)
+            assert self.path == '/health'
+            self.send_response(200)
             self.end_headers()
+            self.wfile.write(says.pop(0))
 
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002  (the library's name)
             pass
@@ -758,12 +915,14 @@ def test_on_this_computer_a_port_answers_only_when_its_health_does(capsys: pytes
     server = HTTPServer(('127.0.0.1', 0), Health)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        assert computer.answers(server.server_port) is True
+        answered = [computer.answers(server.server_port) for _ in range(4)]
     finally:
         server.shutdown()
         server.server_close()
+    # Its version; none named; not what Marcel answers, twice: nothing of Marcel's answers there.
+    assert answered == ['1a2b3c4d-1', '', '', None]
     with refusing() as nobody:
-        assert computer.answers(int(nobody.rpartition(':')[2])) is False
+        assert computer.answers(int(nobody.rpartition(':')[2])) is None
 
     computer.say('One line.')
     assert capsys.readouterr().out == 'One line.\n'

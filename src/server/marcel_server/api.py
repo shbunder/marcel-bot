@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
@@ -453,7 +454,10 @@ def _without_a_token(family: FamilyFile, proofs: Proofs, get_the_app: str) -> AP
 
     @door.get('/health')
     async def health() -> dict[str, str]:
-        return {'status': 'ok'}
+        """That it runs, and for an installed server which version of it: the installer waits for the one it put
+        there (docs/contract.md)."""
+        version = os.environ.get('MARCEL_VERSION')
+        return {'status': 'ok', 'version': version} if version else {'status': 'ok'}
 
     @door.get('/pair')
     async def pairing_link_in_a_browser(language: _InTheirLanguage) -> HTMLResponse:

@@ -299,6 +299,15 @@ def test_a_model_the_model_library_cannot_use_stops_the_start_with_one_sentence(
     )
 
 
+def test_an_installed_server_says_which_version_of_it_answers(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The installer waits for the version it put there, not for whatever answers (docs/contract.md)."""
+    monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
+    monkeypatch.setenv('MARCEL_MODEL', 'test')
+    monkeypatch.setenv('MARCEL_VERSION', '1a2b3c4d-2')
+
+    assert TestClient(build()).get('/health').json() == {'status': 'ok', 'version': '1a2b3c4d-2'}
+
+
 def test_a_family_using_no_anthropic_model_needs_no_anthropic_key(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

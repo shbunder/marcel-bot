@@ -14,6 +14,7 @@ On Linux the service is a systemd user service, on a Mac a launchd agent. The re
 Installing again keeps the data. Taking the server away leaves the data, the copies and the secrets file.
 """
 
+import json
 import os
 import plistlib
 import shutil
@@ -35,6 +36,8 @@ SECRETS_SAY = (
 )
 STARTS_WITHIN = 90.0
 """Seconds a new version may take until it answers."""
+GONE_WITHIN = 20
+"""Seconds a launchd agent may take to be gone once it is taken out."""
 BACKUP_AT = (3, 30)
 """When the nightly copy of the data is made: the hour and the minute."""
 # What a version is made of, in src/server.
@@ -102,16 +105,17 @@ class Computer:
     """The computer the server is installed on, and whoever installs it. The tests give a stand-in.
 
     `checkout`: the top of the repository. `run`: runs a command and gives its exit code and what it printed.
-    `show`: runs a command that prints for whoever installs, straight to their terminal. `answers`: whether the
-    server answers on this port. `ask`: a question for whoever installs; None when nobody can answer. `say`: one
-    line for them. `owner`: the first member's name, when it was given with the command."""
+    `show`: runs a command that prints for whoever installs, straight to their terminal. `answers`: the version of
+    the server that answers on this port, empty when it does not say; None when nothing answers. `ask`: a question
+    for whoever installs; None when nobody can answer. `say`: one line for them. `owner`: the first member's name,
+    when it was given with the command."""
 
     system: System
     home: Path
     checkout: Path
     run: Callable[[Sequence[str], Path | None], tuple[int, str]]
     show: Callable[[Sequence[str]], int]
-    answers: Callable[[int], bool]
+    answers: Callable[[int], str | None]
     ask: Callable[[str], str] | None
     say: Callable[[str], None]
     owner: str = ''
@@ -231,9 +235,18 @@ def _start(computer: Computer, places: Places) -> None:
         computer.do('systemctl', '--user', 'start', f'{service}-backup.timer')
         return
     for file in places.service_files('mac'):
-        # Not there the first time: that it could not be taken out is no failure.
-        computer.try_to('launchctl', 'bootout', f'gui/{computer.uid}/{file.stem}')
+        _take_out(computer, file.stem)
         computer.do('launchctl', 'bootstrap', f'gui/{computer.uid}', str(file))
+
+
+def _take_out(computer: Computer, label: str) -> None:
+    """Takes a launchd agent out and waits until it is gone: the command comes back before the program has closed,
+    and putting it in again too early fails. One that is not there, as the first time, is no failure."""
+    computer.try_to('launchctl', 'bootout', f'gui/{computer.uid}/{label}')
+    for _ in range(GONE_WITHIN):
+        if computer.try_to('launchctl', 'print', f'gui/{computer.uid}/{label}')[0] != 0:
+            return
+        computer.wait(1.0)
 
 
 def _stop(computer: Computer, places: Places) -> None:
@@ -243,17 +256,23 @@ def _stop(computer: Computer, places: Places) -> None:
         computer.try_to('systemctl', '--user', 'disable', '--now', f'{service}.service', f'{service}-backup.timer')
         return
     for file in places.service_files('mac'):
-        computer.try_to('launchctl', 'bootout', f'gui/{computer.uid}/{file.stem}')
+        _take_out(computer, file.stem)
 
 
-def _answers_in_time(computer: Computer, port: int) -> bool:
+def _runs(computer: Computer, places: Places, version: Path) -> str | None:
+    """Starts the service with what `current` points at and waits until that very version answers. None when it
+    does, or why not. Something else that answers on the port, or the version before still closing, is not it."""
+    try:
+        _start(computer, places)
+    except InstallError as failed:
+        return f'could not be started: {failed}'
     waited = 0.0
     while waited < computer.patience:
-        if computer.answers(port):
-            return True
+        if computer.answers(places.edition.port) == version.name:
+            return None
         computer.wait(1.0)
         waited += 1.0
-    return False
+    return f'did not answer within {computer.patience:.0f} seconds'
 
 
 # One version: the code of the last commit, its libraries, and the three programs that start it.
@@ -266,8 +285,9 @@ def _commit(computer: Computer) -> str:
 def _make_version(computer: Computer, places: Places) -> Path:
     """A new folder with the last commit's server, its libraries, and its programs. Nothing runs from it yet."""
     commit = _commit(computer)
-    taken = [path.name for path in places.versions.glob(f'{commit}-*')] if places.versions.is_dir() else []
-    version = places.versions / f'{commit}-{len(taken) + 1}'
+    # One more than the highest there is of this commit: older ones are taken away, so counting them would not do.
+    taken = [int(path.name.rpartition('-')[2]) for path in places.versions.glob(f'{commit}-*')]
+    version = places.versions / f'{commit}-{max(taken, default=0) + 1}'
     version.mkdir(parents=True)
     archive = version / 'code.tar'
     computer.do('git', 'archive', '-o', str(archive), 'HEAD:src/server', *_PARTS, at=computer.checkout)
@@ -288,6 +308,7 @@ def _write_program(file: Path, places: Places, commit: str, program: str) -> Non
         'set -a\n'
         f'. "{places.settings}"\n'
         f'MARCEL_COMMIT={commit}\n'
+        f'MARCEL_VERSION={file.parent.parent.name}\n'
         f'[ -f "{places.edition.secrets}" ] && . "{places.edition.secrets}"\n'
         'set +a\n'
         f'cd "{file.parent.parent}" || exit 1\n'
@@ -347,7 +368,7 @@ def _check(computer: Computer, places: Places) -> None:
         raise InstallError(
             'uv is not installed, and Marcel needs it: see https://docs.astral.sh/uv/ and install again.'
         )
-    if places.running_version() is None and computer.answers(places.edition.port):
+    if places.running_version() is None and computer.answers(places.edition.port) is not None:
         raise InstallError(
             f'Something else answers on port {places.edition.port} already, so {places.edition.service} cannot '
             'have it. Stop that first, or give this edition another port.'
@@ -363,21 +384,25 @@ def _yes(computer: Computer, question: str) -> bool:
     return computer.ask(f'{question} Type yes to go on: ').strip().lower() == 'yes'
 
 
-def _ask_first(computer: Computer, places: Places, version: Path) -> None:
+def _ask_first(computer: Computer, places: Places, version: Path) -> str:
     """For an edition that holds something real: asks before it installs another branch than main, and again when
-    the way the data is kept has changed; and always makes a copy of the data first."""
+    the way the data is kept has changed; and always makes a copy of the data first. Gives where that copy is,
+    empty when there was nothing to copy yet."""
     branch = computer.do('git', 'rev-parse', '--abbrev-ref', 'HEAD', at=computer.checkout).strip()
     if branch != 'main' and not _yes(computer, f'This installs the branch {branch}, not main.'):
         raise InstallError('Nothing was installed.')
     running = places.running_version()
     if running is None:
-        return
+        return ''
     before, after = _data_form(running), _data_form(version)
     if before != after and not _yes(
         computer, f'The way the data is kept changes (from {before} to {after}): going back needs the copy.'
     ):
         raise InstallError('Nothing was installed.')
-    computer.say(computer.do(str(version / 'bin' / 'backup')).strip())
+    made = computer.do(str(version / 'bin' / 'backup')).strip()
+    computer.say(made)
+    # The backup's one line: "Backed up to <folder>, files: <how many>".
+    return made.removeprefix('Backed up to ').rpartition(', files')[0]
 
 
 def _data_form(version: Path) -> str:
@@ -436,11 +461,11 @@ def install(computer: Computer, edition: Edition) -> None:
     before = places.running_version()
     _make_folders(places)
     places.program.mkdir(parents=True, exist_ok=True)
+    places.versions.mkdir(exist_ok=True)
     _write_settings(places)
     version = _make_version(computer, places)
     try:
-        if edition.asks:
-            _ask_first(computer, places, version)
+        copy = _ask_first(computer, places, version) if edition.asks else ''
         added = _first_member(computer, places, version)
     except InstallError:
         shutil.rmtree(version)
@@ -450,9 +475,9 @@ def install(computer: Computer, edition: Edition) -> None:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(content)
     _write_command(places)
-    _start(computer, places)
-    if not _answers_in_time(computer, edition.port):
-        _go_back(computer, places, version, before)
+    why_not = _runs(computer, places, version)
+    if why_not is not None:
+        _go_back(computer, places, Failed(version, why_not, before, copy))
     for old in places.versions.iterdir():
         if old not in (version, before):
             shutil.rmtree(old)
@@ -462,22 +487,39 @@ def install(computer: Computer, edition: Edition) -> None:
     _how_to_pair(computer, places, added)
 
 
-def _go_back(computer: Computer, places: Places, version: Path, before: Path | None) -> None:
-    """The new version did not answer: the one before runs again, or without one, nothing runs. Always an error."""
-    where = f'journalctl --user -u {places.edition.service} -n 30' if computer.system == 'linux' else str(places.log)
+@dataclass(frozen=True)
+class Failed:
+    """A new version that does not run. `why`: in words. `before`: the version that ran until now, if any.
+    `copy`: where the copy of the data is that was made first, empty when none was."""
+
+    version: Path
+    why: str
+    before: Path | None
+    copy: str
+
+
+def _go_back(computer: Computer, places: Places, failed: Failed) -> None:
+    """The new version does not run: the one before runs again, or without one, nothing runs. And nothing runs when
+    the new one changed the way the data is kept: the one before is not started on data it may not know. Always an
+    error."""
+    service, before = places.edition.service, failed.before
+    log = f'journalctl --user -u {service} -n 30' if computer.system == 'linux' else str(places.log)
+    said = f'Version {failed.version.name} {failed.why}'
     if before is None or not before.is_dir():
         _stop(computer, places)
-        raise InstallError(
-            f'Version {version.name} did not start within {computer.patience:.0f} seconds, and there is none '
-            f'before it, so {places.edition.service} is stopped. Why: {where}'
-        )
+        raise InstallError(f'{said}, and there is none before it, so {service} is stopped. Why: {log}')
     _point_at(places, before)
-    _start(computer, places)
-    back = 'runs again' if _answers_in_time(computer, places.edition.port) else 'was started again but does not answer'
-    raise InstallError(
-        f'Version {version.name} did not start within {computer.patience:.0f} seconds. '
-        f'The version before it, {before.name}, {back}. Why: {where}'
-    )
+    was, now = _data_form(before), _data_form(failed.version)
+    if was != now:
+        _stop(computer, places)
+        copy = f'the copy in {failed.copy}' if failed.copy else 'a copy from before this install; none was made now'
+        raise InstallError(
+            f'{said}. It keeps the data in another way (from {was} to {now}) and may have changed it, so the '
+            f'version before it, {before.name}, was not started and {service} is stopped. To go back: put {copy} '
+            f'back in {places.edition.data}, then install the commit {before.name.rpartition("-")[0]} again. Why: {log}'
+        )
+    back = 'runs again' if _runs(computer, places, before) is None else 'was started again but does not answer'
+    raise InstallError(f'{said}. The version before it, {before.name}, {back}. Why: {log}')
 
 
 def uninstall(computer: Computer, edition: Edition) -> None:
@@ -504,12 +546,13 @@ def _run(command: Sequence[str], at: Path | None) -> tuple[int, str]:
     return done.returncode, done.stdout + done.stderr
 
 
-def _answers(port: int) -> bool:
+def _answers(port: int) -> str | None:
     try:
         with urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=2) as answer:
-            return answer.status == 200
-    except (urllib.error.URLError, OSError):
-        return False
+            said = json.loads(answer.read())
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    return str(said.get('version', '')) if isinstance(said, dict) else ''
 
 
 def this_computer(checkout: Path) -> Computer:

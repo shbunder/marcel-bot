@@ -22,8 +22,13 @@ the copies and the secrets are.
    Every night at 03:30 it makes a copy of the data.
 5. Last, it shows the link that pairs your first device, in a terminal also as a code to scan.
 
-Installing again puts the new version in place and keeps the data. When the new version does not answer within 90
-seconds, the version before runs again and the command ends with an error that says where the log is.
+Installing again puts the new version in place and keeps the data. The command waits until the new version itself
+answers: the server names its version at `/health`. When it cannot be started, or does not answer within 90 seconds,
+the version before runs again and the command ends with an error that says where the log is.
+
+One case is different: the new version keeps the data in another way (the number in `src/server/data-form`) and does
+not start. It may have changed the data, so the version before is not started and the service stays stopped. The
+error says which copy to put back in the data folder and which commit to install again.
 
 The real edition is careful: from another branch than `main` it asks first, it makes a copy of the data before a new
 version starts, and it asks again when the way the data is kept has changed (the number in `src/server/data-form`).
@@ -42,6 +47,11 @@ version starts, and it asks again when the way the data is kept has changed (the
 - **The log**: `journalctl --user -u <service>` on Linux, `~/.local/share/<service>/server.log` on a Mac.
 - **On Linux** a user's services stop when they log out, unless lingering is on. The command says so when it is
   off, with the one line that turns it on.
+
+## What was tried
+
+On Linux the command was run for real, with the test edition. The Mac half (launchd) is tested only against a
+stand-in for the computer: it has not run on a Mac yet.
 
 ## Taking it away
 
