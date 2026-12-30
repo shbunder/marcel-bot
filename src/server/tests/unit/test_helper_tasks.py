@@ -5,6 +5,7 @@ the same for any group marked for a helper. The browser itself is tested in the 
 """
 
 import asyncio
+import itertools
 import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Generator, Mapping, Sequence
@@ -147,6 +148,8 @@ class Script:
 
     def __init__(self, *, marcel: Sequence[Reply], helper: Sequence[Reply]) -> None:
         self._marcel, self._helper = iter(marcel), iter(helper)
+        self._replies = itertools.count(1)
+        """Each reply's own number, so no two calls share an id, as with a real model."""
         self.helper_saw: list[list[ModelMessage]] = []
         self.marcel_saw: list[list[ModelMessage]] = []
         self.helper_told: list[str] = []
@@ -176,12 +179,11 @@ class Script:
                 yield said
                 return
             calls = [said] if isinstance(said, tuple) else said
+            reply = next(self._replies)
             if len(self.helper_saw) and 'garden_look' in offered:
                 yield f'Step {len(self.helper_saw)}.'
             yield {
-                at: DeltaToolCall(
-                    name=name, json_args=json.dumps(arguments), tool_call_id=f'{name}-{id(messages)}-{at}'
-                )
+                at: DeltaToolCall(name=name, json_args=json.dumps(arguments), tool_call_id=f'{name}-{reply}-{at}')
                 for at, (name, arguments) in enumerate(calls)
             }
 
