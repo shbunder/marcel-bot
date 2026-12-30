@@ -724,7 +724,7 @@ server on the same machine.
 
 ## Tests
 
-`make -C src/apps/ios test` runs 1,426 tests in six packages:
+`make -C src/apps/ios test` runs 1,425 tests in six packages:
 
 | Package | Tests | What they cover |
 |---|---|---|
