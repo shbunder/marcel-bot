@@ -3,7 +3,7 @@
 import asyncio
 import shutil
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -29,7 +29,7 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.usage import RequestUsage
 from pydantic_ai_harness.conversation_store import SqliteConversationStore
 from pydantic_ai_harness.memory import InMemoryMemoryStore
@@ -51,7 +51,7 @@ from marcel_server.history import for_the_app
 from marcel_server.job_runs import job_note_in
 from marcel_server.side_chats import where_it_stood
 from marcel_server.summaries import SUMMARY_INSTRUCTIONS, last_sent, window_of
-from tests.support.app_driver import AppDriver, start_marcel
+from tests.support.app_driver import AppDriver, events_in, start_marcel
 from tests.unit.test_kept_files import KEPT
 
 pytestmark = pytest.mark.anyio
@@ -852,6 +852,96 @@ def test_the_apps_turns_continue_from_the_summary_and_the_app_shows_every_messag
     said = [str(message['content']).split(' words')[0] for message in shown['messages'] if message['role'] == 'user']
     assert said == [f'message {number}' for number in range(10)] + ['the new message', 'and one more', 'and another']
     assert {message['role'] for message in shown['messages']} == {'user', 'assistant'}
+
+
+ANNS_APP = {'Authorization': 'Bearer ann-app-token'}
+
+
+def _shown_once(marcel: AppDriver, *later: str) -> list[dict[str, Any]]:
+    """What the app shows of Ann's conversation, having checked that each message of hers is there once: the ten it
+    began with, then `later`. And that the whole conversation, as kept, holds each of them once too."""
+    shown = marcel.client.get('/conversation', headers=ANNS_APP).json()['messages']
+    said = [str(message['content']).split(' words')[0] for message in shown if message['role'] == 'user']
+    assert said == [f'message {number}' for number in range(10)] + list(later)
+    whole = asyncio.run(_whole(marcel.conversations))
+    for once in ['message 0 ', 'message 9 ']:
+        assert whole.count(once) == 1, once
+    for once in later:
+        # As a line of its own: Marcel's answer repeats it.
+        assert whole.split('\n').count(once) == 1, once
+    return shown
+
+
+def test_a_turn_that_writes_a_summary_and_ends_in_a_question_keeps_each_once_and_the_yes_is_carried_out() -> None:
+    async def wants_to_mail(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[DeltaToolCalls]:
+        yield {0: DeltaToolCall(name='send_mail', json_args='{"to": "luca@example.com"}')}
+
+    with start_marcel(GPT_5, window=400_000) as marcel:
+        asyncio.run(_seeded(marcel.conversations, _exchanges(10, sent_last=270_000)))
+        asking = FunctionModel(marcel.model.answer, stream_function=wants_to_mail, profile={'context_window': 400_000})
+        with marcel.agent.override(model=asking):
+            asked = marcel.post_turn('Mail the plumber', token='ann-app-token')
+        marcel.saw('ann', asked.text)
+        outcome = events_in(asked.text)[-1]['outcome']
+        assert outcome['type'] == 'interrupt', outcome
+        [question] = outcome['interrupts']
+        written = len([sent for instructions, sent in marcel.model.sent if asks_for_a_summary(instructions)])
+        kept_with_the_question = asyncio.run(_whole(marcel.conversations))
+
+        last = marcel.answer('ann', question['id'], approve=True)
+        _shown_once(marcel, 'Mail the plumber')
+        whole = asyncio.run(_whole(marcel.conversations))
+        said_next = marcel.say('ann', 'and one more')
+
+    assert written == 1
+    assert kept_with_the_question.count('Heard 1.') == 1, 'the summary, once'
+    assert last['type'] == 'RUN_FINISHED'
+    assert marcel.outbox == ['luca@example.com']
+    assert whole.count('Heard 1.') == 1
+    assert whole.startswith(kept_with_the_question)
+    summaries, answered = _summaries_and_answers(marcel)
+    assert len(summaries) == 1
+    # The yes and the message after it went on from the summary.
+    for later in answered:
+        assert isinstance(later[0].parts[0], CompactionPart)
+        assert 'message 0 ' not in _texts(later)
+    assert said_next.endswith('Last: and one more')
+
+
+def test_a_turn_stopped_after_its_summary_was_written_keeps_the_message_once_and_the_next_one_is_answered() -> None:
+    with start_marcel(GPT_5, window=400_000) as marcel:
+        asyncio.run(_seeded(marcel.conversations, _exchanges(10, sent_last=270_000)))
+        first_words = marcel.say_and_lose_the_connection('ann', 'Tell me a long story', marcel_finishes=False)
+        summaries, _ = _summaries_and_answers(marcel)
+        assert (len(summaries), first_words) == (1, 'Heard 2. ')
+
+        assert marcel.client.post('/agent/stop', headers=ANNS_APP).status_code == 204
+        shown = _shown_once(marcel, 'Tell me a long story')
+        said_next = marcel.say('ann', 'A short one then')
+        _shown_once(marcel, 'Tell me a long story', 'A short one then')
+        # The summary of the stopped turn is not kept: only what the turn itself wrote is. The next message is sent
+        # with every message again, as before the summary, and a new summary waits for what that answer says it cost.
+        assert len(_summaries_and_answers(marcel)[0]) == 1
+
+    assert (shown[-1]['role'], shown[-1]['content'], shown[-1].get('stopped')) == ('assistant', 'Heard 2. ', True)
+    assert said_next == 'Heard 12. Last: A short one then'
+
+
+def test_a_turn_that_fails_after_its_summary_was_written_keeps_nothing_and_the_next_message_is_answered() -> None:
+    with start_marcel(GPT_5, window=400_000) as marcel:
+        asyncio.run(_seeded(marcel.conversations, _exchanges(10, sent_last=270_000)))
+        marcel.model.break_next_reply()
+        failed = marcel.post_turn('Tell me a long story', token='ann-app-token')
+        summaries, _ = _summaries_and_answers(marcel)
+        assert len(summaries) == 1
+        assert events_in(failed.text)[-1]['type'] == 'RUN_ERROR'
+
+        # A turn that failed keeps nothing, with a summary as without one: the app shows the message as not answered.
+        _shown_once(marcel)
+        said_next = marcel.say('ann', 'A short one then')
+        _shown_once(marcel, 'A short one then')
+
+    assert said_next.endswith('Last: A short one then')
 
 
 def _summarised_once_then(marcel: AppDriver) -> None:
