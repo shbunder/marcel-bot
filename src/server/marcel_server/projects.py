@@ -179,6 +179,16 @@ def folders_from(given: object, macs: Sequence[str], gone: Sequence[str] = ()) -
     return tuple(folders)
 
 
+def _with_folders(project: Project, given: object, macs: Sequence[str]) -> Project:
+    """The project with the folders given. A folder of a device that is no Mac of the member any more is left out."""
+    gone = [folder.device for folder in project.folders if folder.device not in macs]
+    folders = folders_from(given, macs, gone)
+    devices = {folder.device for folder in folders}
+    # What waited for a device that lends nothing any more is dropped.
+    waiting = tuple(one for one in project.waiting if one.device in devices)
+    return replace(project, folders=folders, waiting=waiting)
+
+
 class Projects:
     """Every member's projects. `members_dir`: the folder that holds each member's own folder. `now`: the clock."""
 
@@ -230,12 +240,7 @@ class Projects:
             if 'sidekick' in given:
                 project = replace(project, sidekick=sidekick_from(given['sidekick']))
             if 'folders' in given:
-                gone = [folder.device for folder in project.folders if folder.device not in macs]
-                folders = folders_from(given['folders'], macs, gone)
-                devices = {folder.device for folder in folders}
-                # What waited for a device that lends nothing any more is dropped.
-                waiting = tuple(one for one in project.waiting if one.device in devices)
-                project = replace(project, folders=folders, waiting=waiting)
+                project = _with_folders(project, given['folders'], macs)
             self._replace(member_id, project)
         return project
 
