@@ -164,16 +164,18 @@ conversation and a sidekick's on its project at once, and what is saved on anoth
 
 **The family's settings** follow your own on the same page, for the owner and parents only (the server names
 the file `family` for nobody else).
-In the server's own order: each AI account under its name, then each member's settings together.
+The page shows first what most parents change, for each member: how many dollars they may spend in a day ("No
+limit" when empty) and whether Marcel may search the web for them, each with what a wrong value can do; and
+whatever was changed. "And 9 more" shows the rest on the same page, in the server's own order:
 
-- **An account**: which AI company it is with, the model behind each of its three levels, whether it costs
-  nothing, and whether the server has its key, which is only shown.
-- **A member**: which account they use, which levels they may use, how many dollars they may spend in a day
-  ("No limit" when empty), and whether Marcel may search the web for them. Each with what a wrong value can do.
-- **"Add an account…"** asks for a name (1 to 20 small letters or digits, starting with a letter), the company,
-  and a model for each level for who wants to give one. What the server refuses stands in the form, in its words.
+- **An account**, under its name: which AI company it is with, the model behind each of its three levels, whether
+  it costs nothing, and whether the server has its key, which is only shown.
+- **A member's** account and the levels they may use.
 - **"Take “work” away…"** asks once, and says who uses the account now. An account in use, and the last one, the
   server refuses in its own words.
+- **"Add an account…"** opens a page of its own: a name (1 to 20 small letters or digits, starting with a letter),
+  the company, and a model for each level for who wants to give one. What the server refuses stands there, above
+  the button, in its words.
 
 A heading with a member's name comes when the server says whom a setting is about; until then a member's settings
 stand together without one, and each line names the member.
