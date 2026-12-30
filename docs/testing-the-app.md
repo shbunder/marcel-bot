@@ -267,11 +267,12 @@ real MCP server over the WebSocket of `docs/contract.md`, and offers the tools o
 
 ```sh
 cd src/server && uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7466 \
-    --token <app token> --kind mac --folder ~/some/folder
+    --token=<app token> --kind mac --folder ~/some/folder
 ```
 
 The token is the one a device got when it signed in (`token` from `POST /pair`, `access_token` from `POST /token`),
-and `--kind` must be the kind that device signed in as. A `mac` lends each `--folder`, read only; an `iphone` gives a
+and `--kind` must be the kind that device signed in as. Write the token in one word with its option, `--token=…`:
+a token can begin with a dash, and as a word of its own it is then taken for an option. A `mac` lends each `--folder`, read only; an `iphone` gives a
 made-up place. It says when the link opens and closes, opens it again as an app does, and stops when the device is
 signed out. `GET /devices` then shows the device `on` with what it offers.
 

@@ -4,6 +4,7 @@ and the backend is a stand-in too. The gate is tested with real sockets on this 
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import os
@@ -945,9 +946,9 @@ class AMacTheStandInPlays(unittest.TestCase):
         with self.assertRaisesRegex(journeys.Failed, "did not say which Mac"):
             journeys.StandInMac.let_in("Pair the app first: a new device is let in by one that is signed in.")
 
-    def mac(self, backend=None):
-        mac = journeys.StandInMac(backend or mock.Mock(port=50123), "MacBook", "dev_a1b2c3d4", "the-macs-token",
-                                  "Garden plans", {"quote.txt": "Stones: 1,240 euros\n"}, os.devnull)
+    def mac(self, backend=None, token="the-macs-token", log=os.devnull):
+        mac = journeys.StandInMac(backend or mock.Mock(port=50123), "MacBook", "dev_a1b2c3d4", token,
+                                  "Garden plans", {"quote.txt": "Stones: 1,240 euros\n"}, log)
         self.addCleanup(mac.stop)
         return mac
 
@@ -983,7 +984,7 @@ class AMacTheStandInPlays(unittest.TestCase):
             mac.on()
         self.assertEqual(len(started), 1, "a Mac that is on is not started again")
         self.assertEqual(started[0][2:], ["python", "-m", "tests.support.stand_in_device", "--server",
-                                          "http://127.0.0.1:50123", "--token", "the-macs-token", "--kind", "mac",
+                                          "http://127.0.0.1:50123", "--token=the-macs-token", "--kind", "mac",
                                           "--folder", mac.lent])
         process = mac.process
         backend.asked.return_value = {"devices": [{"id": "dev_a1b2c3d4", "on": False}]}
@@ -993,6 +994,47 @@ class AMacTheStandInPlays(unittest.TestCase):
         top = mac.top
         mac.stop()
         self.assertFalse(os.path.exists(top), "its folder is still there")
+
+    def test_a_token_that_starts_with_a_dash_is_still_read_as_the_token(self):
+        """A token is random letters, digits, `-` and `_`, so about one in sixty-four starts with a dash. Given as a
+        word of its own after `--token`, the stand-in device takes it for an option and stops: "expected one
+        argument". The Mac then never comes on (journey 28, twice)."""
+        backend = mock.Mock(port=50123)
+        mac = self.mac(backend, token="-Zq_x7")
+        started = []
+        popen = subprocess.Popen
+
+        def recorded(command, **options):
+            started.append(command)
+            return popen([sys.executable, "-c", "import time; time.sleep(60)"], **options)
+
+        backend.asked.return_value = {"devices": [{"id": "dev_a1b2c3d4", "on": True}]}
+        with mock.patch.object(subprocess, "Popen", recorded), mock.patch.object(journeys, "AGENT", os.getcwd()):
+            mac.on()
+        # As the stand-in device reads its arguments (src/server/tests/support/stand_in_device.py).
+        reads = argparse.ArgumentParser(exit_on_error=False)
+        reads.add_argument("--server", required=True)
+        reads.add_argument("--token", required=True)
+        reads.add_argument("--kind", choices=("mac", "iphone"), default="mac")
+        reads.add_argument("--folder")
+        read = reads.parse_args(started[0][5:])
+        self.assertEqual(read.token, "-Zq_x7")
+        self.assertEqual(read.folder, mac.lent)
+
+    def test_a_mac_whose_program_stops_as_it_starts_says_what_it_said_and_does_not_wait(self):
+        backend = mock.Mock(port=50123)
+        log = os.path.join(tempfile.mkdtemp(), "mac.log")
+        mac = self.mac(backend, log=log)
+        backend.asked.return_value = {"devices": [{"id": "dev_a1b2c3d4", "on": False}]}
+        popen = subprocess.Popen
+        stops = [sys.executable, "-c", "import sys; print('error: argument --token: expected one argument'); sys.exit(2)"]
+        began = time.monotonic()
+        with mock.patch.object(subprocess, "Popen", lambda command, **options: popen(stops, **options)), \
+                mock.patch.object(journeys, "AGENT", os.getcwd()), mock.patch.object(journeys, "MAC_ON", 30.0):
+            with self.assertRaisesRegex(journeys.Failed, "(?s)MacBook stopped as it started.*expected one argument") as failed:
+                mac.on()
+        self.assertLess(time.monotonic() - began, 10.0, "it waited as if the Mac could still come on")
+        self.assertNotIn("is not on after", str(failed.exception))
 
     def test_a_mac_that_does_not_come_on_stops_the_journey(self):
         backend = mock.Mock(port=50123)

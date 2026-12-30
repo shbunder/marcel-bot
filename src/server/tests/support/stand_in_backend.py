@@ -52,7 +52,7 @@ A Mac to switch on and off beside it, from the command line. First let one in as
 
 That prints the Mac's id and app token, and the command that starts the stand-in device with a folder to lend:
 
-    uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7466 --token <app token> \\
+    uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7466 --token=<app token> \\
         --kind mac --folder ~/some/folder
 
 While that runs the Mac is on; stop it (Ctrl-C) and the Mac is off; start it again and it is back. A project
@@ -416,7 +416,8 @@ def _how_to_start(member: Member, token: str, port: int) -> str:
         f'The Mac is let in. Its id: {member.phones[-1].device}\n'
         f'Its app token: {token}\n'
         'Start it with a folder to lend; while it runs the Mac is on:\n'
-        f'  uv run python -m tests.support.stand_in_device --server http://{HOST}:{port} --token {token} '
+        # The token in one word with its option: one that begins with a dash is otherwise taken for an option.
+        f'  uv run python -m tests.support.stand_in_device --server http://{HOST}:{port} --token={token} '
         '--kind mac --folder <a folder>\n'
     )
 
