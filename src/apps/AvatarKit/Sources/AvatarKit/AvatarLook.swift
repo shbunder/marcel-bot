@@ -49,6 +49,10 @@ public struct AvatarLook: Hashable, Sendable {
         return AvatarLook(code: recipe.name, recipe: recipe)
     }
 
+    /// The look of a recipe as it is written, also when it breaks a rule of the picture: only for a drawing the AI is
+    /// asked to mend, never for an avatar a member sees.
+    static func asWritten(_ recipe: AvatarRecipe) -> AvatarLook { AvatarLook(code: recipe.name, recipe: recipe) }
+
     /// Whether this is the stand-in rather than one of the animals.
     public var isStandIn: Bool { recipe == nil }
 

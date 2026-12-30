@@ -41,7 +41,8 @@ final class AvatarRecipeTests: XCTestCase {
     /// The contract's example of a drawing: its recipe is one the app draws, with nothing to mend.
     func testTheContractsExampleOfADrawingIsARecipeTheAppDraws() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("contract/avatar_drawing.json")
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("contract/avatar_drawing.json")
         let drawing = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         let recipe = try XCTUnwrap(drawing["recipe"])
         let json = String(decoding: try JSONSerialization.data(withJSONObject: recipe), as: UTF8.self)

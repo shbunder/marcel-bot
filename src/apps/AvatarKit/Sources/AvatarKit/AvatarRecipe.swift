@@ -73,11 +73,29 @@ private func blobRows(_ width: Int, _ height: Int, _ letter: Character, _ top: [
 extension AvatarRecipe {
     /// Reads a recipe. Throws when the data is not JSON, is another version, or breaks a rule of the picture.
     static func read(_ data: Data) throws -> AvatarRecipe {
+        let (recipe, eyes) = try parsed(data)
+        if let first = recipe.brokenRules(eyes: eyes).first { throw RecipeError.breaksRule(first.rule) }
+        return recipe
+    }
+
+    /// Whether this is the name of an avatar: a ready-made one's, small letters only (`frog`), or one of a member's
+    /// own, `own-` and the 1 to 40 small letters or digits the server gave it (docs/contract.md, "Avatars").
+    static func isName(_ name: String) -> Bool {
+        let letters: ClosedRange<Character> = "a"..."z", digits: ClosedRange<Character> = "0"..."9"
+        if name.hasPrefix("own-") { // not shown: the form of a name
+            let id = name.dropFirst(4)
+            return (1...40).contains(id.count) && id.allSatisfy { letters.contains($0) || digits.contains($0) }
+        }
+        return !name.isEmpty && name.allSatisfy { letters.contains($0) }
+    }
+
+    /// The recipe as it is written, before the rules of the picture are run on it, with where its eyes are.
+    static func parsed(_ data: Data) throws -> (AvatarRecipe, eyes: [AvatarAnimal.Place]) {
         guard let object = try? JSONSerialization.jsonObject(with: data), let json = object as? [String: Any]
         else { throw RecipeError.notJSON }
         guard json["version"] as? Int == version else { throw RecipeError.wrongVersion }
         let name = try text(json, "name")
-        guard !name.isEmpty, name.allSatisfy({ ("a"..."z").contains($0) }) else { throw RecipeError.badField("name") }
+        guard isName(name) else { throw RecipeError.badField("name") }
         let words = try text(json, "words")
         let colours = try dictionary(json, "colours")
         let main = try colour(try text(colours, "main"))
@@ -129,24 +147,39 @@ extension AvatarRecipe {
             paws: (json["arms"] as? Bool ?? true) ? recipeInk("b") : nil,
             twitches: parts.contains { $0.tag == .ear },
             wags: parts.contains { $0.tag != nil })
-        let recipe = AvatarRecipe(name: name, words: words, main: main, animal: animal, light: light, dark: dark)
-        try recipe.checkRules(eyes: [eyeL, eyeR], main: main, palette: light)
-        return recipe
+        return (AvatarRecipe(name: name, words: words, main: main, animal: animal, light: light, dark: dark), [eyeL, eyeR])
+    }
+
+    /// One rule of the picture that a recipe breaks: its short name, and a sentence for the AI that says where.
+    struct Broken: Equatable {
+        var rule: String
+        var says: String
     }
 
     /// The rules of the picture, run on the drawing itself: nothing cut off, standing or hopping; one piece; each eye on
     /// one surface that the dark eye shows on; the main colour shows on the dark background; 10 accessory pixels.
-    private func checkRules(eyes: [AvatarAnimal.Place], main: AvatarColour, palette: AvatarPalette) throws {
+    /// Every rule that is broken, in this order, and none twice: the AI that mends a drawing gets them all at once.
+    func brokenRules(eyes: [AvatarAnimal.Place]) -> [Broken] {
+        // not shown: everything in this function is a rule's short name for the tests, or a sentence for the AI
+        var broken: [Broken] = []
+        let palette = light
         let still = AvatarRecipe.picture(animal.parts, dy: 0), hop = AvatarRecipe.picture(animal.parts, dy: -1)
-        // not shown: a broken rule, for the tests; the app shows the stand-in
-        guard still.lost == 0, hop.lost == 0 else { throw RecipeError.breaksRule("cut off") }
+        if still.lost > 0 || hop.lost > 0 {
+            let lost = max(still.lost, hop.lost) // not shown: for the AI
+            broken.append(Broken(rule: "cut off", says: "\(lost) pixels are cut off at the edge of the canvas, standing or in the one-pixel hop: move or shrink the parts so that all of them stay inside.")) // not shown: for the AI
+        }
+        var below: (x: Int, y: Int)?
         for index in still.inks.indices where still.inks[index] != empty && still.inks[index] != ink("S") {
             let y = index / PixelCanvas.size - 8
-            // not shown: a broken rule, for the tests; the app shows the stand-in
-            if y >= PixelCanvas.box { throw RecipeError.breaksRule("below the ground line") }
+            if y >= PixelCanvas.box, below == nil { below = (index % PixelCanvas.size - 5, y) }
         }
-        // not shown: a broken rule, for the tests; the app shows the stand-in
-        guard AvatarRecipe.islands(in: still) == 1 else { throw RecipeError.breaksRule("more than one piece") }
+        if let below {
+            broken.append(Broken(rule: "below the ground line", says: "A pixel at [\(below.x), \(below.y)] lies below the ground line: every y must be under \(PixelCanvas.box).")) // not shown: for the AI
+        }
+        let pieces = AvatarRecipe.islands(in: still)
+        if pieces != 1 {
+            broken.append(Broken(rule: "more than one piece", says: "The animal is in \(pieces) pieces: every part must touch another part.")) // not shown: for the AI
+        }
         let outline = palette.colour(of: ink("o"))
         // an eye may run over hair (owner, 2026-12-21), on any avatar; anything else under it is one surface
         let hair = AvatarRecipe.picture(animal.parts.filter(\.hair), dy: 0)
@@ -159,18 +192,23 @@ extension AvatarRecipe {
             } }
             guard body.count <= 1, !body.contains(empty), !body.contains(ink("o")), !body.contains(ink("S")),
                   let found = body.first ?? onHair.first
-            // not shown: a broken rule, for the tests; the app shows the stand-in
-            else { throw RecipeError.breaksRule("an eye does not sit on one surface") }
-            guard contrast(palette.colour(of: found), outline) >= 3 else {
-                // not shown: a broken rule, for the tests; the app shows the stand-in
-                throw RecipeError.breaksRule("an eye is hard to see")
+            else {
+                broken.append(Broken(rule: "an eye does not sit on one surface", says: "The eye at [\(eye.x), \(eye.y)] does not sit on one surface: the 2 by 3 pixels under it must be one colour of the head, not an outline, not empty.")) // not shown: for the AI
+                continue
+            }
+            if contrast(palette.colour(of: found), outline) < 3 {
+                broken.append(Broken(rule: "an eye is hard to see", says: "The eye at [\(eye.x), \(eye.y)] is hard to see: the colour under it is too dark for the dark eye.")) // not shown: for the AI
             }
         }
-        // not shown: a broken rule, for the tests; the app shows the stand-in
-        guard contrast(main, AvatarColour(hex: 0x262425)) >= 3 else { throw RecipeError.breaksRule("main colour too dark") }
+        if contrast(main, AvatarColour(hex: 0x262425)) < 3 {
+            let hex = String(format: "#%02x%02x%02x", main.red, main.green, main.blue) // not shown: a colour as the recipe writes it
+            broken.append(Broken(rule: "main colour too dark", says: "The main colour \(hex) is too dark to show on the dark background: choose a lighter one.")) // not shown: for the AI
+        }
         let accessoryPixels = still.inks.filter { $0 == ink("a") || $0 == ink("A") }.count
-        // not shown: a broken rule, for the tests; the app shows the stand-in
-        guard accessoryPixels >= 10 else { throw RecipeError.breaksRule("too few accessory pixels") }
+        if accessoryPixels < 10 {
+            broken.append(Broken(rule: "too few accessory pixels", says: "Only \(accessoryPixels) pixels of the accessory show; at least 10 must: move it where nothing covers it.")) // not shown: for the AI
+        }
+        return broken
     }
 
     /// The parts drawn, with the same outline and no shade, as the picture is drawn.
