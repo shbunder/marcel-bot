@@ -120,12 +120,40 @@ that passed, and only their tap chooses one. Marcel and the sidekicks have no to
 
 | Request | Answer |
 |---|---|
-| `POST /avatar-drawings` | Body `{"words": "a grey mouse with a red bow"}`, at most 300 characters. To change an avatar of your own, also `from`: its recipe. `201` with `{"id", "words", "try": 1, "recipe"}` |
-| `POST /avatar-drawings/{id}/again` | Body `{"faults": ["<each rule it breaks, and where>"], "picture": "<PNG as base64, or null>"}`. The whole drawing made again, with the next `try`. `409` after the third |
+| `POST /avatar-drawings` | Body `{"request": "<1 to 40 small letters or digits the app makes up>", "words": "a grey mouse with a red bow"}`, `words` at most 300 characters. To change an avatar of your own, also `from`: its recipe. `201` with `{"id", "words", "try": 1, "recipe"}` |
+| `POST /avatar-drawings/{id}/again` | Body `{"try": <the try the faults are about>, "faults": ["<each rule it breaks, and where>"], "picture": "<PNG as base64, or null>"}`. The whole drawing made again, with the next `try`. `409` after the third |
 | `GET /avatar-drawings/{id}` | The drawing as it stands, so an app that was closed goes on without paying again. Kept for a day |
 
 The member gets up to three drawings to choose from: three times `POST /avatar-drawings`. The choice is saved with
 `PATCH /assistant` or with the project. What a drawing costs counts in the member's daily limit.
+
+Both requests are safe to send twice, because one try can take a minute and an app may be stopped meanwhile:
+
+- The same member with the same `request` gets the same drawing: `200` with it as it stands when it is there, and
+  when it is being made the answer waits for it. The AI is never asked a second time. The same `request` with other
+  `words` or another `from`: `409`.
+- `again` names the `try` its faults are about. When the drawing is at a later try already: `200` with the drawing as
+  it stands, and nothing is paid. When that next try is being made, the answer waits for it. A `try` higher than
+  the drawing's: `422`. The third try cannot be made again: `409`.
+- A connection that closes does not stop a drawing: it is finished and kept. A server that stops ends it; then
+  nothing is kept, and the same request starts anew.
+- A member has at most three drawings being made at one time. One more: `429`, with a sentence for the member.
+
+What the server checks and answers:
+
+- The server sets the recipe's `name`, `own-` and the drawing's `id`, whatever the AI wrote. The recipe's `words` are
+  the AI's: one short phrase that says what it is. The `words` beside the recipe are the member's.
+- `request` is 1 to 40 small letters or digits. `words` is 1 to 300 characters. `try` is a whole number from 1.
+  `from` is a recipe as the server takes one for an avatar of your own. `faults` is at most 20 texts of at most 300
+  characters each. `picture` is a PNG of at most 1 MB once decoded. Anything else, also a picture that is no PNG:
+  `422`, and nothing is asked of the AI.
+- When the member's AI cannot read pictures, only the words go to it.
+- An answer of the AI that is no recipe the server takes never reaches the app. The server asks once more, inside the
+  same try. When still no recipe comes, or the AI cannot be reached or has no key: `503`, with a sentence for the
+  member as `detail`, in their language. At the member's daily limit: `429`, with such a sentence. In both cases
+  nothing is kept, that was no try, and a drawing made before stays as it was; the same `request` then starts anew.
+  What the AI was paid for it still counts in the member's daily limit.
+- A drawing of another member, an unknown one, or one older than a day: `404`. The newest 12 of a member are kept.
 
 ## Projects
 
