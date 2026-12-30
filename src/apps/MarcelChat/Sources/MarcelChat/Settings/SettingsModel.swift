@@ -32,6 +32,14 @@ public final class SettingsModel {
     private var saving: [String: Set<String>] = [:]
 
     @ObservationIgnored private let client: any SettingsClient
+    /// The version of each file as the stream or a save of this device last told it.
+    @ObservationIgnored private var told: [String: Int] = [:]
+
+    /// A setting was saved from this device: its file and its key. A name, tone or model has one value, whichever
+    /// door changed it, so who shows it elsewhere reads it again.
+    @ObservationIgnored public var saved: (String, String) -> Void = { _, _ in }
+    /// A file moved to another version, and not by a save of this device.
+    @ObservationIgnored public var changedElsewhere: (String) -> Void = { _ in }
 
     public init(client: any SettingsClient) {
         self.client = client
@@ -103,9 +111,12 @@ public final class SettingsModel {
         wrong[name]?.removeAll { $0.key == key }
         problems[name] = nil
         do {
-            read[name] = try await client.change([key: value], in: name, version: file.version)
+            let after = try await client.change([key: value], in: name, version: file.version)
+            read[name] = after
+            told[name] = after.version
             kept[name]?[key] = nil
             wrong[name] = nil
+            saved(name, key)
             return true
         } catch SettingsError.mistakes(let mistakes) {
             wrong[name] = mistakes
@@ -151,10 +162,24 @@ public final class SettingsModel {
         }
     }
 
+    /// The member's own file.
+    public static let mine = "mine" // not shown: a file's name
+    /// The family's file, which only the owner and parents have.
+    public static let family = "family" // not shown: a file's name
+
     /// The file of a project's settings.
     public static func file(ofProject id: String) -> String { "projects/" + id } // not shown: a file's name
 
+    /// The project a file is of; nil for `mine` and `family`.
+    public static func project(ofFile name: String) -> String? {
+        name.hasPrefix("projects/") ? String(name.dropFirst(9)) : nil // not shown: a file's name
+    }
+
     func changed(_ name: String, version: Int) async {
+        // The first word of the stream says how things are; only a version that moved since is a change.
+        let before = told[name] ?? read[name]?.version
+        told[name] = version
+        if let before, before != version { changedElsewhere(name) }
         // A file this member did not have before: they became a parent, and the list says so.
         if !files.contains(name) { return await reload() }
         if let file = read[name], file.version != version { await load(name) }
@@ -166,6 +191,7 @@ public final class SettingsModel {
         do {
             let file = try await client.file(name)
             read[name] = file
+            if told[name] == nil { told[name] = file.version }
             problems[name] = nil
             settle(name)
         } catch SettingsError.gone {
@@ -203,6 +229,7 @@ public final class SettingsModel {
     }
 
     private func forget(_ name: String) {
+        told[name] = nil
         read[name] = nil
         problems[name] = nil
         wrong[name] = nil

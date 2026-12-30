@@ -48,7 +48,8 @@ struct RootView: View {
                                                 assistant: start.assistant, sideChats: start.sideChats,
                                                 sideTransport: start.sideTransport, sideUnsent: start.sideUnsent,
                                                 disconnecting: start.disconnecting, devices: start.devices,
-                                                projects: start.projects, projectTransport: start.projectTransport))
+                                                projects: start.projects, projectTransport: start.projectTransport,
+                                                settings: start.settings))
     }
 
     var body: some View {

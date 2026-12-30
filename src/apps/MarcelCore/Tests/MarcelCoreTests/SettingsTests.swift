@@ -263,6 +263,54 @@ final class BackendSettingsTests: XCTestCase {
     }
 }
 
+/// The made-up settings of the demo and the pictures are the contract's examples, and change as the server's do.
+final class DemoSettingsTests: XCTestCase {
+    func testTheyAreTheContractsExamplesAndAParentHasTheFamilysFileToo() async throws {
+        let plain = DemoSettings()
+        let names = try await plain.files()
+        XCTAssertEqual(names, ["mine", "projects/prj_garden", "projects/prj_taxes"])
+        let mine = try await plain.file("mine")
+        XCTAssertEqual(mine.settings.map(\.key),
+                       ["look", "language", "quiet_hours", "marcel.name", "marcel.tone", "marcel.model"])
+        XCTAssertEqual(mine.settings.first?.says, "Light, dark, or the same as your device")
+        let garden = try await plain.file("projects/prj_garden")
+        XCTAssertEqual(garden.settings.count, 5)
+        let taxes = try await plain.file("projects/prj_taxes")
+        XCTAssertEqual(taxes.settings.first?.value, .text("Taxes 2026"))
+        XCTAssertEqual(taxes.settings.filter(\.changed), [])
+        do {
+            _ = try await plain.file("family")
+            XCTFail("a member who is no parent has no family file")
+        } catch {
+            XCTAssertEqual(error as? SettingsError, .gone(""))
+        }
+
+        let parent = DemoSettings(parent: true)
+        let files = try await parent.files()
+        XCTAssertEqual(files, ["mine", "family", "projects/prj_garden", "projects/prj_taxes"])
+        let family = try await parent.file("family")
+        XCTAssertEqual(family.settings.count, 14)
+    }
+
+    func testAChangeIsAppliedAndTheVersionGoesUpAndAnOldVersionIsRefused() async throws {
+        let demo = DemoSettings()
+
+        let after = try await demo.change(["marcel.tone": .text("playful"), "look": .none], in: "mine", version: 4)
+
+        XCTAssertEqual(after.version, 5)
+        XCTAssertEqual(after.settings.first { $0.key == "marcel.tone" }?.value, .text("playful"))
+        let look = try XCTUnwrap(after.settings.first { $0.key == "look" })
+        XCTAssertEqual(look.value, .text("device"))
+        XCTAssertFalse(look.changed)
+        do {
+            _ = try await demo.change(["look": .text("dark")], in: "mine", version: 4)
+            XCTFail("an old version was taken")
+        } catch {
+            XCTAssertEqual(error as? SettingsError, .savedInBetween(""))
+        }
+    }
+}
+
 /// The stream tells of a file of settings (docs/contract.md, "Hearing of changes").
 final class SettingsEventsTests: XCTestCase {
     func testAFileOfSettingsIsToldWithItsVersion() {

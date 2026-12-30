@@ -414,6 +414,47 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(model.kept("marcel.name", in: "mine"))
     }
 
+    // MARK: What the rest of the app is told
+
+    /// Marcel's name and tone have one value, whichever door changed them. Saved here, the conversation must show
+    /// them; so the model says which setting of which file was saved.
+    func testASavedSettingIsToldWithItsFileAndAFailedOneIsNot() async {
+        var saved: [String] = []
+        model.saved = { saved.append($0 + " " + $1) }
+        await model.reload()
+        await model.open("mine")
+
+        await model.change("marcel.tone", to: .text("playful"), in: "mine")
+        client.nextSaveFails = SettingsError.outOfReach
+        await model.change("marcel.name", to: .text("Juno"), in: "mine")
+
+        XCTAssertEqual(saved, ["mine marcel.tone"])
+    }
+
+    /// The stream tells the version of a file when it opens and whenever it moves. Only a version that moved, and not
+    /// by a save of this device, is a change from elsewhere.
+    func testAFileThatMovedElsewhereIsToldOnceAndTheFirstWordOfTheStreamAndAnOwnSaveAreNot() async {
+        var moved: [String] = []
+        model.changedElsewhere = { moved.append($0) }
+        await model.reload()
+
+        // The stream opens: the version as it is. Nothing moved.
+        await model.changed("mine", version: 4)
+        XCTAssertEqual(moved, [])
+
+        // Saved on another device.
+        client.elsewhere("marcel.name", is: .text("Otto"), in: "mine")
+        await model.changed("mine", version: 5)
+        await model.changed("mine", version: 5)
+        XCTAssertEqual(moved, ["mine"])
+
+        // Saved here: the stream then tells the version this device made itself.
+        await model.open("mine")
+        await model.change("marcel.tone", to: .text("playful"), in: "mine")
+        await model.changed("mine", version: 6)
+        XCTAssertEqual(moved, ["mine"])
+    }
+
     private func until(_ done: @escaping @MainActor () -> Bool) async {
         for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
     }
