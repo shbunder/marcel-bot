@@ -296,7 +296,7 @@ def assemble(
             sidekicks=sidekicks,
             drawings=drawings,
             own=own,
-            of_the_family=FamilySettings(family, ai, has_key, key_of),
+            of_the_family=FamilySettings(family, ai, has_key),
         ),
         family=family,
         proofs=proofs,

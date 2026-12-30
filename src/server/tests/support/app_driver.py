@@ -51,7 +51,7 @@ from marcel_server.push import Outcome, Push, PushAddress, PushAddresses
 from marcel_server.sidekick import Sidekicks
 from marcel_server.summaries import writes_its_own
 from marcel_server.turns import Turn
-from marcel_server.which_model import Answers, AsGiven, What, WhichModel, has_key, key_of
+from marcel_server.which_model import Answers, AsGiven, What, WhichModel, has_key
 from tests.support.contract import example
 
 FAMILY = (
@@ -668,7 +668,7 @@ def the_familys_accounts(family: FamilyFile) -> tuple[FamilyAI, dict[str, str], 
     unless a test hands in the accounts: `models.now = ...`."""
     ai = FamilyAI(Path(tempfile.mkdtemp()) / AI_FILE, usual('home', 'anthropic'))
     keys: dict[str, str] = {'MARCEL_KEY_HOME': 'the-key-of-home-0123456789'}
-    return ai, keys, FamilySettings(family, ai, lambda account: has_key(account, keys), key_of)
+    return ai, keys, FamilySettings(family, ai, lambda account: has_key(account, keys))
 
 
 def family_file(members: tuple[Member, ...]) -> Path:

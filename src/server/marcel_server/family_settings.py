@@ -7,7 +7,6 @@ changed them: this file or the owner's command. No key of an account is ever her
 """
 
 import json
-import math
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -18,9 +17,11 @@ from marcel_server.ai_accounts import LEVELS, Account, Level
 from marcel_server.ai_file import FamilyAI
 from marcel_server.config import LEVEL_MODELS
 from marcel_server.family import FamilyFile, Member
+from marcel_server.hide_keys import hidden
 from marcel_server.own_settings import FIXED, LEFT_OUT, NO_SETTING, Setting, WrongError, one_of
 from marcel_server.prices import priced
-from marcel_server.settings_text import Mistake, MistakesError, SavedInBetweenError, shortly
+from marcel_server.settings_text import LOOKED_AT, Mistake, MistakesError, SavedInBetweenError, shortly
+from marcel_server.which_model import key_of
 from marcel_server.words import Language, Said
 
 NAME = 'family'
@@ -136,8 +137,16 @@ _NO_LEVELS = Said(
     '"{key}" is een lijst van minstens één van "quick", "normal" en "deep", elk één keer.',
 )
 _NO_AMOUNT = Said(
-    '"{key}" is a number above 0 with at most two decimals, or null for no limit.',
-    '"{key}" is een getal boven 0 met hoogstens twee decimalen, of null voor geen limiet.',
+    '"{key}" is a number above 0 and at most 1000000, with at most two decimals, or null for no limit.',
+    '"{key}" is een getal boven 0 en hoogstens 1000000, met hoogstens twee decimalen, of null voor geen limiet.',
+)
+HIGHEST_LIMIT = 1_000_000
+"""The most dollars a day a limit can be."""
+_A_KEY = Said(
+    '"{key}": this looks like a key, and a key is never a setting. Put it in the server\'s secrets file as '
+    '{variable}, and write the name of a model here.',
+    '"{key}": dit lijkt op een sleutel, en een sleutel is nooit een instelling. Zet hem in het bestand met geheimen '
+    'van de server als {variable}, en schrijf hier de naam van een model.',
 )
 
 
@@ -283,6 +292,10 @@ def _a_model(key: str, value: object, provider: str, level: Level) -> str:
         if usual is None:
             raise WrongError(_MODEL_NEEDED.format(key=key))
         return usual
+    if isinstance(value, str) and hidden(value[:LOOKED_AT]) != value[:LOOKED_AT]:
+        # On a free account no price would stop it, and it would be kept and shown with every read.
+        account = key.split('.')[1]
+        raise WrongError(_A_KEY.format(key=key, variable=key_of(account)))
     if not isinstance(value, str) or not _A_MODEL.fullmatch(value):
         raise WrongError(_NO_MODEL.format(key=key))
     if ':' in value and value.partition(':')[0] in PROVIDERS:
@@ -302,7 +315,8 @@ def _levels(key: str, value: object) -> tuple[Level, ...]:
 def _dollars(key: str, value: object) -> Decimal | None:
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value) or value <= 0:
+    # Not a number, also not one that is none (NaN), is in no range.
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 < value <= HIGHEST_LIMIT:
         raise WrongError(_NO_AMOUNT.format(key=key))
     # As it was written: 2.5 is two and a half, and not the nearest number a computer can hold.
     amount = Decimal(str(value))
@@ -456,12 +470,17 @@ class _Change:
         def account(key: str, value: object) -> str:
             return accounts[0] if value is None else str(one_of(accounts)(key, value))
 
+        def limit(key: str, value: object) -> Decimal | None:
+            # One that stays as it was is not looked at again: the owner's command takes what this file does not.
+            same = value is not None and not isinstance(value, bool) and value == _number(person.dollars_a_day)
+            return person.dollars_a_day if same else _dollars(key, value)
+
         return replace(
             person,
             # With no account left there is nothing to choose from, and that is said of the accounts.
             account=self.of(f'{key}account', fields, account, person.account) if accounts else person.account,
             levels=self.of(f'{key}levels', fields, _levels, person.levels),
-            dollars_a_day=self.of(f'{key}dollars_a_day', fields, _dollars, person.dollars_a_day),
+            dollars_a_day=self.of(f'{key}dollars_a_day', fields, limit, person.dollars_a_day),
             web=self.of(f'{key}web', fields, lambda key, value: _yes_or_no(key, value, True), person.web),
         )
 
@@ -491,16 +510,12 @@ def _is_a_group(key: str) -> bool:
 
 
 class FamilySettings:
-    """The family's file `family`. `has_key`: whether the server has an account's key. `key_of`: the name of the
-    variable an account's key is in."""
+    """The family's file `family`. `has_key`: whether the server has an account's key."""
 
-    def __init__(
-        self, family: FamilyFile, ai: FamilyAI, has_key: Callable[[Account], bool], key_of: Callable[[str], str]
-    ) -> None:
+    def __init__(self, family: FamilyFile, ai: FamilyAI, has_key: Callable[[Account], bool]) -> None:
         self._family = family
         self._ai = ai
         self._has_key = has_key
-        self._key_of = key_of
 
     def version(self) -> int:
         """1 at first, and higher with every save of the accounts and with every change of a member's limit or web,
@@ -515,7 +530,12 @@ class FamilySettings:
         return _Family(self._ai.accounts(), people)
 
     def shown(self, language: Language) -> dict[str, object]:
-        now = self._now(self._family.members())
+        # Both files are held while they are read, in the order of a save: the values and the version are of one
+        # moment. Else a change by the owner's command between the two could be read with the old values and the
+        # new version, and a save of that text would undo it without a word.
+        with self._ai.saving(), self._family.setting_limits() as limits:
+            now = self._now(limits.members)
+            version = 1 + self._ai.saves() + limits.changes
         keys = {account.name: self._has_key(account) for account in now.accounts}
         settings = [
             *(each for account in now.accounts for each in _settings_of_an_account(account, keys[account.name])),
@@ -527,7 +547,7 @@ class FamilySettings:
             (setting.key, setting.says.in_(language), value) for setting, value in settings if not setting.fixed
         ]
         return {
-            'version': self.version(),
+            'version': version,
             'text': settings_text.written(in_the_text, notes),
             'settings': [setting.shown(value, language) for setting, value in settings],
         }
@@ -535,7 +555,7 @@ class FamilySettings:
     def _of_its_key(self, account: str, has_key: bool) -> Said:
         """The comment that says whether an account has its key, and where a missing one goes: the name of the
         variable, never the place of the file."""
-        return _HAS_ITS_KEY if has_key else _HAS_NO_KEY.format(variable=self._key_of(account))
+        return _HAS_ITS_KEY if has_key else _HAS_NO_KEY.format(variable=key_of(account))
 
     def change(self, version: int, changes: Mapping[str, object]) -> None:
         """Change the settings named and leave the others. None puts one back to normal, and takes an account away."""

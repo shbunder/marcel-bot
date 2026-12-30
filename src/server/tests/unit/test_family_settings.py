@@ -16,6 +16,7 @@ from marcel_server.family import CHANGES, FamilyFile
 from marcel_server.which_model import Models
 from tests.support.app_driver import AppDriver, start_marcel
 from tests.support.contract import example, form
+from tests.unit.test_projects import new_project, project
 from tests.unit.test_which_ai import TINY, answered_by, how_it_ended, scripted
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
@@ -1009,3 +1010,131 @@ def test_with_a_file_of_accounts_that_cannot_be_read_the_file_answers_503_and_na
     ] * 3
     # Their own file is still theirs to read.
     assert marcel.client.get('/settings/mine', headers=ANN).status_code == 200
+
+
+# MARK: What the review found
+
+
+def test_the_file_is_read_as_it_stands_at_one_moment_also_while_the_owners_command_changes_a_limit(
+    marcel: AppDriver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = FamilyFile(marcel.family.path)
+    changing = threading.Thread(target=lambda: command.change('ben', daily_budget_usd=Decimal('0.50')))
+    accounts = marcel.ai.accounts
+
+    def while_the_command_runs() -> tuple[Account, ...]:
+        # Between the read of the members and the read of the version. The command, another program, waits for
+        # the file meanwhile: it is not through within this time.
+        if not changing.ident:
+            changing.start()
+            changing.join(0.3)
+        return accounts()
+
+    monkeypatch.setattr(marcel.ai, 'accounts', while_the_command_runs)
+    read = family(marcel)
+    changing.join()
+
+    limit = next(each['value'] for each in read['settings'] if each['key'] == 'people.ben.dollars_a_day')
+    assert (limit, read['version']) == (2.5, 1)
+    # What was read is of before the change: saving it comes too late, and the change stays.
+    assert typed(marcel, read['text'], version=read['version']).status_code == 409
+    assert (values(marcel)['people.ben.dollars_a_day'], family(marcel)['version']) == (0.5, 2)
+
+
+@pytest.mark.parametrize('allowed_by_the_command', ['0', '0.005', '1234567.891'])
+def test_a_limit_the_owners_command_set_outside_the_rules_does_not_stop_a_save_of_something_else(
+    marcel: AppDriver, allowed_by_the_command: str
+) -> None:
+    marcel.family.change('ben', daily_budget_usd=Decimal(allowed_by_the_command))
+    shown = values(marcel)['people.ben.dollars_a_day']
+    text = family(marcel)['text']
+
+    # The same text, and one with something else changed.
+    assert typed(marcel, text).status_code == 200
+    assert (
+        typed(marcel, text.replace('"levels": ["quick", "normal", "deep"]', '"levels": ["quick"]')).status_code == 200
+    )
+    changed(marcel, {'people.ben.dollars_a_day': shown, 'people.ben.web': False})
+
+    assert marcel.family.members()[1].daily_budget_usd == Decimal(allowed_by_the_command)
+    assert values(marcel)['people.ben.levels'] == ['quick']
+    # A new value keeps the rule: not that of another member either.
+    assert said(change(marcel, {'people.ann.dollars_a_day': shown})) == [
+        '"people.ann.dollars_a_day" is a number above 0 and at most 1000000, with at most two decimals, or null for '
+        'no limit.'
+    ]
+
+
+@pytest.mark.parametrize('amount', ['1' + '0' * 400, '12345678901234567890.12', '1000000.01', '1000001', '1e7'])
+def test_a_limit_is_at_most_a_million_dollars_a_day(marcel: AppDriver, amount: str) -> None:
+    body = f'{{"version": 1, "changes": {{"people.ben.dollars_a_day": {amount}}}}}'
+    by_changes = marcel.client.patch(
+        '/settings/family', content=body, headers=ANN | {'Content-Type': 'application/json'}
+    )
+    by_text = typed(marcel, text_with(marcel, '"dollars_a_day": 2.5', f'"dollars_a_day": {amount}'))
+
+    for answer in (by_changes, by_text):
+        assert said(answer) == [
+            '"people.ben.dollars_a_day" is a number above 0 and at most 1000000, with at most two decimals, or null '
+            'for no limit.'
+        ]
+    changed(marcel, {'people.ben.dollars_a_day': 1000000})
+    assert marcel.family.members()[1].daily_budget_usd == Decimal(1000000)
+
+
+@pytest.mark.parametrize('level', ['quick', 'normal', 'deep'])
+def test_a_key_typed_as_a_model_of_a_free_account_is_not_kept(marcel: AppDriver, level: str) -> None:
+    changed(marcel, {**WORK, 'accounts.work.free': True})
+    marcel.keys['MARCEL_KEY_WORK'] = 'the-key-of-work-0123456789'
+
+    answers = [
+        change(marcel, {f'accounts.work.{level}': A_KEY}),
+        typed(marcel, text_with(marcel, f'"{level}": "{WORK[f"accounts.work.{level}"]}"', f'"{level}": "{A_KEY}"')),
+        change(
+            marcel, {'accounts.gift.provider': 'openai', 'accounts.gift.free': True, f'accounts.gift.{level}': A_KEY}
+        ),
+    ]
+
+    for answer, account in zip(answers, ('work', 'work', 'gift'), strict=True):
+        key = f'accounts.{account}.{level}'
+        mistake = next(mistake for mistake in answer.json()['mistakes'] if mistake['key'] == key)
+        assert mistake['says'] == (
+            f'"{key}": this looks like a key, and a key is never a setting. Put it in the server\'s secrets file as '
+            f'MARCEL_KEY_{account.upper()}, and write the name of a model here.'
+        )
+        assert A_KEY[:12] not in answer.text
+    assert A_KEY[:12] not in marcel.ai.path.read_text()
+    assert A_KEY[:12] not in json.dumps(family(marcel))
+    assert [account.name for account in marcel.ai.accounts()] == ['home', 'work']
+
+
+def test_a_key_typed_as_an_exact_model_is_not_kept_for_marcel_nor_for_a_sidekick(marcel: AppDriver) -> None:
+    changed(marcel, {**WORK, 'accounts.work.free': True, 'people.ann.account': 'work'})
+    garden = new_project(marcel)
+    as_a_model = f'openai:{A_KEY}'
+
+    mine = marcel.client.patch(
+        '/settings/mine', json={'version': 1, 'changes': {'marcel.model': as_a_model}}, headers=ANN
+    )
+    of_the_project = marcel.client.patch(
+        f'/settings/projects/{garden}', json={'version': 1, 'changes': {'sidekick.model': as_a_model}}, headers=ANN
+    )
+    by_the_door = marcel.client.patch(f'/projects/{garden}', json={'sidekick': {'model': as_a_model}}, headers=ANN)
+
+    for answer, key in ((mine, 'marcel.model'), (of_the_project, 'sidekick.model')):
+        assert said(answer) == [
+            f'"{key}": this looks like a key, and a key is never a setting. Keys are kept on the server, in its '
+            'secrets file.'
+        ]
+    assert by_the_door.status_code == 422
+    for answer in (mine, of_the_project, by_the_door):
+        assert A_KEY[:12] not in answer.text
+    assert marcel.own.model('ann') == 'auto'
+    assert project(marcel, garden)['sidekick']['model'] == 'auto'
+    # A model that only has the name of its own stays a choice.
+    assert (
+        marcel.client.patch(
+            '/settings/mine', json={'version': 1, 'changes': {'marcel.model': 'openai:gpt-of-next-year'}}, headers=ANN
+        ).status_code
+        == 200
+    )

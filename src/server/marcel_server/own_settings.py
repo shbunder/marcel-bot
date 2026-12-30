@@ -16,8 +16,16 @@ from pathlib import Path
 
 from marcel_server import settings_text
 from marcel_server.family import Assistant, FamilyFile, Member
+from marcel_server.hide_keys import hidden
 from marcel_server.projects import ProjectRefusedError, model_from
-from marcel_server.settings_text import LONGEST_QUOTE, Mistake, MistakesError, SavedInBetweenError, shortly
+from marcel_server.settings_text import (
+    LONGEST_QUOTE,
+    LOOKED_AT,
+    Mistake,
+    MistakesError,
+    SavedInBetweenError,
+    shortly,
+)
 from marcel_server.words import DUTCH, ENGLISH, Language, Said
 
 FILE = 'settings.json'
@@ -46,6 +54,11 @@ _NO_PRICE = Said(
     'knows, or a level.',
     '"{key}": de prijslijst kent {value} niet, dus je daglimiet kan het niet tellen. Kies een model dat ze kent, '
     'of een niveau.',
+)
+A_KEY_HERE = Said(
+    '"{key}": this looks like a key, and a key is never a setting. Keys are kept on the server, in its secrets file.',
+    '"{key}": dit lijkt op een sleutel, en een sleutel is nooit een instelling. Sleutels staan op de server, in het '
+    'bestand met geheimen.',
 )
 _NEEDED = Said(
     '"{key}" is needed: a project and a sidekick need a name.',
@@ -113,6 +126,8 @@ def assistant_name(key: str, value: object) -> object:
 
 
 def a_model(key: str, value: object) -> object:
+    if isinstance(value, str) and hidden(value[:LOOKED_AT]) != value[:LOOKED_AT]:
+        raise WrongError(A_KEY_HERE.format(key=key))
     try:
         return model_from(value)
     except ProjectRefusedError:

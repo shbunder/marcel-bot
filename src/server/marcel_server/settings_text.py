@@ -35,8 +35,10 @@ A_COMMA_OR_BRACE = Said('A comma or }', 'een komma of }')
 THE_FIRST_BRACE = Said('The { the file begins with', 'de { waarmee het bestand begint')
 
 LONGEST_QUOTE = 40
-_LOOKED_AT = 400
 """The most characters of what was typed that a mistake quotes."""
+
+LOOKED_AT = 400
+"""The most characters of what was typed that are looked at for a key, before the quote is cut."""
 
 MOST_MISTAKES = 20
 """The most mistakes one answer holds; the last one then says how many more there are."""
@@ -85,7 +87,7 @@ def shortly(text: str) -> str:
     character (a lone surrogate) cannot break it."""
     # Without anything that is or looks like a key: somebody may type one where a name belongs. Taken out before
     # the cut, so that no half of one is left.
-    whole = hidden(text[:_LOOKED_AT].encode(errors='replace').decode())
+    whole = hidden(text[:LOOKED_AT].encode(errors='replace').decode())
     return whole if len(whole) <= LONGEST_QUOTE else f'{whole[:LONGEST_QUOTE]}…'
 
 
