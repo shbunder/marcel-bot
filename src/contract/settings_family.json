@@ -1,0 +1,222 @@
+{
+  "version": 3,
+  "text": "{\n  \"accounts\": {\n    \"home\": {\n      // has its key: yes\n\n      // Which AI company the account \"home\" is with\n      \"provider\": \"anthropic\",\n\n      // The model of \"home\" for quick work, which nobody reads as it is\n      \"quick\": \"claude-haiku-5-5\",\n\n      // The model of \"home\" for normal work: Marcel, the sidekicks and jobs\n      \"normal\": \"claude-sonnet-5-6\",\n\n      // The model of \"home\" for deep work, for who may ask for the best\n      \"deep\": \"claude-opus-5-6\",\n\n      // Whether \"home\" costs nothing, so that what it answers counts in nobody's limit\n      \"free\": false\n    }\n  },\n\n  \"people\": {\n    \"ann\": {\n      // Which AI account Ann uses\n      \"account\": \"home\",\n\n      // Which levels Ann may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\", \"deep\"],\n\n      // How many dollars Ann may spend in a day; null is no limit\n      \"dollars_a_day\": null,\n\n      // Whether Marcel may search the web and read pages for Ann\n      \"web\": true\n    },\n\n    \"ben\": {\n      // Which AI account Ben uses\n      \"account\": \"home\",\n\n      // Which levels Ben may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\"],\n\n      // How many dollars Ben may spend in a day; null is no limit\n      \"dollars_a_day\": 2,\n\n      // Whether Marcel may search the web and read pages for Ben\n      \"web\": true\n    }\n  }\n}\n",
+  "settings": [
+    {
+      "key": "accounts.home.provider",
+      "says": "Which AI company the account \"home\" is with",
+      "value": "anthropic",
+      "normal": "anthropic",
+      "changed": false,
+      "kind": "choice",
+      "choices": [
+        "anthropic",
+        "openai",
+        "google",
+        "groq",
+        "mistral",
+        "cohere",
+        "xai",
+        "bedrock"
+      ],
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "accounts.home.quick",
+      "says": "The model of \"home\" for quick work, which nobody reads as it is",
+      "value": "claude-haiku-5-5",
+      "normal": "claude-haiku-5-5",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "accounts.home.normal",
+      "says": "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
+      "value": "claude-sonnet-5-6",
+      "normal": "claude-sonnet-5-6",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "accounts.home.deep",
+      "says": "The model of \"home\" for deep work, for who may ask for the best",
+      "value": "claude-opus-5-6",
+      "normal": "claude-opus-5-6",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "accounts.home.free",
+      "says": "Whether \"home\" costs nothing, so that what it answers counts in nobody's limit",
+      "value": false,
+      "normal": false,
+      "changed": false,
+      "kind": "yes_no",
+      "choices": null,
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "accounts.home.has_key",
+      "says": "Whether the server has the key of \"home\"",
+      "value": true,
+      "normal": true,
+      "changed": false,
+      "kind": "yes_no",
+      "choices": null,
+      "risks": [],
+      "fixed": true
+    },
+    {
+      "key": "people.ann.account",
+      "says": "Which AI account Ann uses",
+      "value": "home",
+      "normal": "home",
+      "changed": false,
+      "kind": "choice",
+      "choices": [
+        "home"
+      ],
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "people.ann.levels",
+      "says": "Which levels Ann may use: quick, normal, deep",
+      "value": [
+        "quick",
+        "normal",
+        "deep"
+      ],
+      "normal": [
+        "quick",
+        "normal",
+        "deep"
+      ],
+      "changed": false,
+      "kind": "choices",
+      "choices": [
+        "quick",
+        "normal",
+        "deep"
+      ],
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "people.ann.dollars_a_day",
+      "says": "How many dollars Ann may spend in a day; null is no limit",
+      "value": null,
+      "normal": null,
+      "changed": false,
+      "kind": "number",
+      "choices": null,
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "people.ann.web",
+      "says": "Whether Marcel may search the web and read pages for Ann",
+      "value": true,
+      "normal": true,
+      "changed": false,
+      "kind": "yes_no",
+      "choices": null,
+      "risks": [
+        "share"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "people.ben.account",
+      "says": "Which AI account Ben uses",
+      "value": "home",
+      "normal": "home",
+      "changed": false,
+      "kind": "choice",
+      "choices": [
+        "home"
+      ],
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "people.ben.levels",
+      "says": "Which levels Ben may use: quick, normal, deep",
+      "value": [
+        "quick",
+        "normal"
+      ],
+      "normal": [
+        "quick",
+        "normal",
+        "deep"
+      ],
+      "changed": true,
+      "kind": "choices",
+      "choices": [
+        "quick",
+        "normal",
+        "deep"
+      ],
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "people.ben.dollars_a_day",
+      "says": "How many dollars Ben may spend in a day; null is no limit",
+      "value": 2,
+      "normal": null,
+      "changed": true,
+      "kind": "number",
+      "choices": null,
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    },
+    {
+      "key": "people.ben.web",
+      "says": "Whether Marcel may search the web and read pages for Ben",
+      "value": true,
+      "normal": true,
+      "changed": false,
+      "kind": "yes_no",
+      "choices": null,
+      "risks": [
+        "share"
+      ],
+      "fixed": false
+    }
+  ]
+}
