@@ -84,6 +84,109 @@ final class BackendProjectsTests: XCTestCase {
         XCTAssertEqual(sent, example, "word for word the example of src/contract")
     }
 
+    // MARK: The same request twice (docs/contract.md)
+
+    func testAFormsRequestGoesWithTheProjectAndNothingElseChanges() async throws {
+        server.on("POST /projects", .json(201, Contract.text("project")))
+        var asked = garden
+        asked.request = "a1b2c3"
+
+        _ = try await projects.create(asked)
+
+        var sent = try XCTUnwrap(server.requests.first?.json)
+        XCTAssertEqual(sent.removeValue(forKey: "request") as? String, "a1b2c3")
+        let example = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Contract.text("project_new").utf8))
+            as? NSDictionary)
+        XCTAssertEqual(sent as NSDictionary, example, "the rest is word for word the example of src/contract")
+        // Without one, none is sent: the first test holds the body to the example.
+    }
+
+    /// The first try's answer got lost. The second try gets the project made then, with 200. It is as the form
+    /// says: nothing more is asked.
+    func testASecondTryThatFindsTheProjectAsTheFormHasItAsksNothingMore() async throws {
+        server.on("POST /projects", .json(200, Contract.text("project")))
+
+        let made = try await projects.create(garden)
+
+        XCTAssertEqual(made.id, "prj_garden")
+        XCTAssertEqual(server.requests.map { "\($0.method) \($0.path)" }, ["POST /projects"])
+    }
+
+    /// Between the two tries the member changed the name and unticked the folder. The server gives the project of
+    /// the first try and looks at nothing else in the body, so the app sends what differs.
+    func testASecondTryThatFindsAnOlderProjectSendsWhatDiffers() async throws {
+        server.on("POST /projects", .json(200, Contract.text("project")))
+        server.on("PATCH /projects/prj_garden", .json(200, #"""
+            {"id": "prj_garden", "name": "Terrace", "goal": "A new terrace before summer",
+             "sidekick": {"name": "Moss", "avatar": "frog", "tone": "warm", "model": "auto"}, "folders": []}
+            """#))
+        var changed = garden
+        changed.name = "Terrace"
+        changed.folders = []
+
+        let made = try await projects.create(changed)
+
+        XCTAssertEqual(made.name, "Terrace")
+        XCTAssertEqual(made.folders, [])
+        XCTAssertEqual(server.requests.map { "\($0.method) \($0.path)" }, ["POST /projects", "PATCH /projects/prj_garden"])
+        let sent = try XCTUnwrap(server.requests.last?.json)
+        XCTAssertEqual(sent.keys.sorted(), ["folders", "name"], "only what differs")
+        XCTAssertEqual(sent["name"] as? String, "Terrace")
+        XCTAssertEqual((sent["folders"] as? [Any])?.count, 0)
+    }
+
+    func testASecondTryWithAnotherSidekickSendsTheSidekickWhole() async throws {
+        server.on("POST /projects", .json(200, Contract.text("project")))
+        server.on("PATCH /projects/prj_garden", .json(200, Contract.text("project")))
+        var changed = garden
+        changed.sidekick.name = "Fern"
+
+        _ = try await projects.create(changed)
+
+        let sent = try XCTUnwrap(server.requests.last?.json)
+        XCTAssertEqual(sent.keys.sorted(), ["sidekick"])
+        XCTAssertEqual(sent["sidekick"] as? [String: String],
+                       ["name": "Fern", "avatar": "frog", "tone": "warm", "model": "auto"])
+    }
+
+    /// The project is there, but not as the form says: that is told, and the next try starts the same way.
+    func testWhatDiffersAndIsRefusedIsToldInTheServersSentence() async {
+        server.on("POST /projects", .json(200, Contract.text("project")))
+        server.on("PATCH /projects/prj_garden", .json(422, #"{"detail": "A project's name has at most 60 characters."}"#))
+        var changed = garden
+        changed.name = "Terrace"
+        await XCTAssertThrowsErrorAsync(try await projects.create(changed)) {
+            XCTAssertEqual($0 as? ProjectsError, .said("A project's name has at most 60 characters."))
+        }
+    }
+
+    // MARK: Deleting
+
+    func testDeletingAsksForThatProjectAndOneThatIsGoneAlreadyIsDeleted() async throws {
+        server.on("DELETE /projects/prj_garden", .status(204))
+        try await projects.delete("prj_garden")
+        XCTAssertEqual(server.requests.map { "\($0.method) \($0.path)" }, ["DELETE /projects/prj_garden"])
+        XCTAssertNil(server.requests.first?.body)
+
+        server.on("DELETE /projects/prj_old", .json(404, #"{"detail": "There is no such project."}"#))
+        try await projects.delete("prj_old")
+    }
+
+    func testADeleteThatIsRefusedOrLostSaysSo() async {
+        server.on("DELETE /projects/prj_garden", .status(401))
+        await XCTAssertThrowsErrorAsync(try await projects.delete("prj_garden")) {
+            XCTAssertEqual($0 as? ProjectsError, .signedOut)
+        }
+        server.on("DELETE /projects/prj_garden", .offline)
+        await XCTAssertThrowsErrorAsync(try await projects.delete("prj_garden")) {
+            XCTAssertEqual($0 as? ProjectsError, .outOfReach)
+        }
+        server.on("DELETE /projects/prj_garden", .status(500))
+        await XCTAssertThrowsErrorAsync(try await projects.delete("prj_garden")) {
+            XCTAssertEqual($0 as? ProjectsError, .unexpected(500))
+        }
+    }
+
     func testAProjectWithoutAFolderOrAGoalIsSentWithNone() async throws {
         server.on("POST /projects", .json(201, #"{"id": "prj_a", "name": "Notes"}"#))
         var plain = garden

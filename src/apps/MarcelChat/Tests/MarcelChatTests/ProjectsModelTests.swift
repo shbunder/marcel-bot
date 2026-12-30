@@ -69,8 +69,34 @@ final class FakeProjects: ProjectsClient, @unchecked Sendable {
     }
 
     private var creations: [NewProject] = []
+    private var tries: [NewProject] = []
+    private var requests: [String: String] = [:]
+    private var loses = false
+    private var deletions: [String] = []
+    private var deleteFailure: (any Error)?
     private var slow: Duration = .zero
     var created: [NewProject] { lock.withLock { creations } }
+    /// Every try to make a project, also one that failed.
+    var tried: [NewProject] { lock.withLock { tries } }
+    /// The next project is made, but its answer does not arrive.
+    var losesTheAnswer: Bool {
+        get { lock.withLock { loses } }
+        set { lock.withLock { loses = newValue } }
+    }
+    var deleted: [String] { lock.withLock { deletions } }
+    /// Only deleting a project fails.
+    var deleteFails: (any Error)? {
+        get { lock.withLock { deleteFailure } }
+        set { lock.withLock { deleteFailure = newValue } }
+    }
+
+    func delete(_ project: String) async throws {
+        try lock.withLock {
+            if let failure = deleteFailure ?? failure { throw failure }
+            deletions.append(project)
+            all.removeAll { $0.id == project }
+        }
+    }
     /// How long making a project takes: long enough for a second press to come meanwhile.
     var takes: Duration {
         get { lock.withLock { slow } }
@@ -80,13 +106,23 @@ final class FakeProjects: ProjectsClient, @unchecked Sendable {
     func create(_ new: NewProject) async throws -> Project {
         try? await Task.sleep(for: takes)
         return try lock.withLock {
+            tries.append(new)
             if let failure { throw failure }
+            // The same request again: the project that was made then, as the server does.
+            if let request = new.request, let id = requests[request], let then = all.first(where: { $0.id == id }) {
+                return then
+            }
             creations.append(new)
             let project = Project(id: "prj_new\(creations.count)", name: new.name, goal: new.goal, sidekick: new.sidekick,
                                   folders: new.folders.map {
                                       ProjectFolder(device: $0.device, folder: $0.folder, name: $0.name, on: true)
                                   })
             all.append(project)
+            if let request = new.request { requests[request] = project.id }
+            if loses {
+                loses = false
+                throw ProjectsError.outOfReach
+            }
             return project
         }
     }
@@ -344,6 +380,60 @@ final class ProjectsModelTests: XCTestCase {
     }
 
     /// While the cancel is on its way the project changes: its newer version is not written over with an old line.
+    // MARK: Deleting a project
+
+    func testDeletingTakesTheProjectOutOfTheListWithItsTalk() async {
+        client.projects_ = [garden]
+        await model.reload()
+        let chat = model.chat(garden)
+        model.show("prj_garden")
+
+        let done = await model.delete("prj_garden")
+
+        XCTAssertTrue(done)
+        XCTAssertEqual(client.deleted, ["prj_garden"])
+        XCTAssertEqual(model.projects, [])
+        XCTAssertNil(model.showing)
+        XCTAssertNil(model.deleteProblem("prj_garden"))
+        XCTAssertFalse(model.chat(garden) === chat, "the talk is not kept for a project that is gone")
+    }
+
+    func testADeleteThatFailsKeepsTheProjectAndSaysWhyUntilItWorks() async {
+        client.projects_ = [garden]
+        await model.reload()
+        client.deleteFails = ProjectsError.outOfReach
+
+        let failed = await model.delete("prj_garden")
+
+        XCTAssertFalse(failed)
+        XCTAssertEqual(model.projects.map(\.id), ["prj_garden"])
+        XCTAssertEqual(model.deleteProblem("prj_garden"), ProjectsError.outOfReach.sentence)
+        XCTAssertNil(model.problem, "said by the button, not as a fault of the list")
+
+        client.deleteFails = nil
+        let done = await model.delete("prj_garden")
+
+        XCTAssertTrue(done)
+        XCTAssertEqual(model.projects, [])
+        XCTAssertNil(model.deleteProblem("prj_garden"))
+    }
+
+    func testADeleteThatWasStoppedSaysNothingAndADeviceThatIsSignedOutIsToldSo() async {
+        client.projects_ = [garden]
+        await model.reload()
+        client.deleteFails = URLError(.cancelled)
+
+        let stopped = await model.delete("prj_garden")
+
+        XCTAssertFalse(stopped)
+        XCTAssertNil(model.deleteProblem("prj_garden"))
+        XCTAssertEqual(model.projects.map(\.id), ["prj_garden"])
+
+        client.deleteFails = ProjectsError.signedOut
+        _ = await model.delete("prj_garden")
+        XCTAssertTrue(model.signedOut)
+    }
+
     func testANewerVersionOfTheProjectIsNotWrittenOverByAnOldLine() async {
         client.projects_ = [garden]
         await model.reload()

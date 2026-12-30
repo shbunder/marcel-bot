@@ -96,12 +96,21 @@ public struct NewProject: Equatable, Sendable {
     public var sidekick: Sidekick
     /// May be empty: a project without a folder is a talk with a sidekick that reads nothing.
     public var folders: [Folder]
+    /// What the form that makes it made up, 1 to 40 small letters or digits: the same for every try of that form, so
+    /// that a try whose answer got lost does not make a second project. Nil: every try makes one.
+    public var request: String?
 
-    public init(name: String, goal: String = "", sidekick: Sidekick, folders: [Folder] = []) {
+    public init(name: String, goal: String = "", sidekick: Sidekick, folders: [Folder] = [], request: String? = nil) {
         self.name = name
         self.goal = goal
         self.sidekick = sidekick
         self.folders = folders
+        self.request = request
+    }
+
+    /// A `request` for one form: 32 small letters and digits that no other form has.
+    public static func newRequest() -> String {
+        UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
     }
 }
 
@@ -132,6 +141,8 @@ public protocol ProjectsClient: Sendable {
     func project(_ id: String) async throws -> Project?
     /// Takes away one thing that waits for a Mac.
     func takeAway(_ waiting: String, in project: String) async throws
+    /// Deletes a project, with its talk and what waits in it. One that is gone already is deleted.
+    func delete(_ project: String) async throws
     /// Makes a project, and gives it as the server made it.
     func create(_ new: NewProject) async throws -> Project
 }
@@ -173,17 +184,51 @@ public struct BackendProjects: ProjectsClient {
         guard status == 204 else { throw Self.error(status, data) }
     }
 
+    public func delete(_ project: String) async throws {
+        let (data, status) = try await send("DELETE", to: "projects/\(project)")
+        // 404: it is gone already, which is what was asked.
+        guard status == 204 || status == 404 else { throw Self.error(status, data) }
+    }
+
+    /// Makes the project, and gives it as the form has it. A try with the `request` of an earlier one, whose answer
+    /// got lost, gets the project made then (`200`), and the server looks at nothing else in the body: what the
+    /// member changed in the form between the two tries is then sent on its own (`PATCH`).
     public func create(_ new: NewProject) async throws -> Project {
-        let body: [String: Any] = [
+        var body = Self.fields(of: new)
+        if let request = new.request { body["request"] = request }
+        let (data, status) = try await send("POST", to: "projects", body: JSONSerialization.data(withJSONObject: body))
+        guard status == 201 || status == 200 else { throw Self.error(status, data) }
+        guard let read = try? JSONDecoder().decode(Read.self, from: data) else { throw ProjectsError.unexpected(status) }
+        let made = read.project
+        guard status == 200 else { return made }
+        let differs = Self.fields(of: new).filter { field, _ in !Self.has(made, field, of: new) }
+        guard !differs.isEmpty else { return made }
+        let (changed, said) = try await send("PATCH", to: "projects/\(made.id)",
+                                             body: JSONSerialization.data(withJSONObject: differs))
+        guard said == 200 else { throw Self.error(said, changed) }
+        guard let now = try? JSONDecoder().decode(Read.self, from: changed) else { throw ProjectsError.unexpected(said) }
+        return now.project
+    }
+
+    /// What a project is made of, as the contract writes it.
+    private static func fields(of new: NewProject) -> [String: Any] {
+        [
             "name": new.name, "goal": new.goal,
             "sidekick": ["name": new.sidekick.name, "avatar": new.sidekick.avatar, "tone": new.sidekick.tone,
                          "model": new.sidekick.model],
             "folders": new.folders.map { ["device": $0.device, "folder": $0.folder, "name": $0.name] },
         ]
-        let (data, status) = try await send("POST", to: "projects", body: JSONSerialization.data(withJSONObject: body))
-        guard status == 201 else { throw Self.error(status, data) }
-        guard let read = try? JSONDecoder().decode(Read.self, from: data) else { throw ProjectsError.unexpected(status) }
-        return read.project
+    }
+
+    /// Whether the project the server has is, in this field, what the form says.
+    private static func has(_ made: Project, _ field: String, of new: NewProject) -> Bool {
+        switch field {
+        case "name": made.name == new.name // not shown: a field of the contract
+        case "goal": made.goal == new.goal // not shown: the same
+        case "sidekick": made.sidekick == new.sidekick // not shown: the same
+        default:
+            made.folders.map { NewProject.Folder(device: $0.device, folder: $0.folder, name: $0.name) } == new.folders
+        }
     }
 
     /// A project as the server writes it. What is missing counts as empty, and what this version does not know is
@@ -274,6 +319,7 @@ public struct NoProjects: ProjectsClient {
     public func projects() async throws -> [Project] { [] }
     public func project(_ id: String) async throws -> Project? { nil }
     public func takeAway(_ waiting: String, in project: String) async throws {}
+    public func delete(_ project: String) async throws {}
     public func create(_ new: NewProject) async throws -> Project { throw ProjectsError.outOfReach }
 }
 

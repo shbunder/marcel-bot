@@ -13,9 +13,11 @@ struct ProjectPage: View {
     var body: some View {
         ScrollView {
             ProjectPageContent(project: project, devices: devices,
-                               problem: projects.cancelProblem(project.id) ?? projects.problem) { waiting in
-                Task { await projects.takeAway(waiting, in: project) }
-            }
+                               problem: projects.cancelProblem(project.id) ?? projects.problem,
+                               deleteProblem: projects.deleteProblem(project.id),
+                               isDeleting: projects.deleting.contains(project.id),
+                               delete: { Task { _ = await projects.delete(project.id) } },
+                               cancel: { waiting in Task { await projects.takeAway(waiting, in: project) } })
             .padding(28)
             .frame(maxWidth: 520, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -28,8 +30,14 @@ struct ProjectPageContent: View {
     var project: Project
     var devices: [SignedInDevice]?
     var problem: String?
+    /// Why the last "Delete this project…" did not work.
+    var deleteProblem: String?
+    var isDeleting = false
+    /// Deletes the project, after the one question. Nil: the page has no such button.
+    var delete: (() -> Void)?
     var cancel: (Waiting) -> Void
     @Environment(\.colorScheme) private var scheme
+    @State private var confirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -69,7 +77,45 @@ struct ProjectPageContent: View {
                     }
                 }
             }
+            if let delete { deleting(delete) }
         }
+    }
+
+    /// The last thing on the page: "Delete this project…", and the one question before it is done.
+    private func deleting(_ delete: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let deleteProblem { WarningBox(text: deleteProblem) }
+            Button(String(localized: "Delete this project…", bundle: .module)) { confirming = true }
+                .buttonStyle(.plain)
+                .foregroundStyle(WindowLook.text(scheme))
+                .padding(.horizontal, 16)
+                .frame(minHeight: 36)
+                .background(Neutral.field(scheme).color, in: Capsule())
+                .opacity(isDeleting ? 0.5 : 1)
+                .disabled(isDeleting)
+                .confirmationDialog(Self.asks(project), isPresented: $confirming, titleVisibility: .visible) {
+                    Button(String(localized: "Delete the project", bundle: .module), role: .destructive, action: delete)
+                } message: {
+                    Text(Self.whatGoes(project))
+                }
+        }
+    }
+
+    static func asks(_ project: Project) -> String {
+        String(localized: "Delete \(project.name)?", bundle: .module)
+    }
+
+    /// What deleting takes away and what it leaves, as the contract's `DELETE /projects/{id}` has it: the project, its
+    /// conversation and what waits go, and nothing of it is kept. A folder is lent by its Mac, not by the project,
+    /// so nothing about the folders changes.
+    static func whatGoes(_ project: Project) -> String {
+        let goes = String(localized: """
+            The project, its talk with \(project.sidekick.assistant.name) and what waits in it are deleted. They \
+            cannot be brought back.
+            """, bundle: .module)
+        // A project without a folder has nothing to say about folders.
+        guard !project.folders.isEmpty else { return goes }
+        return goes + " " + String(localized: "The folders stay on the Mac as they are, and stay lent.", bundle: .module)
     }
 
     private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {

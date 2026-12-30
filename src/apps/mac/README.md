@@ -98,8 +98,17 @@ The plus in the strip opens one form, with no list beside it:
   none.
 
 What you typed stays until the project is made: also when the server refuses the name or cannot be reached, and
-when you go to another place and come back. Pressing twice makes one project. Made, the project is in the strip
-and chosen, and the talk with its sidekick is open.
+when you go to another place and come back. Pressing twice makes one project. So does pressing again after an
+answer that got lost on its way: each form has a word of its own (`request`) that goes with every try, and the
+server then gives the project of the first try. What you changed in the form between the two tries is sent after
+it. Made, the project is in the strip and chosen, and the talk with its sidekick is open.
+
+## Deleting a project
+
+A project's page ends with "Delete this project…". One question comes first. It says what goes: the project, the
+talk with its sidekick and what waits in it, for good. And what stays: the folders on the Mac, as they are and
+still lent. After "Delete the project" the project is out of the strip and the window shows Marcel. A delete that
+did not work leaves the project and says why, above the button.
 
 ## Lent folders
 
@@ -193,10 +202,10 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 58 tests: what the window shows and remembers, what it lends, what
-it reads about itself, and thirty pictures of the window in light and dark (not signed in, waiting with its
+`make -C src/apps/mac test` runs the window's 60 tests: what the window shows and remembers, what it lends, what
+it reads about itself, and thirty-two pictures of the window in light and dark (not signed in, waiting with its
 code, a conversation, the lent folders, the devices, letting a device in, a project, making a project, a folder
-the form refused, many projects, a part folded away, the smallest size).
+the form refused, a delete that failed, many projects, a part folded away, the smallest size).
 Then it runs the 86 tests of `../MarcelLink`: what a lent folder gives and refuses, and the link itself.
 
 The pictures are in `Window/Tests/MarcelWindowTests/__Snapshots__` and match one macOS version, the one in

@@ -211,6 +211,39 @@ final class WindowSnapshotTests: XCTestCase {
         XCTAssertEqual(Strip.height(places: 0), 0)
     }
 
+    /// One question before a project is deleted. It says what goes and what stays, as the contract's DELETE has it:
+    /// the project, its conversation and what waits go; a folder is lent by its Mac, so the folders stay as they are.
+    func testTheQuestionBeforeDeletingSaysWhatGoesAndWhatStays() {
+        let moss = Sidekick(name: "Moss", avatar: "frog", tone: "warm", model: "auto")
+        let garden = Project(id: "prj_garden", name: "Garden", goal: "", sidekick: moss, folders: [
+            ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: true),
+        ])
+        XCTAssertEqual(ProjectPageContent.asks(garden), "Delete Garden?")
+        XCTAssertEqual(ProjectPageContent.whatGoes(garden), """
+            The project, its talk with Moss and what waits in it are deleted. They cannot be brought back. \
+            The folders stay on the Mac as they are, and stay lent.
+            """)
+        // A project without a folder: nothing is said about folders.
+        let notes = Project(id: "prj_notes", name: "Notes", goal: "", sidekick: moss)
+        XCTAssertEqual(ProjectPageContent.whatGoes(notes),
+                       "The project, its talk with Moss and what waits in it are deleted. They cannot be brought back.")
+    }
+
+    /// The page ends with "Delete this project…". A delete that did not work says why, above the button.
+    func testAProjectsPageWithADeleteThatFailed() {
+        let garden = Project(id: "prj_garden", name: "Garden", goal: "A new terrace before summer",
+                             sidekick: Sidekick(name: "Moss", avatar: "frog", tone: "warm", model: "auto"), folders: [
+            ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: true),
+        ])
+        let page = OnASheet {
+            ProjectPageContent(project: garden, devices: [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac")],
+                               deleteProblem: ProjectsError.outOfReach.sentence, delete: {}, cancel: { _ in })
+                .padding(28)
+                .frame(width: 520, alignment: .leading)
+        }
+        Snapshot.assert(page, named: "ProjectDeleteFailed", size: CGSize(width: 576, height: 460))
+    }
+
     func testAProjectsPageSaysWhichMacAFolderIsOnAndWhatWaits() {
         let folder = ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: false)
         let devices = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac")]

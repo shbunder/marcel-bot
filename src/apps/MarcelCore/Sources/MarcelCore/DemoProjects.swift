@@ -35,6 +35,10 @@ public actor DemoProjects: ProjectsClient {
         all[at].waiting.removeAll { $0.id == waiting }
     }
 
+    public func delete(_ project: String) async throws {
+        all.removeAll { $0.id == project }
+    }
+
     public func create(_ new: NewProject) async throws -> Project {
         let project = Project(id: "prj_" + String(all.count + 1), name: new.name, goal: new.goal, // not shown: an id
                               sidekick: new.sidekick,

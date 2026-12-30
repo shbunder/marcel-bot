@@ -46,6 +46,9 @@ public final class NewProjectModel {
     /// How the sidekick talks: as the member's own Marcel does.
     @ObservationIgnored private let tone: String
     @ObservationIgnored private var typedAName = false
+    /// This form's own word for the project it makes, the same on every try: a try whose answer got lost then gives
+    /// the project made then, not a second one (docs/contract.md, "The same request twice").
+    @ObservationIgnored private let request = NewProject.newRequest()
 
     /// `taken`: the avatars the member's Marcel and their other sidekicks have, so that a new one starts with another.
     public init(projects: ProjectsModel, mac: String, tone: String, taken: [String] = []) {
@@ -116,7 +119,8 @@ public final class NewProjectModel {
                                tone: tone, model: "auto"), // not shown: the server's word for its own choice
             folders: folders.filter { chosen.contains($0.id) }.map {
                 NewProject.Folder(device: mac, folder: $0.id, name: $0.name)
-            })
+            },
+            request: request)
         switch await projects.create(new) {
         case .success(let project):
             made = project
