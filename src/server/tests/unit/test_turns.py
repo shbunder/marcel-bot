@@ -465,6 +465,31 @@ async def test_a_turn_replayed_later_holds_no_signs_of_life() -> None:
     assert [piece async for piece in turn.follow()] == ['data: first\n\n', 'data: last\n\n']
 
 
+def test_a_quiet_reply_gets_marcels_own_sign_of_life_and_none_of_the_librarys_is_kept(marcel: AppDriver) -> None:
+    """The model library can send a comment line of its own while a reply is quiet. It would be kept with the
+    turn and played again to whoever catches up, and the app would get two kinds. Marcel's own is the only one."""
+    marcel.model.hold()
+    with marcel.client.stream('POST', '/agent', json=turn_body('Count slowly'), headers=ANN) as asked:
+        pieces = asked.iter_text()
+        heard = next(pieces)
+        while 'Heard 1.' not in heard:
+            heard += next(pieces)
+        marcel.let_the_server_wait(20)
+        while ': still working' not in heard:
+            heard += next(pieces)
+        marcel.let_marcel_finish()
+        heard += ''.join(pieces)
+    again = marcel.get_turn(token='ann-app-token').text
+
+    assert _comment_lines(heard) == {': still working'}
+    assert _comment_lines(again) == set()
+    assert events_in(again) == events_in(heard)
+
+
+def _comment_lines(event_stream: str) -> set[str]:
+    return {line for line in event_stream.splitlines() if line.startswith(':')}
+
+
 @pytest.mark.parametrize('said', [True, False])
 def test_a_turn_the_app_says_it_showed_is_not_announced_even_when_said_before_the_turn_has_ended(said: bool) -> None:
     """PUSH-3: the app says so as soon as it shows the end, which can be before the server is done with the turn."""

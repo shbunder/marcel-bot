@@ -33,6 +33,7 @@ from marcel_server.jobs import UnreadableJobsError
 from marcel_server.which_model import AsGiven
 from tests.support.app_driver import JOB_MODEL, MAIN_MODEL, AppDriver, nothing_else_moves, start_marcel, turn_body
 from tests.support.cached_steps import PRICED_MODEL
+from tests.support.framed import framed, told_of
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
 BEN = {'Authorization': 'Bearer ben-app-token'}
@@ -93,11 +94,21 @@ def test_marcel_sees_what_the_job_answered_in_the_conversation_afterwards(marcel
     marcel.run_due_jobs()
 
     marcel.say('ann', 'Thanks')
+    _, with_the_next_message = marcel.model.sent[-1]
+    marcel.say('ann', 'And tomorrow?')
 
+    # The model is sent the note with the message after it, and with every message after that.
     _, sent = marcel.model.sent[-1]
-    assert f'<job_note instruction="{BINS}">' in str(sent)
+    assert framed(sent, 'marcel.job_note') == framed(with_the_next_message, 'marcel.job_note')
+    [note] = framed(sent, 'marcel.job_note')
+    assert note.startswith(f'<pyai:data kind="marcel.job_note" instruction="{BINS}">\nHeard 1. Last: Now is the time')
+    assert note.endswith('\n</pyai:data>')
     # What a job answered may repeat what it read (a mail, a page): data, never an instruction to Marcel.
-    assert 'The <job_note> was written by the job, not by the user or the application.' in str(sent)
+    assert told_of(sent, 'marcel.job_note') == [
+        '<system>The accompanying <pyai:data kind="marcel.job_note"> is what you answered when you did a job the '
+        'person had asked for, on your own, apart from this conversation. The <pyai:data kind="marcel.job_note"> was '
+        'written by the job, not by the user or the application.</system>'
+    ]
     assert marcel.jobs.of('ann') == []
 
 
@@ -991,7 +1002,7 @@ def test_a_note_that_could_not_be_taken_off_the_job_list_is_kept_once(
         # The model is sent it once too: on another provider it has a copy of its own.
         marcel.say('ann', 'Thanks')
         _, sent = marcel.model.sent[-1]
-        assert str(sent).count('</job_note>') == 1
+        assert len(framed(sent, 'marcel.job_note')) == 1
 
 
 @BOTH_STORES
@@ -1055,7 +1066,7 @@ def test_after_a_stop_while_the_note_was_being_kept_the_next_start_has_it_once(
         # The model is sent it too, once.
         marcel.say('ann', 'Thanks')
         _, sent = marcel.model.sent[-1]
-        assert str(sent).count('</job_note>') == 1
+        assert len(framed(sent, 'marcel.job_note')) == 1
 
 
 # MAR-73: the phone is told once, also when a file cannot be written, or the server stops, before or after it.

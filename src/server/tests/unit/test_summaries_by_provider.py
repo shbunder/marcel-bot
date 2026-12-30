@@ -40,6 +40,7 @@ from marcel_server.which_model import Answers, What, when_it_cannot_answer
 from tests.support.app_driver import AppDriver, start_marcel
 from tests.unit.test_projects import a_mac, conversation, lent, new_project, notes, runs, until, waits
 from tests.unit.test_projects import say as say_in_project
+from tests.unit.test_summaries import asks_for_a_summary
 
 ANN = MemberDeps.of(Member('ann', 'Ann', 'owner', ()))
 
@@ -290,7 +291,7 @@ async def test_a_scripted_stand_in_stands_in_the_place_of_the_servers_own_model(
 
     def answers(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         seen.append(messages)
-        words = 'Notes.' if info.instructions == SUMMARY_INSTRUCTIONS else 'Heard.'
+        words = 'Notes.' if asks_for_a_summary(info.instructions) else 'Heard.'
         return ModelResponse(parts=[TextPart(words)], usage=RequestUsage(input_tokens=700_000, output_tokens=3))
 
     for model, summaries in (('openai:gpt-6.1-sol', 1), ('anthropic:claude-sonnet-5-6', 0)):

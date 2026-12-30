@@ -181,14 +181,17 @@ class TwoCopies(ConversationStore):
         if whole is None or limit is not None:
             # A window is of the whole conversation, as the member's own store gives it.
             return whole
-        copy = await super().load(conversation_id + MODELS_COPY, scope=_copy_scope(scope))
-        caught_up = None if copy is None else _caught_up(copy.messages, whole.messages)
-        messages = whole.messages if caught_up is None else caught_up
-        if self._as_marcels_own:
-            messages = as_marcels_own(messages)
+        messages = await self._handed_to_a_turn(whole, scope)
         if messages is whole.messages:
             return whole
         return replace(whole, messages=messages, new_message_index=len(messages))
+
+    async def _handed_to_a_turn(self, whole: Conversation, scope: str | None) -> list[ModelMessage]:
+        """The messages a turn is handed of the whole conversation: those of the model's copy, caught up."""
+        copy = await super().load(whole.conversation_id + MODELS_COPY, scope=_copy_scope(scope))
+        caught_up = None if copy is None else _caught_up(copy.messages, whole.messages)
+        messages = whole.messages if caught_up is None else caught_up
+        return as_marcels_own(messages) if self._as_marcels_own else messages
 
     async def save(
         self, conversation: Conversation | AgentRunResult[Any], *, scope: str | None = None
@@ -219,9 +222,7 @@ class TwoCopies(ConversationStore):
         """The messages after where `conversation` was loaded, added to the end of the whole conversation."""
         start = conversation.new_message_index
         if start is None:
-            # A turn sent again, which the app never does: where it starts is not known in the whole
-            # conversation, and guessing could cut messages from it.
-            raise ConversationConflict(conversation.conversation_id, message=_SENT_AGAIN)
+            start = await self._where_the_new_ones_start(whole, conversation, scope)
         added = replace(
             conversation,
             messages=[*whole.messages, *_not_kept_yet(whole.messages, conversation.messages[start:])],
@@ -234,6 +235,27 @@ class TwoCopies(ConversationStore):
         conversation.revision = added.revision
         conversation.new_message_index = len(conversation.messages)
         return entries
+
+    async def _where_the_new_ones_start(
+        self, whole: Conversation, conversation: Conversation, scope: str | None
+    ) -> int:
+        """Where the messages that are not kept yet start, for a conversation that does not say so itself.
+
+        The model library leaves it out once the run changed a message it was handed that was not kept yet. It
+        does so itself in a turn in which a summary is written: it notes the size of what is left on the
+        member's message. What a turn is handed of what is kept now has to stand at the start of the
+        conversation, part for part: the library hands two kept requests in a row back as one, as after a job's
+        note. Where it does not, the conversation was changed meanwhile or a turn was sent again, which the app
+        never does: where it starts is then not known, and guessing could cut messages from the whole
+        conversation."""
+        handed = _parts_of(await self._handed_to_a_turn(whole, scope))
+        start = held = 0
+        while held < len(handed) and start < len(conversation.messages):
+            held += len(conversation.messages[start].parts)
+            start += 1
+        if _parts_of(conversation.messages[:start]) != handed:
+            raise ConversationConflict(conversation.conversation_id, message=_SENT_AGAIN)
+        return start
 
     async def _replace_the_copy(self, conversation_id: str, messages: list[ModelMessage], scope: str | None) -> None:
         copy_id = conversation_id + MODELS_COPY
@@ -292,6 +314,11 @@ class TwoCopies(ConversationStore):
 
 
 _SENT_AGAIN = 'A message the conversation already holds was sent again. Send it as a new message.'
+
+
+def _parts_of(messages: Sequence[ModelMessage]) -> list[tuple[bool, object]]:
+    """Every part of these messages in its order, each with whether a request holds it."""
+    return [(isinstance(message, ModelRequest), part) for message in messages for part in message.parts]
 
 
 def _not_kept_yet(kept: list[ModelMessage], added: Sequence[ModelMessage]) -> list[ModelMessage]:

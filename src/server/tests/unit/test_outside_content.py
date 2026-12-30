@@ -46,9 +46,9 @@ from marcel_server.job_runs import NEEDS_YOU
 from marcel_server.jobs import Jobs
 from marcel_server.outside import OUTSIDE_CONTENT
 from marcel_server.proofs import Proofs
-from marcel_server.summaries import SUMMARY_INSTRUCTIONS
 from tests.support.app_driver import start_marcel
 from tests.support.listing_service import Way, listing_service
+from tests.unit.test_summaries import asks_for_a_summary
 
 pytestmark = pytest.mark.anyio
 
@@ -478,7 +478,7 @@ def _summarising(first: str, *after: Step, sent: int = 270_000) -> tuple[Functio
     summaries: list[str] = []
 
     def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions == SUMMARY_INSTRUCTIONS:
+        if asks_for_a_summary(info.instructions):
             summaries.append('written')
             return ModelResponse(parts=[TextPart('## People\nnone')])
         step = queue.pop(0) if queue else 'Done.'

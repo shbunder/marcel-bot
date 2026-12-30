@@ -3,15 +3,16 @@
 import asyncio
 import shutil
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from pydantic_ai import Conversation
+from pydantic_ai import AgentRunResult, Conversation
 from pydantic_ai.conversation_store import (
     ConversationConflict,
     ConversationEntry,
@@ -28,8 +29,9 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
-from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.usage import RequestUsage
+from pydantic_ai_harness.compaction._shared import HARNESS_HISTORY_NOTE
 from pydantic_ai_harness.conversation_store import SqliteConversationStore
 from pydantic_ai_harness.memory import InMemoryMemoryStore
 
@@ -50,7 +52,8 @@ from marcel_server.history import for_the_app
 from marcel_server.job_runs import job_note_in
 from marcel_server.side_chats import where_it_stood
 from marcel_server.summaries import SUMMARY_INSTRUCTIONS, last_sent, window_of
-from tests.support.app_driver import AppDriver, start_marcel
+from tests.support.app_driver import AppDriver, events_in, start_marcel
+from tests.support.framed import framed
 from tests.unit.test_kept_files import KEPT
 
 pytestmark = pytest.mark.anyio
@@ -97,6 +100,12 @@ def _exchanges(count: int, *, sent_last: int, answered: int = 3_000) -> list[Mod
     return history
 
 
+def asks_for_a_summary(instructions: str | None) -> bool:
+    """Whether a request is the one that writes a summary. It begins with Marcel's own instructions for it; the
+    library adds after them how the conversation it shows is to be read."""
+    return (instructions or '').startswith(SUMMARY_INSTRUCTIONS)
+
+
 class StandIn:
     """One stand-in model that answers and summarises, and keeps what it was sent for each."""
 
@@ -105,7 +114,7 @@ class StandIn:
         self.answered: list[list[ModelMessage]] = []
 
     def __call__(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions == SUMMARY_INSTRUCTIONS:
+        if asks_for_a_summary(info.instructions):
             self.summaries.append(messages)
             return ModelResponse(parts=[TextPart(SUMMARY)])
         self.answered.append(messages)
@@ -263,7 +272,7 @@ async def test_after_a_summary_the_notes_the_hour_and_the_assistants_name_are_st
     model = StandIn()
 
     def reply(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions != SUMMARY_INSTRUCTIONS:
+        if not asks_for_a_summary(info.instructions):
             told.append((info.instructions or '') + _texts(messages))
         return model(messages, info)
 
@@ -292,7 +301,7 @@ async def test_a_summary_written_for_a_request_gives_that_request_todays_fixed_t
     model = StandIn()
 
     def reply(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions != SUMMARY_INSTRUCTIONS:
+        if not asks_for_a_summary(info.instructions):
             told.append((info.instructions or '') + _texts(messages))
         return model(messages, info)
 
@@ -503,17 +512,25 @@ async def test_the_copy_is_listed_with_no_side_chat_and_no_conversation(conversa
     assert [record.conversation_id for record in listed] == ['ann']
 
 
+@pytest.mark.parametrize('kept_before_it', [2, 0])
 async def test_a_turn_sent_again_is_refused_and_the_whole_conversation_is_left_as_it_was(
-    conversations: MemberConversations,
+    conversations: MemberConversations, kept_before_it: int
 ) -> None:
     await _seeded(conversations, _exchanges(2, sent_last=1_000))
     store = conversations.for_the_model('ann')
     main = await store.load('ann', scope='ann')
     assert main is not None
     before = await _whole(conversations)
-    # What the app adapter saves when a message the store already has is sent again: without where the run started.
+    # What the app adapter saves when a message the store already has is sent again: what was kept before that
+    # message, the message as it was sent now, and its answer, without where the run started.
     again = replace(
-        main, messages=[*main.messages, ModelRequest(parts=[UserPromptPart('again')])], new_message_index=None
+        main,
+        messages=[
+            *main.messages[:kept_before_it],
+            ModelRequest(parts=[UserPromptPart('message 1 ' + 'words ' * 2_000)]),
+            ModelResponse(parts=[TextPart('answered again')]),
+        ],
+        new_message_index=None,
     )
 
     with pytest.raises(ConversationConflict) as refused:
@@ -523,6 +540,105 @@ async def test_a_turn_sent_again_is_refused_and_the_whole_conversation_is_left_a
     assert str(refused.value) == 'A message the conversation already holds was sent again. Send it as a new message.'
 
     assert await _whole(conversations) == before
+
+
+async def _handed_in(conversations: MemberConversations, text: str) -> tuple[ConversationStore, Conversation]:
+    """Ann's conversation with a message of hers that is not kept yet at its end, as the app's turns hand it in."""
+    store = conversations.for_the_model('ann')
+    conversation = await store.load('ann', scope='ann')
+    assert conversation is not None
+    conversation.messages.append(ModelRequest(parts=[UserPromptPart(text)]))
+    return store, conversation
+
+
+async def _answered(agent: MarcelAgent, model: StandIn, conversation: Conversation) -> AgentRunResult[Any]:
+    with agent.override(model=_answering(model)):
+        return await agent.run(conversation=conversation, deps=ANN)
+
+
+A_NOTE = ModelRequest(parts=[UserPromptPart('a line no model wrote')])
+"""A message of its own that is no answer to anything, as a job's note is. Next to a message of the member it
+makes two requests in a row, which the model library hands back as one."""
+
+
+@pytest.mark.parametrize('a_note', ['nowhere', 'at the start', 'at the end'])
+async def test_a_turn_in_which_a_summary_is_written_is_kept_when_its_message_was_handed_in_with_the_conversation(
+    conversations: MemberConversations, a_note: str
+) -> None:
+    model = StandIn()
+    agent = build_agent(GPT_5, memory_store=InMemoryMemoryStore(), toolsets=[])
+    before, after = ([A_NOTE] if a_note == 'at the start' else []), ([A_NOTE] if a_note == 'at the end' else [])
+    history = [*before, *_exchanges(10, sent_last=270_000), *after]
+    await _seeded(conversations, history)
+
+    said_where_it_starts = []
+    for text in ['the new message', 'and one more']:
+        store, conversation = await _handed_in(conversations, text)
+        result = await _answered(agent, model, conversation)
+        said_where_it_starts.append(result.conversation.new_message_index is not None)
+        await store.save(result, scope='ann')
+
+    assert len(model.summaries) == 1
+    # In the turn with the summary the model library does not say where the new messages start, unless the member's
+    # message came after another request: it then puts the two apart again itself, and knows.
+    assert said_where_it_starts == [a_note == 'at the end', True]
+    whole = await _whole(conversations)
+    assert whole.startswith(_texts(history))
+    for once in ['message 0 ', 'message 9 ', 'the new message', 'and one more', SUMMARY]:
+        assert whole.count(once) == 1, once
+    assert whole.count('Fine.') == 2
+    # The second turn went on from the summary: it was not sent what the summary took up.
+    assert 'message 0 ' not in _texts(model.answered[1])
+    assert 'the new message' in _texts(model.answered[1])
+
+
+async def test_such_a_turn_is_kept_too_when_it_writes_the_second_summary_of_a_conversation(
+    conversations: MemberConversations,
+) -> None:
+    model = StandIn()
+    agent = build_agent(GPT_5, memory_store=InMemoryMemoryStore(), toolsets=[])
+    await _seeded(conversations, _exchanges(10, sent_last=270_000))
+    store, conversation = await _handed_in(conversations, 'the new message')
+    await store.save(await _answered(agent, model, conversation), scope='ann')
+    # The conversation grows past the share of the window once more.
+    grown = await store.load('ann', scope='ann')
+    assert grown is not None
+    later = [ModelRequest(parts=[UserPromptPart('much later')]), *_exchanges(1, sent_last=270_000)[1:]]
+    grown.messages.extend([*later, *_exchanges(10, sent_last=270_000)])
+    await store.save(grown, scope='ann')
+
+    store, conversation = await _handed_in(conversations, 'and one more')
+    result = await _answered(agent, model, conversation)
+    assert result.conversation.new_message_index is None
+    await store.save(result, scope='ann')
+
+    assert len(model.summaries) == 2
+    whole = await _whole(conversations)
+    for once in ['the new message', 'much later', 'and one more']:
+        assert whole.count(once) == 1, once
+    assert whole.count(SUMMARY) == 2
+    assert whole.count('Fine.') == 2
+
+
+async def test_of_two_such_turns_at_one_moment_the_second_is_refused_and_cuts_nothing(
+    conversations: MemberConversations,
+) -> None:
+    model = StandIn()
+    agent = build_agent(GPT_5, memory_store=InMemoryMemoryStore(), toolsets=[])
+    await _seeded(conversations, _exchanges(10, sent_last=270_000))
+    first_store, first = await _handed_in(conversations, 'from the phone')
+    second_store, second = await _handed_in(conversations, 'from the Mac')
+    one, other = await _answered(agent, model, first), await _answered(agent, model, second)
+    assert (one.conversation.new_message_index, other.conversation.new_message_index) == (None, None)
+
+    await first_store.save(one, scope='ann')
+    after_the_first = await _whole(conversations)
+    with pytest.raises(ConversationConflict):
+        await second_store.save(other, scope='ann')
+
+    assert await _whole(conversations) == after_the_first
+    assert 'from the phone' in after_the_first
+    assert 'from the Mac' not in after_the_first
 
 
 async def test_a_members_first_turn_is_kept_and_continued_from(conversations: MemberConversations) -> None:
@@ -734,8 +850,8 @@ def test_the_apps_turns_continue_from_the_summary_and_the_app_shows_every_messag
             marcel.say('ann', text)
         shown = marcel.client.get('/conversation', headers={'Authorization': 'Bearer ann-app-token'}).json()
 
-    summaries = [sent for instructions, sent in marcel.model.sent if instructions == SUMMARY_INSTRUCTIONS]
-    answered = [sent for instructions, sent in marcel.model.sent if instructions != SUMMARY_INSTRUCTIONS]
+    summaries = [sent for instructions, sent in marcel.model.sent if asks_for_a_summary(instructions)]
+    answered = [sent for instructions, sent in marcel.model.sent if not asks_for_a_summary(instructions)]
     assert len(summaries) == 1
     assert len(answered) == 3
     for later in answered[1:]:
@@ -748,6 +864,96 @@ def test_the_apps_turns_continue_from_the_summary_and_the_app_shows_every_messag
     assert {message['role'] for message in shown['messages']} == {'user', 'assistant'}
 
 
+ANNS_APP = {'Authorization': 'Bearer ann-app-token'}
+
+
+def _shown_once(marcel: AppDriver, *later: str) -> list[dict[str, Any]]:
+    """What the app shows of Ann's conversation, having checked that each message of hers is there once: the ten it
+    began with, then `later`. And that the whole conversation, as kept, holds each of them once too."""
+    shown = marcel.client.get('/conversation', headers=ANNS_APP).json()['messages']
+    said = [str(message['content']).split(' words')[0] for message in shown if message['role'] == 'user']
+    assert said == [f'message {number}' for number in range(10)] + list(later)
+    whole = asyncio.run(_whole(marcel.conversations))
+    for once in ['message 0 ', 'message 9 ']:
+        assert whole.count(once) == 1, once
+    for once in later:
+        # As a line of its own: Marcel's answer repeats it.
+        assert whole.split('\n').count(once) == 1, once
+    return shown
+
+
+def test_a_turn_that_writes_a_summary_and_ends_in_a_question_keeps_each_once_and_the_yes_is_carried_out() -> None:
+    async def wants_to_mail(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[DeltaToolCalls]:
+        yield {0: DeltaToolCall(name='send_mail', json_args='{"to": "luca@example.com"}')}
+
+    with start_marcel(GPT_5, window=400_000) as marcel:
+        asyncio.run(_seeded(marcel.conversations, _exchanges(10, sent_last=270_000)))
+        asking = FunctionModel(marcel.model.answer, stream_function=wants_to_mail, profile={'context_window': 400_000})
+        with marcel.agent.override(model=asking):
+            asked = marcel.post_turn('Mail the plumber', token='ann-app-token')
+        marcel.saw('ann', asked.text)
+        outcome = events_in(asked.text)[-1]['outcome']
+        assert outcome['type'] == 'interrupt', outcome
+        [question] = outcome['interrupts']
+        written = len([sent for instructions, sent in marcel.model.sent if asks_for_a_summary(instructions)])
+        kept_with_the_question = asyncio.run(_whole(marcel.conversations))
+
+        last = marcel.answer('ann', question['id'], approve=True)
+        _shown_once(marcel, 'Mail the plumber')
+        whole = asyncio.run(_whole(marcel.conversations))
+        said_next = marcel.say('ann', 'and one more')
+
+    assert written == 1
+    assert kept_with_the_question.count('Heard 1.') == 1, 'the summary, once'
+    assert last['type'] == 'RUN_FINISHED'
+    assert marcel.outbox == ['luca@example.com']
+    assert whole.count('Heard 1.') == 1
+    assert whole.startswith(kept_with_the_question)
+    summaries, answered = _summaries_and_answers(marcel)
+    assert len(summaries) == 1
+    # The yes and the message after it went on from the summary.
+    for later in answered:
+        assert isinstance(later[0].parts[0], CompactionPart)
+        assert 'message 0 ' not in _texts(later)
+    assert said_next.endswith('Last: and one more')
+
+
+def test_a_turn_stopped_after_its_summary_was_written_keeps_the_message_once_and_the_next_one_is_answered() -> None:
+    with start_marcel(GPT_5, window=400_000) as marcel:
+        asyncio.run(_seeded(marcel.conversations, _exchanges(10, sent_last=270_000)))
+        first_words = marcel.say_and_lose_the_connection('ann', 'Tell me a long story', marcel_finishes=False)
+        summaries, _ = _summaries_and_answers(marcel)
+        assert (len(summaries), first_words) == (1, 'Heard 2. ')
+
+        assert marcel.client.post('/agent/stop', headers=ANNS_APP).status_code == 204
+        shown = _shown_once(marcel, 'Tell me a long story')
+        said_next = marcel.say('ann', 'A short one then')
+        _shown_once(marcel, 'Tell me a long story', 'A short one then')
+        # The summary of the stopped turn is not kept: only what the turn itself wrote is. The next message is sent
+        # with every message again, as before the summary, and a new summary waits for what that answer says it cost.
+        assert len(_summaries_and_answers(marcel)[0]) == 1
+
+    assert (shown[-1]['role'], shown[-1]['content'], shown[-1].get('stopped')) == ('assistant', 'Heard 2. ', True)
+    assert said_next == 'Heard 12. Last: A short one then'
+
+
+def test_a_turn_that_fails_after_its_summary_was_written_keeps_nothing_and_the_next_message_is_answered() -> None:
+    with start_marcel(GPT_5, window=400_000) as marcel:
+        asyncio.run(_seeded(marcel.conversations, _exchanges(10, sent_last=270_000)))
+        marcel.model.break_next_reply()
+        failed = marcel.post_turn('Tell me a long story', token='ann-app-token')
+        summaries, _ = _summaries_and_answers(marcel)
+        assert len(summaries) == 1
+        assert events_in(failed.text)[-1]['type'] == 'RUN_ERROR'
+
+        # A turn that failed keeps nothing, with a summary as without one: the app shows the message as not answered.
+        _shown_once(marcel)
+        said_next = marcel.say('ann', 'A short one then')
+        _shown_once(marcel, 'A short one then')
+
+    assert said_next.endswith('Last: A short one then')
+
+
 def _summarised_once_then(marcel: AppDriver) -> None:
     """Ann's conversation past 65% of GPT-5's window, then one turn, which summarises it."""
     asyncio.run(_seeded(marcel.conversations, _exchanges(10, sent_last=270_000)))
@@ -755,8 +961,8 @@ def _summarised_once_then(marcel: AppDriver) -> None:
 
 
 def _summaries_and_answers(marcel: AppDriver) -> tuple[list[list[ModelMessage]], list[list[ModelMessage]]]:
-    summaries = [sent for instructions, sent in marcel.model.sent if instructions == SUMMARY_INSTRUCTIONS]
-    answered = [sent for instructions, sent in marcel.model.sent if instructions != SUMMARY_INSTRUCTIONS]
+    summaries = [sent for instructions, sent in marcel.model.sent if asks_for_a_summary(instructions)]
+    answered = [sent for instructions, sent in marcel.model.sent if not asks_for_a_summary(instructions)]
     return summaries, answered
 
 
@@ -772,7 +978,7 @@ def test_a_jobs_outcome_reaches_the_model_without_a_new_summary() -> None:
     last = answered[-1]
     assert isinstance(last[0].parts[0], CompactionPart)
     # The job's outcome, as the note added to the conversation for the model.
-    assert '</job_note>' in _texts(last)
+    assert len(framed(last, 'marcel.job_note')) == 1
 
 
 def test_a_jobs_note_a_summary_took_up_before_it_was_off_the_job_list_is_not_kept_again(
@@ -945,14 +1151,22 @@ async def test_the_summary_is_told_the_day_and_the_date_of_each_message() -> Non
 
     [asked] = model.summaries
     text = _texts(asked)
-    second = '<message role="{}">\nSent on Wednesday 2 December 2026.\n</message>\n'
-    assert second.format('system') + '<message role="user">\nThe party is on 21 March.' in text
-    assert second.format('assistant') + '<message role="tool_call" name="read_page">' in text
-    assert second.format('system') + '<message role="tool_return" name="read_page">' in text
+    # The library shows the conversation part for part, each with who speaks in it and the step it belongs to. The
+    # day stands before each message that has a time, in the application's voice before what the member or a tool
+    # said, and with Marcel's own words before what Marcel said.
     assert (
-        '<message role="assistant">\nSent on Thursday 3 December 2026.\n</message>\n'
-        '<message role="assistant">\nNoted.\n</message>\n<message role="user">\nThanks.' in text
-    )
+        '<summary_part role="system" step="0" authority="operator">Sent on Wednesday 2 December 2026.</summary_part>\n'
+        '<summary_part role="user" step="0" authority="user">The party is on 21 March.</summary_part>\n'
+        '<summary_part role="assistant" step="1">Sent on Wednesday 2 December 2026.</summary_part>\n'
+        '<summary_part role="tool_call" step="1" tool="read_page" call_id="call-1">{"page":1}</summary_part>\n'
+        '<summary_part role="system" step="1" authority="operator">Sent on Wednesday 2 December 2026.</summary_part>\n'
+        '<summary_part role="tool_return" step="1" tool="read_page" call_id="call-1" outcome="success">'
+    ) in text
+    assert (
+        '<summary_part role="assistant" step="2">Sent on Thursday 3 December 2026.</summary_part>\n'
+        '<summary_part role="assistant" step="2">Noted.</summary_part>\n'
+        '<summary_part role="user" step="2" authority="user">Thanks.</summary_part>\n'
+    ) in text
     # The day of the message being answered, as the model that answers is told it.
     [sent] = model.answered
     now = sent[-1].timestamp
@@ -963,7 +1177,8 @@ async def test_the_summary_is_told_the_day_and_the_date_of_each_message() -> Non
     # Only the summary is told: what is fixed stays fixed, and what is kept and answered from is as it was.
     [request] = asked
     assert isinstance(request, ModelRequest)
-    assert request.instructions == SUMMARY_INSTRUCTIONS
+    # Marcel's own instructions for it, then the library's on how the conversation it shows is to be read.
+    assert request.instructions == f'{SUMMARY_INSTRUCTIONS}\n\n{HARNESS_HISTORY_NOTE}'
     assert isinstance(sent[-1], ModelRequest)
     assert (sent[-1].instructions or '').startswith(INSTRUCTIONS.strip())
     assert 'Sent on' not in _texts(sent)

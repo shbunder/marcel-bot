@@ -27,7 +27,7 @@ from pydantic_ai.exceptions import (
 from pydantic_ai.models import Model, infer_model
 from pydantic_ai.providers import Provider, infer_provider_class
 
-from marcel_server import claude_names, no_key
+from marcel_server import no_key
 from marcel_server.ai_accounts import AUTO, Account, Work, fallback_for, is_exact, model_for
 from marcel_server.ai_file import HOME, FamilyAI
 from marcel_server.prices import priced
@@ -197,9 +197,4 @@ def _with_key(model: str, key: str) -> Model:
         of_this_name: Callable[..., Provider[Any]] = infer_provider_class(name)
         return of_this_name(api_key=key)
 
-    if model.startswith('anthropic:'):
-        # A Claude the library does not know by name yet is told what it is (claude_names.py).
-        told = claude_names.made(model, provider('anthropic'))
-        if told is not None:
-            return told
     return infer_model(model, provider_factory=provider)

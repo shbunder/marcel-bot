@@ -5,8 +5,8 @@ description = "marcel-server, the server of Marcel: one personal agent with one 
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # The harness pins the exact pydantic-ai version it ships with. Upgrade both together, on purpose.
-    "pydantic-ai-harness[anthropic]==0.81.0",
-    "pydantic-ai-slim[ag-ui,anthropic,bedrock,cohere,google,groq,mcp,mistral,openai,xai]==2.81.0",
+    "pydantic-ai-harness[anthropic]==1.1.0",
+    "pydantic-ai-slim[ag-ui,anthropic,bedrock,cohere,google,groq,mcp,mistral,openai,xai]==2.85.0",
     # The price list the costs and the daily limits are counted with. 0.4.2 is the first that knows the models of
     # the levels (config.LEVEL_MODELS).
     "genai-prices>=0.4.2",

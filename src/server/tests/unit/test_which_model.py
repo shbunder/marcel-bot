@@ -206,7 +206,7 @@ def test_a_model_is_made_with_the_key_of_its_account() -> None:
 
     assert isinstance(model, AnthropicModel)
     assert _key(model) == A_KEY
-    # A Claude the library does not know by name yet is still told what it is (claude_names.py).
+    # The library knows the model by its name: a thought of an earlier answer is bound to what stood before it.
     assert model.profile.get('anthropic_binds_thinking_blocks') is True
 
 

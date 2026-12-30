@@ -188,7 +188,9 @@ def test_the_configured_model_is_used_with_prompt_caching_on() -> None:
     agent = build_agent(Settings(model='anthropic:claude-sonnet-5-5'), memory_store=InMemoryMemoryStore(), toolsets=[])
 
     assert agent.model == 'anthropic:claude-sonnet-5-5'
-    assert agent.model_settings == {'cache': True}
+    # The sentence on how a later word is framed stands in every request from the first, so that the start of a
+    # conversation never changes when the first later word comes (the hour, a new name).
+    assert agent.model_settings == {'cache': True, 'framing_announcement': 'always'}
     assert agent.deps_type is MemberDeps
 
 
