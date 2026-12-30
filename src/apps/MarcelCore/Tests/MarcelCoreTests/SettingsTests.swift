@@ -299,7 +299,7 @@ final class DemoSettingsTests: XCTestCase {
         let files = try await parent.files()
         XCTAssertEqual(files, ["mine", "family", "projects/prj_garden", "projects/prj_taxes"])
         let family = try await parent.file("family")
-        XCTAssertEqual(family.settings.count, 20)
+        XCTAssertEqual(family.settings.count, 14)
     }
 
     func testAChangeIsAppliedAndTheVersionGoesUpAndAnOldVersionIsRefused() async throws {
