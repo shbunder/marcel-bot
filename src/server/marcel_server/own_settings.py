@@ -10,7 +10,7 @@ import json
 import os
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, tzinfo
 from pathlib import Path
 
@@ -40,6 +40,12 @@ _NO_NAME = Said(
 _NO_MODEL = Said(
     '"{key}" is auto, quick, normal, deep, or an exact model such as "anthropic:claude-opus-5-6".',
     '"{key}" is auto, quick, normal, deep, of een exact model zoals "anthropic:claude-opus-5-6".',
+)
+_NO_PRICE = Said(
+    '"{key}": the price list does not know {value}, so your daily limit could not count it. Choose a model it '
+    'knows, or a level.',
+    '"{key}": de prijslijst kent {value} niet, dus je daglimiet kan het niet tellen. Kies een model dat ze kent, '
+    'of een niveau.',
 )
 _NEEDED = Said(
     '"{key}" is needed: a project and a sidekick need a name.',
@@ -111,6 +117,21 @@ def a_model(key: str, value: object) -> object:
         return model_from(value)
     except ProjectRefusedError:
         raise WrongError(_NO_MODEL.format(key=key)) from None
+
+
+def with_a_model_that_counts(
+    settings: Sequence['Setting'], key: str, takes: Callable[[str], bool]
+) -> tuple['Setting', ...]:
+    """The settings, with the one called `key` taking an exact model only when `takes` says so: one the member's
+    daily limit can count."""
+
+    def counted(key: str, value: object) -> object:
+        model = a_model(key, value)
+        if isinstance(model, str) and model not in MODELS and not takes(model):
+            raise WrongError(_NO_PRICE.format(key=key, value=shortly(json.dumps(model, ensure_ascii=False))))
+        return model
+
+    return tuple(replace(each, check=counted) if each.key == key else each for each in settings)
 
 
 @dataclass(frozen=True)
@@ -279,6 +300,8 @@ class OwnSettings:
         self._members_dir = members_dir
         self._family = family
         self._timezone = timezone
+        # Whether a member may choose an exact model: set by who knows the family's AI accounts.
+        self.takes: Callable[[str, str], bool] = lambda member_id, exact: True
 
     def _kept(self, member_id: str) -> tuple[int, dict[str, object]]:
         """How often the member's file was saved, and what it holds."""
@@ -330,7 +353,8 @@ class OwnSettings:
         member, saves, now = self._now(member_id)
         if version != 1 + saves + member.assistant.changes:
             raise SavedInBetweenError
-        wanted = wanted_with(SETTINGS, now, given() if callable(given) else given, whole=whole)
+        settings = with_a_model_that_counts(SETTINGS, 'marcel.model', lambda exact: self.takes(member_id, exact))
+        wanted = wanted_with(settings, now, given() if callable(given) else given, whole=whole)
         renamed = any(wanted[key] != now[key] for key in _OF_THE_ASSISTANT)
         if renamed:
             # Counted beside the assistant, as a change by any other door is.

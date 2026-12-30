@@ -67,6 +67,9 @@ class Models:
     def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
         return self.now.answers(member_id, what, chosen)
 
+    def takes(self, member_id: str, exact: str) -> bool:
+        return self.now.takes(member_id, exact)
+
 
 class ScriptedModel:
     """Marcel's stand-in brain. A test can keep it waiting between its first and its last words."""
@@ -575,6 +578,7 @@ def start_marcel(
     proofs = Proofs.in_folder(Path(tempfile.mkdtemp()))
     apple = StandInApple()
     own = OwnSettings(members, family, ZoneInfo(settings.timezone))
+    own.takes = models.takes
     # Every sidekick is the same scripted stand-in, under a name of its own.
     sidekicks = Sidekicks.of(settings, Projects(members, clock), spending)
     sidekicks.agent.model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDEKICK_MODEL)

@@ -9,12 +9,10 @@ from zoneinfo import ZoneInfo
 
 import httpx2
 from fastapi import FastAPI
-from pydantic_ai.messages import ModelResponse
-from pydantic_ai.models import parse_model_id
 from pydantic_ai.toolsets import AbstractToolset
 
 from marcel_server.agent import Kept, MarcelAgent, MemberDeps, build_agent
-from marcel_server.ai_file import HOME, FamilyAI, home, job_model_of_home
+from marcel_server.ai_file import HOME, FamilyAI, UnreadableError, home, job_model_of_home
 from marcel_server.api import Answering, create_app
 from marcel_server.avatar_drawings import AvatarDrawings
 from marcel_server.backup_watch import BackupWatch
@@ -28,6 +26,7 @@ from marcel_server.hide_keys import WithoutKeys
 from marcel_server.jobs import Jobs
 from marcel_server.no_key import key_missing_for
 from marcel_server.own_settings import OwnSettings
+from marcel_server.prices import priced
 from marcel_server.projects import Projects
 from marcel_server.proofs import Proofs
 from marcel_server.push import ApplePush, Push, PushAddresses
@@ -62,7 +61,7 @@ def build() -> FastAPI:
             refuse_to_start_with_a_model_that_cannot_be_used(settings)
             refuse_to_start_with_an_unpriced_model(settings)
         return build_backend(settings).app
-    except NoSpendingAllowedError as refused:
+    except (NoSpendingAllowedError, UnreadableError) as refused:
         # The sentence alone, and the start stops with an error code: no traceback.
         raise SystemExit(str(refused)) from None
 
@@ -158,21 +157,11 @@ def refuse_to_start_with_an_unpriced_model(settings: Settings) -> None:
     the model library's price list: the daily limits would count its replies as free (BE-16). The library's
     stand-in, `test`, costs nothing."""
     for setting, model in _models(settings):
-        if not _priced(model):
+        if not priced(model):
             raise RuntimeError(
                 f'{setting} is {model!r}, a model the price list does not know, so the daily limits would '
                 'count it as free. Choose a model it knows, or update marcel-server. Then start Marcel again.'
             )
-
-
-def _priced(model: str) -> bool:
-    """Whether the daily limits can price a reply of `model`, asked the way they ask."""
-    provider, name = parse_model_id(model)
-    try:
-        ModelResponse(parts=[], model_name=name, provider_name=provider).cost()
-    except LookupError:
-        return False
-    return True
 
 
 class _ToStandardError(logging.Handler):
@@ -263,6 +252,8 @@ def assemble(
     own = OwnSettings(data / MEMBERS, family, ZoneInfo(settings.timezone))
     if models is None:
         models = Models(FamilyAI.with_settings(settings), with_keys(settings.secrets_file), own.model)
+    # A member's choice of an exact model is looked at by the account they have.
+    own.takes = models.takes
     agent = build_agent(
         settings,
         memory_store=memory_store(data / MEMBERS),

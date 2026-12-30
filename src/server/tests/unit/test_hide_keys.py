@@ -58,12 +58,40 @@ def test_what_looks_like_a_key_or_a_part_of_one_is_taken_out_also_when_the_serve
     'plain',
     [
         'anthropic:claude-sonnet-5-6 answered',
+        'the setting key_of_the_garden_gate',
+        'a project called sk-learn-something',
+        'the file pk_garden_plans is lent',
         'MARCEL_KEY_WORK is empty: nobody on the AI account work is answered until it is set',
         'a task-list of 12 skills, key-value pairs and a risk-free try',
     ],
 )
 def test_plain_words_stay_as_they_are(plain: str) -> None:
     assert hidden(plain, {}) == plain
+
+
+@pytest.mark.parametrize(
+    'key',
+    [
+        'sk-abcdefgh1234.SECRETTAIL99',
+        'sk-abcdefgh1234/SECRETTAIL99',
+        'sk-abcdefgh1234+SECRET=TAIL99',
+        'Zq8.no/usual+shape',
+    ],
+)
+def test_a_key_of_the_server_goes_whole_whatever_characters_it_holds(key: str) -> None:
+    assert hidden(f'refused: {key}, sorry', {'MARCEL_KEY_WORK': key}) == f'refused: {HIDDEN}, sorry'
+
+
+def test_a_key_of_the_server_that_holds_another_goes_whole() -> None:
+    keys = {'MARCEL_KEY_HOME': 'Zq8.no/usual', 'MARCEL_KEY_WORK': 'Zq8.no/usual+and.more'}
+
+    assert hidden('refused: Zq8.no/usual+and.more, sorry', keys) == f'refused: {HIDDEN}, sorry'
+
+
+def test_a_key_of_the_server_inside_what_looks_like_a_key_leaves_neither_end() -> None:
+    said = hidden('refused: sk-proj-frontQz81Lm40Xw77tail99x, sorry', {'MARCEL_KEY_WORK': 'Qz81Lm40Xw77'})
+
+    assert said == f'refused: {HIDDEN}, sorry'
 
 
 def test_a_line_of_the_log_and_its_traceback_hold_no_key(monkeypatch: pytest.MonkeyPatch) -> None:

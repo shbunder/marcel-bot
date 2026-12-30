@@ -26,6 +26,12 @@ from marcel_server.which_model import Models, with_keys
 from tests.support.app_driver import AppDriver, events_in, start_marcel
 from tests.support.contract import example
 from tests.unit.test_job_runs import BINS, FOOTBALL, NOW
+from tests.unit.test_own_settings import change as change_mine
+from tests.unit.test_own_settings import mistakes as own_mistakes
+from tests.unit.test_own_settings import typed as type_mine
+from tests.unit.test_project_settings import change as change_project
+from tests.unit.test_project_settings import mistakes as project_mistakes
+from tests.unit.test_project_settings import typed as type_project
 from tests.unit.test_projects import new_project, say
 
 HOME = usual('home', 'anthropic')
@@ -221,6 +227,109 @@ def test_a_turn_that_runs_while_the_accounts_change_ends_on_the_model_it_began_w
     marcel.say('ann', 'Two')
 
     assert answered_by(marcel, 'ann') == ['claude-sonnet-5-6', 'gpt-5']
+
+
+# A file of accounts that cannot be read
+
+
+@pytest.mark.parametrize(
+    'text', ['', '{"saves": 1, "accou', '{"saves": 1, "accounts": {"home": {"key": 1}}, "people": {}}']
+)
+def test_with_a_file_of_accounts_that_cannot_be_read_nobody_is_answered_and_the_log_says_it_in_one_line(
+    marcel: AppDriver, caplog: pytest.LogCaptureFixture, text: str
+) -> None:
+    ai = the_family_has(marcel, HOME, WORK, ben=('work', EVERY_LEVEL))
+    marcel.say('ben', 'Hello')
+    caplog.clear()
+    ai.path.write_text(text)
+
+    with caplog.at_level(logging.ERROR, logger='marcel_server.api'):
+        refused = marcel.post_turn('And now?', token='ben-app-token')
+
+    assert refused.status_code == 503
+    assert refused.json() == {
+        'detail': "Marcel cannot answer now: the family's AI accounts cannot be read on the server."
+    }
+    (line,) = [record for record in caplog.records if record.name == 'marcel_server.api']
+    assert line.getMessage().startswith('ai.json')
+    assert line.getMessage().endswith('. No message is answered until it can be read.')
+    assert line.exc_info is None
+    # Nobody answered, on no account.
+    assert answered_by(marcel, 'ben') == ['gpt-5']
+
+
+# A model the price list does not know
+
+NO_PRICE = 'openai:gpt-of-next-year'
+"""A model of the account's provider that the price list does not know: the daily limit would count it as nothing."""
+
+
+def test_an_exact_model_without_a_price_is_refused_at_the_save_on_its_line(marcel: AppDriver) -> None:
+    the_family_has(marcel, WORK)
+    says = (
+        '"marcel.model": the price list does not know "openai:gpt-of-next-year", so your daily limit could not '
+        'count it. Choose a model it knows, or a level.'
+    )
+
+    assert own_mistakes(change_mine(marcel, {'marcel.model': NO_PRICE})) == [(0, 'marcel.model', says)]
+    text = '{\n  "marcel": {\n    "model": "openai:gpt-of-next-year"\n  }\n}\n'
+    assert own_mistakes(type_mine(marcel, text)) == [(3, 'marcel.model', says)]
+    assert marcel.own.model('ann') == 'auto'
+    # One the list knows is taken.
+    assert change_mine(marcel, {'marcel.model': 'openai:gpt-5-pro'}).status_code == 200
+
+
+def test_a_sidekicks_exact_model_without_a_price_is_refused_at_the_save_on_its_line(marcel: AppDriver) -> None:
+    the_family_has(marcel, WORK)
+    garden = new_project(marcel)
+    says = (
+        '"sidekick.model": the price list does not know "openai:gpt-of-next-year", so your daily limit could not '
+        'count it. Choose a model it knows, or a level.'
+    )
+
+    assert project_mistakes(change_project(marcel, garden, {'sidekick.model': NO_PRICE})) == [
+        (0, 'sidekick.model', says)
+    ]
+    sidekick = '{\n    "name": "Fern",\n    "model": "openai:gpt-of-next-year"\n  }'
+    text = '{\n  "name": "Terrace",\n  "sidekick": ' + sidekick + '\n}\n'
+    assert project_mistakes(type_project(marcel, garden, text)) == [(5, 'sidekick.model', says)]
+    assert change_project(marcel, garden, {'sidekick.model': 'openai:gpt-5-pro'}).status_code == 200
+
+
+def test_on_a_free_account_an_exact_model_without_a_price_is_taken_and_answers(marcel: AppDriver) -> None:
+    the_family_has(marcel, GIFT)
+    garden = new_project(marcel)
+
+    assert change_mine(marcel, {'marcel.model': NO_PRICE}).status_code == 200
+    assert change_project(marcel, garden, {'sidekick.model': NO_PRICE}).status_code == 200
+    marcel.say('ann', 'Hello')
+    say(marcel, garden, 'In the garden')
+
+    assert answered_by(marcel, 'ann') == ['gpt-of-next-year']
+    assert answered_by(marcel, 'ann', garden) == ['gpt-of-next-year']
+
+
+def test_an_exact_model_without_a_price_saved_before_gets_nobody_past_their_daily_limit(
+    marcel: AppDriver, caplog: pytest.LogCaptureFixture
+) -> None:
+    ai = the_family_has(marcel, GIFT)
+    garden = new_project(marcel, who=WHO['ben'])
+    assert change_mine(marcel, {'marcel.model': NO_PRICE}, WHO['ben']).status_code == 200
+    sidekick = {'version': 1, 'changes': {'sidekick.model': NO_PRICE}}
+    assert marcel.client.patch(f'/settings/projects/{garden}', json=sidekick, headers=WHO['ben']).status_code == 200
+    marcel.family.change('ben', daily_budget_usd=TINY)
+
+    # The account stops being free: what was saved while it was counts as `auto`, for every kind of work.
+    ai.keep([WORK], {})
+    marcel.say('ben', 'Hello')
+
+    assert models_asked(caplog) == [('gpt-5', 'message')]
+    # And it is counted: the next message is over his limit, in the conversation and in the project.
+    assert how_it_ended(marcel, 'ben', 'Two') == 'daily_limit'
+    say(marcel, garden, 'In the garden', WHO['ben'])
+    assert models_asked(caplog) == [('gpt-5', 'message')]
+    # What he chose is still his.
+    assert marcel.own.model('ben') == NO_PRICE
 
 
 # What counts in a member's daily limit

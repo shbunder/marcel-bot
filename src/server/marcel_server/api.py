@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import os
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
@@ -26,6 +27,7 @@ from starlette.websockets import WebSocket
 
 from marcel_server import attachments, avatar_drawings, history, pairing_page
 from marcel_server.agent import MarcelAgent, MemberDeps
+from marcel_server.ai_file import UnreadableError
 from marcel_server.at_the_limit import WorkClock
 from marcel_server.avatar_drawings import AvatarDrawings, Drawing
 from marcel_server.backup_watch import BackupWatch, watching
@@ -90,6 +92,20 @@ def _language(request: Request) -> Language:
 
 
 _InTheirLanguage = Annotated[Language, Depends(_language)]
+
+
+_log = logging.getLogger(__name__)
+
+
+async def _accounts_unreadable(request: Request, error: Exception) -> Response:
+    """The file of the family's AI accounts cannot be read: nothing is answered until it can. One line for the
+    owner, with the file and the place, and no traceback. Never another account in its stead: that would be another
+    key and another bill."""
+    _log.error('%s. No message is answered until it can be read.', error)
+    return JSONResponse({'detail': _NO_ACCOUNTS}, status_code=503)
+
+
+_NO_ACCOUNTS = "Marcel cannot answer now: the family's AI accounts cannot be read on the server."
 
 
 async def _in_their_language(request: Request, error: Exception) -> Response:
@@ -201,6 +217,13 @@ class Answering:
     own: OwnSettings = field(kw_only=True)
 
 
+def _say_what_went_wrong(app: FastAPI) -> None:
+    """How a request is answered that could not be done."""
+    app.add_exception_handler(StarletteHTTPException, _in_their_language)
+    app.add_exception_handler(_OAuthError, _in_oauths_words)
+    app.add_exception_handler(UnreadableError, _accounts_unreadable)
+
+
 def create_app(
     *,
     answering: Answering,
@@ -274,8 +297,7 @@ def create_app(
 
     # No generated API pages: this address is reachable from the internet through the tunnel.
     app = FastAPI(openapi_url=None, lifespan=lifespan, max_body_size=LARGEST_BODY)
-    app.add_exception_handler(StarletteHTTPException, _in_their_language)
-    app.add_exception_handler(_OAuthError, _in_oauths_words)
+    _say_what_went_wrong(app)
     app.add_middleware(_SignInBeforeBody, family=family)
     app.include_router(_without_a_token(family, proofs, answering.get_the_app))
     _know_the_devices(app, family, answering, cut_off.push.addresses, (links, project_runs.look_soon))
@@ -981,7 +1003,7 @@ def _know_what_is_their_own(app: FastAPI, family: FamilyFile, answering: Answeri
     app.include_router(_own_assistant(family))
     app.include_router(_avatar_drawings(family, answering.drawings))
     app.add_middleware(_InTheLanguageTheyChose, family=family, own=answering.own)
-    of_projects = ProjectSettings(answering.sidekicks.projects)
+    of_projects = ProjectSettings(answering.sidekicks.projects, answering.models.takes)
     # Reachable from outside, so a test can save from two threads at one moment.
     app.state.project_settings = of_projects
     app.include_router(_settings(_SettingsDoor(family, answering.own, of_projects)))

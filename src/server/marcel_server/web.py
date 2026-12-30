@@ -12,7 +12,7 @@ message has read something from outside, a further search or page asks the membe
 import logging
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from pydantic_ai import Agent, RunContext, ToolFailed, ToolReturn
@@ -91,8 +91,11 @@ class UseTheWeb(AbstractCapability[Any]):
             assert isinstance(model, Model)
             try:
                 # The run's own id, so what it costs counts in the limit of the message that asked.
+                # Whether it counts in the member's limit goes by the account that answers now, not by the one
+                # they had when the message began.
+                deps = replace(ctx.deps, free=answers.free)
                 result = await looks_up.run(
-                    prompt, model=model, deps=ctx.deps, run_id=ctx.run_id, capabilities=[tool, *answers.then]
+                    prompt, model=model, deps=deps, run_id=ctx.run_id, capabilities=[tool, *answers.then]
                 )
             except (ModelAPIError, UnexpectedModelBehavior) as error:
                 _log.warning('A look on the web went wrong', exc_info=error)

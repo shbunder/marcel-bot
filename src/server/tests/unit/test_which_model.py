@@ -16,7 +16,7 @@ from pydantic_ai.models.test import TestModel
 
 from marcel_server import which_model
 from marcel_server.ai_accounts import Account
-from marcel_server.ai_file import FILE, FamilyAI, home, usual
+from marcel_server.ai_file import FILE, FamilyAI, UnreadableError, home, usual
 from marcel_server.backup import back_up
 from marcel_server.config import Settings
 from marcel_server.no_key import KeyMissingError
@@ -110,6 +110,67 @@ def test_the_model_that_answers_when_the_first_cannot_is_the_next_level_down_of_
 
     assert name(answers) == 'work/openai:gpt-5-pro'
     assert then(answers) == ['work/openai:gpt-5']
+
+
+NO_PRICE = 'openai:gpt-of-next-year'
+
+
+@pytest.mark.parametrize('what', ['conversation', 'side chat', 'project', 'drawing', 'job', 'helper', 'web'])
+def test_an_exact_model_the_price_list_does_not_know_counts_as_auto_for_every_kind_of_work(
+    tmp_path: Path, what: which_model.What
+) -> None:
+    models = Models(the_family(tmp_path, WORK), named, chosen=lambda _: NO_PRICE)
+
+    as_with_auto = Models(the_family(tmp_path, WORK), named)
+    assert name(models.answers('ann', what)) == name(as_with_auto.answers('ann', what))
+    # A sidekick's takes the same road.
+    assert name(as_with_auto.answers('ann', what, NO_PRICE)) == name(as_with_auto.answers('ann', what))
+
+
+def test_on_a_free_account_an_exact_model_needs_no_price(tmp_path: Path) -> None:
+    free_work = Account('work', 'openai', quick='gpt-5-mini', normal='gpt-5', deep='gpt-5-pro', free=True)
+    models = Models(the_family(tmp_path, free_work), named, chosen=lambda _: NO_PRICE)
+
+    assert name(models.answers('ann', 'conversation')) == 'work/openai:gpt-of-next-year'
+    assert models.takes('ann', NO_PRICE)
+
+
+def test_a_member_may_choose_an_exact_model_only_when_their_own_account_can_count_it(tmp_path: Path) -> None:
+    free_gift = Account('gift', 'openai', quick='gpt-5-mini', normal='gpt-5', deep='gpt-5-pro', free=True)
+    models = Models(the_family(tmp_path, WORK, free_gift, ben=('gift', ('quick', 'normal', 'deep'))), named)
+
+    assert [models.takes('ann', NO_PRICE), models.takes('ben', NO_PRICE)] == [False, True]
+    assert models.takes('ann', 'openai:gpt-5-pro')
+    # What is no name of a model at all has no price either.
+    assert not models.takes('ann', 'nothing')
+
+
+def test_a_model_is_made_once_and_serves_again_until_its_key_changes() -> None:
+    keys = {'MARCEL_KEY_HOME': A_KEY}
+    make = with_keys('', keys)
+
+    first = make(HOME, 'anthropic:claude-sonnet-5-6')
+    assert make(HOME, 'anthropic:claude-sonnet-5-6') is first
+    assert make(HOME, 'anthropic:claude-haiku-5-5') is not first
+    # Another account's is another key and another bill, also for the same model.
+    assert make(Account('second', 'anthropic', 'a', 'b', 'c'), 'anthropic:claude-sonnet-5-6') is not first
+
+    keys['MARCEL_KEY_HOME'] = 'sk-another-not-real-key-9876543210'
+    with_the_new_key = make(HOME, 'anthropic:claude-sonnet-5-6')
+    assert with_the_new_key is not first
+    assert _key(with_the_new_key) == 'sk-another-not-real-key-9876543210'
+    assert make(HOME, 'anthropic:claude-sonnet-5-6') is with_the_new_key
+
+
+def test_what_is_kept_of_the_models_made_shows_no_key() -> None:
+    make = with_keys('', {'MARCEL_KEY_HOME': A_KEY})
+    make(HOME, 'anthropic:claude-sonnet-5-6')
+
+    # The secrets themselves are the server's own variables; what is new here is what is kept of the models made.
+    cells = [cell.cell_contents for cell in make.__closure__ or ()]
+    (kept,) = [each for each in cells if isinstance(each, dict) and all(isinstance(key, tuple) for key in each)]
+    assert len(kept) == 1
+    assert A_KEY not in repr(make) + repr(list(kept))
 
 
 def test_a_free_account_says_so(tmp_path: Path) -> None:
@@ -339,3 +400,59 @@ def test_the_accounts_are_kept_in_the_data_folder_of_the_settings(tmp_path: Path
     assert FamilyAI.with_settings(Settings(data_dir=tmp_path / 'elsewhere', model='openai:gpt-5')).accounts() == (
         home(settings),
     )
+
+
+# A file that cannot be read
+
+
+@pytest.mark.parametrize(
+    ('text', 'said'),
+    [
+        ('', 'ai.json is not JSON: Expecting value, line 1, column 1'),
+        ('{"saves": 1,\n "accou', 'ai.json is not JSON: Unterminated string starting at, line 2, column 2'),
+        ('[]', 'ai.json: the file is not a record with saves, accounts, people'),
+        ('{"saves": 1, "accounts": {}}', "ai.json: the file misses 'people'"),
+        ('{"saves": true, "accounts": {}, "people": {}}', "ai.json: 'saves' of the file is not a count"),
+        (
+            '{"saves": 1, "accounts": {"work": {"provider": "openai", "quick": "a", "normal": "b", "deep": "c", '
+            '"key": "x"}}, "people": {}}',
+            "ai.json: account 'work' has an unknown field 'key'",
+        ),
+        (
+            '{"saves": 1, "accounts": {"work": {"provider": "openai", "quick": "a", "normal": "b"}}, "people": {}}',
+            "ai.json: account 'work' misses 'deep'",
+        ),
+        (
+            '{"saves": 1, "accounts": {"work": {"provider": "openai", "quick": "a", "normal": "b", "deep": 5}}, '
+            '"people": {}}',
+            "ai.json: 'deep' of account 'work' is not a text",
+        ),
+        ('{"saves": 1, "accounts": {"work": "openai"}, "people": {}}', "ai.json: account 'work' is not a record"),
+        (
+            '{"saves": 1, "accounts": {}, "people": {"ann": {"account": "work"}}}',
+            "ai.json: member 'ann' misses 'levels'",
+        ),
+        (
+            '{"saves": 1, "accounts": {}, "people": {"ann": {"account": "work", "levels": "deep"}}}',
+            "ai.json: 'levels' of member 'ann' is not a list",
+        ),
+    ],
+)
+def test_a_file_that_cannot_be_read_is_said_in_one_sentence_and_nobody_is_answered_by_home_instead(
+    tmp_path: Path, text: str, said: str
+) -> None:
+    ai = the_family(tmp_path, WORK)
+    (tmp_path / FILE).write_text(text)
+    models = Models(ai, named)
+
+    for asks in (ai.saves, ai.accounts, ai.people, lambda: ai.of('ann'), lambda: models.answers('ann', 'job')):
+        with pytest.raises(UnreadableError) as refused:
+            asks()
+        assert str(refused.value).startswith(said)
+
+
+def test_an_account_kept_without_free_is_not_free(tmp_path: Path) -> None:
+    kept = '{"saves": 1, "accounts": {"work": {"provider": "openai", "quick": "a", "normal": "b", "deep": "c"}}'
+    (tmp_path / FILE).write_text(kept + ', "people": {}}')
+
+    assert FamilyAI(tmp_path / FILE, HOME).accounts() == (Account('work', 'openai', 'a', 'b', 'c'),)

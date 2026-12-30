@@ -23,6 +23,7 @@ import uuid
 from collections.abc import AsyncIterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 from pydantic_ai import (
@@ -69,7 +70,7 @@ from marcel_server.agent import (
 from marcel_server.at_the_limit import GO_ON, GO_ON_WITH_TASK, STOPPED, StopAtTheLimit, WorkClock, stopped_at
 from marcel_server.config import Settings
 from marcel_server.connections import HelpersGroup, KitService, tasks_question
-from marcel_server.which_model import AsGiven, WhichModel
+from marcel_server.which_model import Answers, AsGiven, WhichModel
 
 WAITS_FOR = 30 * 60.0
 """Seconds a task waits for the member's answer."""
@@ -271,12 +272,15 @@ class HelpWithTasks(AbstractCapability[MemberDeps]):
         if not alone:
             task.clock.on_end = stopping.cancel
         before = len(task.said)
+        # Asked now and not when the message began: a task can wait long for a yes, and the member's account can
+        # change meanwhile. Whether it counts in their limit goes by the account that answers.
+        works_with = self._models.answers(ctx.deps.member_id, 'helper')
         # A job's helper works by the job's own clock, which counts on within its run.
         with ctx.deps.clock.standing_still(), capture_run_messages() as said:
             try:
-                result = await self._helper(ctx, task).run(
+                result = await self._helper(ctx, task, works_with).run(
                     prompt,
-                    deps=replace(ctx.deps, clock=task.clock),
+                    deps=replace(ctx.deps, clock=task.clock, free=works_with.free),
                     message_history=task.said or None,
                     deferred_tool_results=answers,
                     # In a job, the job's own: what the task costs counts in the limit of the job.
@@ -302,22 +306,28 @@ class HelpWithTasks(AbstractCapability[MemberDeps]):
         task.words = _last_words(new) if limit else _MAY_I
         return _told(_WAITS, new)
 
-    def _helper(self, ctx: RunContext[MemberDeps], task: _Task) -> Agent[MemberDeps, str | DeferredToolRequests]:
+    def _helper(
+        self, ctx: RunContext[MemberDeps], task: _Task, answers: Answers
+    ) -> Agent[MemberDeps, str | DeferredToolRequests]:
         settings, alone, helper = self._settings, ctx.deps.unattended, task.group.helper
         amount = task.amount
-        answers = self._models.answers(ctx.deps.member_id, 'helper')
         model = answers.model or ctx.model
+
+        def of_this_work(most: Decimal) -> Decimal | None:
+            # On a free account nothing is spent, as for a message. The time a task may take still ends it.
+            return None if answers.free else most
+
         # A run's model is always one that can be asked; the library types it wider.
         assert isinstance(model, Model)
         limits = SpendLimits[MemberDeps](
             [
                 daily_limit(),
                 # A job's helper is held to the job's own limit.
-                Budget(name=TURN_BUDGET, usd=settings.max_usd_per_job, window='run')
+                Budget(name=TURN_BUDGET, usd=of_this_work(settings.max_usd_per_job), window='run')
                 if alone
                 else Budget(
                     name=_TASK_BUDGET,
-                    usd=settings.max_usd_per_task,
+                    usd=of_this_work(settings.max_usd_per_task),
                     window='total',
                     scope=lambda _: amount,
                     retain=timedelta(days=2),

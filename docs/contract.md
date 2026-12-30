@@ -385,6 +385,9 @@ account, the allowed levels and the daily limit of each member. In the file's te
   nearest level below that the member may use, and only when there is none below to the nearest above. An exact model
   is one of the member's account's provider; it counts as the level it stands behind, and one behind no level is only
   for a member who may use `deep`.
+- An exact model the price list does not know is a mistake at the save, on its line, unless the member's account is
+  `free`: the daily limit could not count it. One saved before, when the list or the account was another, counts as
+  `auto` for as long as that holds.
 - **When a model cannot answer now**, the next level down of the same account that the member may use answers: `deep`
   falls to `normal`, `normal` to `quick`. Never another account: that is another key and another bill.
 - A Claude plan is not an account here: it is one person's own, and comes with the workers.

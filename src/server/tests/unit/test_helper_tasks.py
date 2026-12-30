@@ -35,7 +35,7 @@ from marcel_server.config import Settings
 from marcel_server.connections import KIT, Copy, KitService, tasks_question
 from marcel_server.helper_tasks import HelpWithTasks
 from marcel_server.proofs import Proofs
-from marcel_server.which_model import AsGiven, WhichModel
+from marcel_server.which_model import Answers, AsGiven, What, WhichModel
 from tests.support.app_driver import (
     AppDriver,
     events_in,
@@ -952,3 +952,51 @@ def test_the_tools_for_tasks_are_sent_the_same_way_every_turn_and_what_they_brin
         annotations = tools[name].annotations
         assert annotations is not None
         assert annotations.open_world is True
+
+
+class OnAnAccount:
+    """Says of every piece of work that it runs on an account that is free, or on one that is paid for."""
+
+    def __init__(self, *, free: bool) -> None:
+        self.free = free
+
+    def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
+        return Answers(None, free=self.free)
+
+    def takes(self, member_id: str, exact: str) -> bool:
+        return True
+
+
+def test_a_task_counts_by_the_account_that_answers_it_now_not_by_the_one_the_message_began_on() -> None:
+    # The member was moved from a free account to one that is paid for while the message ran.
+    with digging(marcel=[DIG, 'Done'], helper=[look('shed'), 'Yes'], models=OnAnAccount(free=False)) as here:
+        here.marcel.models.now = OnAnAccount(free=True)
+        finished(here.say())
+
+        counted = {key.split('|')[2]: usd for key, usd in here.spending.added.items() if key.startswith('daily')}
+        # What the message itself cost is in nobody's limit; what the task cost is in the member's day.
+        assert counted == {'ann free': here.spending.on('turn'), 'ann': here.spending.on('task')}
+        assert here.spending.on('task') > 0
+
+
+def test_on_a_free_account_a_task_has_no_amount_of_its_own_and_counts_in_nobodys_limit() -> None:
+    settings = Settings(max_usd_per_task=TINY)
+    helper = [look('shed'), look('tree'), 'Under the tree']
+    with digging(marcel=[DIG, 'Done'], helper=helper, settings=settings, models=OnAnAccount(free=True)) as here:
+        # No question at the task's dollars: it is done at once.
+        assert finished(here.say()) == 'Done'
+
+        assert here.garden.did == ['ann stopped', 'ann looked at shed', 'ann looked at tree', 'ann stopped']
+        assert [key.split('|')[2] for key in here.spending.names('daily')] == ['ann', 'ann free']
+
+
+def test_on_a_free_account_a_task_still_ends_at_its_time() -> None:
+    helper = [look('shed'), look('tree'), look('pond'), 'No']
+    with digging(marcel=[DIG, 'Done'], helper=helper, models=OnAnAccount(free=True)) as here:
+        here.garden.takes = 500
+        here.marcel.patience.seconds = 3600
+        first = here.say()
+        asked(first)
+
+        assert here.garden.did == ['ann stopped', 'ann looked at shed', 'ann looked at tree']
+        assert 'I have taken the time I may take for one task at once.' in reply_text(first.text)

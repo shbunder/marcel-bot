@@ -58,6 +58,11 @@ def parted(model: str) -> tuple[str, str]:
     return (provider, name) if colon else ('', model)
 
 
+def is_exact(chosen: str) -> bool:
+    """Whether what Marcel or a sidekick is set to is an exact model: neither `auto` nor a level."""
+    return chosen != AUTO and chosen not in LEVELS
+
+
 def allowed(wanted: Level, levels: tuple[Level, ...]) -> Level:
     """The level a member gets who may use `levels`, never empty: the one wanted, else the nearest below, and only
     when there is none below the nearest above."""

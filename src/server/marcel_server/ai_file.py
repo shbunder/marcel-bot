@@ -57,7 +57,7 @@ class FamilyAI:
     """The family's accounts in their order, and each member's account and levels."""
 
     def __init__(self, path: Path, home: Account) -> None:
-        self._path = path
+        self.path = path
         self._home = home
 
     @classmethod
@@ -103,7 +103,7 @@ class FamilyAI:
     @contextmanager
     def _changing(self) -> Generator[None]:
         """One change at a time, also between the server and the owner's command, which is another program."""
-        with open(self._path.with_name(f'{self._path.name}.lock'), 'w') as held:
+        with open(self.path.with_name(f'{self.path.name}.lock'), 'w') as held:
             fcntl.flock(held, fcntl.LOCK_EX)
             yield
 
@@ -119,21 +119,68 @@ class FamilyAI:
             },
         }
         # The whole file or the old one: never half of it, also when the computer stops (files.py).
-        write_whole(self._path, json.dumps(kept, indent=1).encode())
+        write_whole(self.path, json.dumps(kept, indent=1).encode())
 
     def _kept(self) -> _Kept:
+        """What the file holds. One that cannot be read is said in one sentence that names it and the place. Never
+        `home` in its stead: that would be another key and another bill."""
         try:
-            kept: Any = json.loads(self._path.read_text())
+            text = self.path.read_text()
         except FileNotFoundError:
             return _Kept()
-        return _Kept(
-            saves=kept['saves'],
-            accounts=tuple(Account(name, **account) for name, account in kept['accounts'].items()),
-            people={
-                member_id: (theirs['account'], _in_order(theirs['levels']))
-                for member_id, theirs in kept['people'].items()
-            },
-        )
+        name = self.path.name
+        try:
+            kept: object = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise UnreadableError(
+                f'{name} is not JSON: {error.msg}, line {error.lineno}, column {error.colno}'
+            ) from None
+        try:
+            return _read(kept)
+        except ValueError as error:
+            raise UnreadableError(f'{name}: {error}') from None
+
+
+class UnreadableError(ValueError):
+    """The file of the family's AI accounts cannot be read. Its text is one sentence for the owner."""
+
+
+_OF_AN_ACCOUNT = {'provider': str, 'quick': str, 'normal': str, 'deep': str, 'free': bool}
+_OF_A_MEMBER = {'account': str, 'levels': list}
+
+
+def _read(kept: object) -> _Kept:
+    whole = _fields(kept, {'saves': int, 'accounts': dict, 'people': dict}, 'the file')
+    accounts = [
+        Account(name, **_fields(account, _OF_AN_ACCOUNT, f'account {name!r}', may_miss=('free',)))
+        for name, account in whole['accounts'].items()
+    ]
+    people = {}
+    for member_id, theirs in whole['people'].items():
+        of_member = _fields(theirs, _OF_A_MEMBER, f'member {member_id!r}')
+        people[member_id] = (of_member['account'], _in_order(of_member['levels']))
+    return _Kept(saves=whole['saves'], accounts=tuple(accounts), people=people)
+
+
+def _fields(given: object, known: Mapping[str, type], where: str, may_miss: Sequence[str] = ()) -> dict[str, Any]:
+    """`given` as a record with exactly these fields, each of its kind."""
+    if not isinstance(given, dict):
+        raise ValueError(f'{where} is not a record with {", ".join(known)}')
+    for field_name in given:
+        if field_name not in known:
+            raise ValueError(f'{where} has an unknown field {str(field_name)[:40]!r}')
+    for field_name, kind in known.items():
+        if field_name not in given:
+            if field_name in may_miss:
+                continue
+            raise ValueError(f'{where} misses {field_name!r}')
+        # True is no count.
+        if not isinstance(given[field_name], kind) or (kind is int and isinstance(given[field_name], bool)):
+            raise ValueError(f'{field_name!r} of {where} is not {_A_KIND[kind]}')
+    return given
+
+
+_A_KIND: dict[type, str] = {str: 'a text', bool: 'true or false', int: 'a count', dict: 'a record', list: 'a list'}
 
 
 def _in_order(levels: Sequence[str]) -> tuple[Level, ...]:

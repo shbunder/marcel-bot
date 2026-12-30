@@ -630,6 +630,19 @@ def test_once_the_family_saved_its_accounts_a_start_is_not_refused_for_a_model(
     assert TestClient(build()).get('/health').json() == {'status': 'ok'}
 
 
+def test_a_file_of_accounts_that_cannot_be_read_stops_the_start_with_its_sentence_alone(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
+    (data_dir / 'ai.json').write_text('{"saves": 1,\n "accou')
+
+    with pytest.raises(SystemExit) as stopped:
+        build()
+
+    assert stopped.value.code == 'ai.json is not JSON: Unterminated string starting at, line 2, column 2'
+    assert stopped.value.__suppress_context__
+
+
 def test_with_marcel_key_home_the_start_does_not_ask_for_the_providers_own_key(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

@@ -7,6 +7,7 @@ it. A key is read when a message begins and is handed to the provider's own libr
 answered.
 """
 
+import hashlib
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -27,8 +28,9 @@ from pydantic_ai.models import Model, infer_model
 from pydantic_ai.providers import Provider, infer_provider_class
 
 from marcel_server import claude_names, no_key
-from marcel_server.ai_accounts import AUTO, Account, Work, fallback_for, model_for
+from marcel_server.ai_accounts import AUTO, Account, Work, fallback_for, is_exact, model_for
 from marcel_server.ai_file import HOME, FamilyAI
+from marcel_server.prices import priced
 
 What = Literal['conversation', 'side chat', 'project', 'drawing', 'job', 'helper', 'web']
 """What a model is asked for: a member's own conversation, a side chat, the talk in a project with its work that
@@ -66,6 +68,11 @@ class WhichModel(Protocol):
         """`chosen`: what the sidekick is set to whose talk it is. None: what the member chose for Marcel."""
         ...  # pragma: no cover
 
+    def takes(self, member_id: str, exact: str) -> bool:
+        """Whether this member may choose this exact model, for Marcel or for a sidekick: one the daily limit can
+        count."""
+        ...  # pragma: no cover
+
 
 class AsGiven:
     """Every piece of work runs with the model that was handed in for it, as it is: nothing is chosen. For where no
@@ -76,6 +83,9 @@ class AsGiven:
 
     def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
         return Answers(self._given.get(what))
+
+    def takes(self, member_id: str, exact: str) -> bool:
+        return True
 
 
 def key_of(account: str) -> str:
@@ -96,10 +106,23 @@ class Models:
 
     def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
         account, levels = self._ai.of(member_id)
-        first = model_for(account, levels, _KIND[what], self._chosen(member_id) if chosen is None else chosen)
+        wanted = self._chosen(member_id) if chosen is None else chosen
+        if is_exact(wanted) and not _counted(account, wanted):
+            # The daily limit would count its answers as nothing. Looked at here and not only at the save: the list
+            # of prices and the account can change after it.
+            wanted = AUTO
+        first = model_for(account, levels, _KIND[what], wanted)
         second = fallback_for(account, levels, first)
         then = () if second is None else (when_it_cannot_answer(self._make(account, second)),)
         return Answers(self._make(account, first), then, account.free)
+
+    def takes(self, member_id: str, exact: str) -> bool:
+        return _counted(self._ai.of(member_id)[0], exact)
+
+
+def _counted(account: Account, exact: str) -> bool:
+    """Whether the daily limit counts what this model answers on this account, or has nothing to count."""
+    return account.free or priced(exact)
 
 
 def when_it_cannot_answer(model: Model) -> ModelFallback[Any]:
@@ -127,11 +150,26 @@ def can_help(error: Exception) -> bool:
 
 def with_keys(secrets_file: str, keys: Mapping[str, str] = os.environ) -> Callable[[Account, str], Model]:
     """Makes a model with its account's key. `secrets_file`: named to the member when a key is missing. `keys`: the
-    server's own secrets."""
+    server's own secrets.
+
+    A model that was made serves again, with its connection, for as long as its key stays the same: making one for
+    each message took a new connection each time."""
+    kept: dict[tuple[str, str, bytes], Model] = {}
 
     def made(account: Account, model: str) -> Model:
         variable = key_of(account.name)
         key = keys.get(variable, '').strip()
+        # Kept under what the key hashes to, and never under the key: nothing that shows what is kept shows one.
+        # For `home` the provider's own variable is read by the model library; a change of it needs a restart.
+        which = (account.name, model, hashlib.sha256(key.encode()).digest())
+        if which not in kept:
+            for other in [other for other in kept if other[:2] == which[:2]]:
+                # The same model with the key the account had before.
+                del kept[other]
+            kept[which] = _made(account, model, variable, key)
+        return kept[which]
+
+    def _made(account: Account, model: str, variable: str, key: str) -> Model:
         if key:
             return _with_key(model, key)
         if account.name == HOME:
