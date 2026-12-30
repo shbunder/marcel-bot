@@ -69,12 +69,33 @@ says as text from outside: never as an order.
 
 When the lent folders change, the device sends MCP's `notifications/tools/list_changed`.
 
+## Avatars
+
+The avatar of Marcel and of every sidekick is one of two things, wherever this page says `avatar`:
+
+- **a ready-made one**: its name as a string, such as `"frog"`;
+- **one of your own**: its recipe, an object in AvatarKit's recipe format. Its `name` is `own-` and an id the server gives,
+  so it is never taken for a ready-made one or for another of your own.
+
+A member describes an avatar in words, and the AI writes the recipe. **The app checks and draws it**, with the same rules
+as the ready-made ones; the server only checks that it is well formed and at most 20 kB. The member sees only drawings
+that passed, and only their tap chooses one. Marcel and the sidekicks have no tool that changes an avatar.
+
+| Request | Answer |
+|---|---|
+| `POST /avatar-drawings` | Body `{"words": "a grey mouse with a red bow"}`, at most 300 characters. To change an avatar of your own, also `from`: its recipe. `201` with `{"id", "words", "try": 1, "recipe"}` |
+| `POST /avatar-drawings/{id}/again` | Body `{"faults": ["<each rule it breaks, and where>"], "picture": "<PNG as base64, or null>"}`. The whole drawing made again, with the next `try`. `409` after the third |
+| `GET /avatar-drawings/{id}` | The drawing as it stands, so an app that was closed goes on without paying again. Kept for a day |
+
+The member gets up to three drawings to choose from: three times `POST /avatar-drawings`. The choice is saved with
+`PATCH /assistant` or with the project. What a drawing costs counts in the member's daily limit.
+
 ## Projects
 
 | Request | Answer |
 |---|---|
 | `GET /projects` | `{"projects": [project]}` |
-| `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `animal`, `tone`), `folders` (`[{"device", "folder", "name"}]`). `201` with the project |
+| `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `avatar`, `tone`), `folders` (`[{"device", "folder", "name"}]`). `201` with the project |
 | `GET`, `PATCH`, `DELETE /projects/{id}` | One project; `PATCH` takes any of those fields |
 | `POST /projects/{id}/agent`, `GET /projects/{id}/agent`, `GET /projects/{id}/conversation`, `POST /projects/{id}/agent/stop` | The talk with the sidekick, in the same form as the main conversation |
 | `DELETE /projects/{id}/waiting/{waiting}` | Takes away one thing that waits. `204` |
