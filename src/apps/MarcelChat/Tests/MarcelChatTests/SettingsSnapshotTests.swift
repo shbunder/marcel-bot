@@ -86,7 +86,7 @@ final class SettingsSnapshotTests: XCTestCase {
 
         // Nothing was sent after the refusal: the member has not chosen yet.
         XCTAssertEqual(model.kept("people.ben.dollars_a_day", in: "family"), SettingsModel.Kept(
-            mine: .number(10), becomes: .number(10), theirs: .number(5),
+            mine: .number(10), becomes: .number(10), from: .number(2), theirs: .number(5),
             reason: "Somebody saved these settings in between. Read them again."))
         Snapshot.assert(Screen { SettingsFileContent(name: "family", model: model) }, named: "SettingsUnderASetting",
                         variants: [.light, .dark], padding: 0)

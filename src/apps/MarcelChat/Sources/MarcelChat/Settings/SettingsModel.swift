@@ -18,14 +18,19 @@ public final class SettingsModel {
         /// The value the setting then has: what the member gave, or its normal value for "back to normal". This is
         /// what is shown and named, and what is compared with what the server has.
         public var becomes: SettingValue
+        /// What the server had for this setting at the moment the member gave theirs. When the server has another
+        /// value later, somebody else changed it, however the member's own save went.
+        public var from: SettingValue
         /// What somebody else saved for this setting meanwhile; nil when nobody did.
         public var theirs: SettingValue?
         /// Why it was not saved, when it is no mistake of the value: the server out of reach, or its own sentence.
         public var reason: String?
 
-        public init(mine: SettingValue, becomes: SettingValue, theirs: SettingValue? = nil, reason: String? = nil) {
+        public init(mine: SettingValue, becomes: SettingValue, from: SettingValue, theirs: SettingValue? = nil,
+                    reason: String? = nil) {
             self.mine = mine
             self.becomes = becomes
+            self.from = from
             self.theirs = theirs
             self.reason = reason
         }
@@ -169,12 +174,14 @@ public final class SettingsModel {
         saving[name, default: []].insert(key)
         drafts[name]?[key] = nil
         let becomes = value == .none ? setting.normal : value
-        kept[name, default: [:]][key] = Kept(mine: value, becomes: becomes)
+        // What the server has now, at the moment the member gives theirs: the value to hold every later one against.
+        let from = setting.value
+        kept[name, default: [:]][key] = Kept(mine: value, becomes: becomes, from: from)
         wrong[name]?.removeAll { $0.key == key }
         let earlier = queue[name]
         let save = Task { @MainActor [weak self] in
             _ = await earlier?.value
-            return await self?.send(key, value, becomes: becomes, in: name) ?? false
+            return await self?.send(key, value, becomes: becomes, from: from, in: name) ?? false
         }
         queue[name] = save
         let done = await save.value
@@ -182,10 +189,22 @@ public final class SettingsModel {
         return done
     }
 
-    private func send(_ key: String, _ value: SettingValue, becomes: SettingValue, in name: String) async -> Bool {
+    private func send(_ key: String, _ value: SettingValue, becomes: SettingValue, from: SettingValue,
+                      in name: String) async -> Bool {
         var said = ""
         for _ in 0..<Self.tries {
-            guard let file = read[name], let was = file.settings.first(where: { $0.key == key })?.value else { return false }
+            guard let file = read[name], let now = file.settings.first(where: { $0.key == key })?.value else { return false }
+            // Its turn has come, with the newest version, so the server would take it. But if the setting is no
+            // longer what it was when the member gave theirs, somebody else changed it meanwhile: not sent.
+            if now == becomes {
+                kept[name]?[key] = nil
+                return true
+            }
+            if now != from {
+                kept[name]?[key] = Kept(mine: value, becomes: becomes, from: from, theirs: now,
+                                        reason: said.isEmpty ? nil : said)
+                return false
+            }
             do {
                 let after = try await client.change([key: value], in: name, version: file.version)
                 took(after)
@@ -202,18 +221,8 @@ public final class SettingsModel {
                 // The file as it is now, which is newer than the one this save was sent with.
                 guard let now = try? await client.file(name) else { break }
                 took(now)
-                let theirs = now.settings.first { $0.key == key }?.value
-                if theirs == becomes {
-                    // Already what the member wanted.
-                    kept[name]?[key] = nil
-                    return true
-                }
-                if theirs != was {
-                    // Somebody else really changed this setting: the member chooses.
-                    kept[name]?[key] = Kept(mine: value, becomes: becomes, theirs: theirs, reason: said)
-                    return false
-                }
-                // Another setting of the file moved, not this one: again, with the version of now.
+                // Read again. The next round holds this setting against what it was when the member gave theirs: the
+                // same means another setting of the file moved, and the save goes again with the version of now.
             } catch SettingsError.gone(let sentence) {
                 forget(name)
                 files.removeAll { $0 == name }
@@ -340,13 +349,23 @@ public final class SettingsModel {
     private func took(_ file: SettingsFile) {
         let name = file.name
         read[name] = file
-        for (key, one) in kept[name] ?? [:] where file.settings.first(where: { $0.key == key })?.value == one.becomes {
-            if !isSaving(key, in: name) { kept[name]?[key] = nil }
+        // What was kept and is not on its way. The file's own value now: nothing left to choose. Another value than
+        // when the member gave theirs: somebody else changed it, and the member chooses, however their own save
+        // went. Back at what it was: nothing of anybody else's stands in the way.
+        for (key, one) in kept[name] ?? [:] where !isSaving(key, in: name) {
+            guard let now = file.settings.first(where: { $0.key == key })?.value else { continue }
+            if now == one.becomes {
+                kept[name]?[key] = nil
+            } else {
+                kept[name]?[key]?.theirs = now == one.from ? nil : now
+            }
         }
         for (key, draft) in drafts[name] ?? [:] {
             guard let now = file.settings.first(where: { $0.key == key })?.value, now != draft.from else { continue }
             drafts[name]?[key] = nil
-            if now != draft.value { kept[name, default: [:]][key] = Kept(mine: draft.value, becomes: draft.value, theirs: now) }
+            if now != draft.value {
+                kept[name, default: [:]][key] = Kept(mine: draft.value, becomes: draft.value, from: draft.from, theirs: now)
+            }
         }
         guard name == Self.mine, case .text(let now)? = file.settings.first(where: { $0.key == "look" })?.value, // not shown: a key
               now != look else { return }

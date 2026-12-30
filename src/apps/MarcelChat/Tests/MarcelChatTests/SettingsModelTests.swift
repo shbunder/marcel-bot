@@ -310,7 +310,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(model.mistake("marcel.name", in: "mine"), says)
         XCTAssertNil(model.mistake("look", in: "mine"))
         XCTAssertEqual(model.kept("marcel.name", in: "mine"),
-                       SettingsModel.Kept(mine: .text("Marcel!"), becomes: .text("Marcel!")))
+                       SettingsModel.Kept(mine: .text("Marcel!"), becomes: .text("Marcel!"), from: .text("Marcel")))
         XCTAssertEqual(model.file("mine")?.settings.first { $0.key == "marcel.name" }?.value, .text("Marcel"))
 
         // A better value: saved, and nothing is said any more.
@@ -342,7 +342,8 @@ final class SettingsModelTests: XCTestCase {
 
         XCTAssertFalse(saved)
         XCTAssertEqual(model.kept("marcel.name", in: "mine"), SettingsModel.Kept(
-            mine: .text("Juno"), becomes: .text("Juno"), theirs: .text("Otto"), reason: "Somebody saved these settings in between. Read them again."))
+            mine: .text("Juno"), becomes: .text("Juno"), from: .text("Marcel"), theirs: .text("Otto"),
+            reason: "Somebody saved these settings in between. Read them again."))
         XCTAssertNil(model.problem(of: "mine"), "said beside the setting, not at the top of the page")
         XCTAssertEqual(client.changes.count, 1, "nothing is sent until the member chooses")
         XCTAssertEqual(model.file("mine")?.version, 5, "the file was read again")
@@ -440,7 +441,8 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(saved)
         XCTAssertEqual(client.changes.count, SettingsModel.tries)
         XCTAssertEqual(model.kept("marcel.tone", in: "mine"), SettingsModel.Kept(
-            mine: .text("playful"), becomes: .text("playful"), theirs: nil, reason: "Somebody saved these settings in between. Read them again."))
+            mine: .text("playful"), becomes: .text("playful"), from: .text("warm"), theirs: nil,
+            reason: "Somebody saved these settings in between. Read them again."))
     }
 
     /// "Back to normal" that meets another value: named as the normal value, never as nothing, and still sent as
@@ -454,7 +456,8 @@ final class SettingsModelTests: XCTestCase {
 
         XCTAssertFalse(saved)
         XCTAssertEqual(model.kept("marcel.tone", in: "mine"), SettingsModel.Kept(
-            mine: .none, becomes: .text("plain"), theirs: .text("playful"), reason: "Somebody saved these settings in between. Read them again."))
+            mine: .none, becomes: .text("plain"), from: .text("warm"), theirs: .text("playful"),
+            reason: "Somebody saved these settings in between. Read them again."))
         let kept = await model.keepMine("marcel.tone", in: "mine")
         XCTAssertTrue(kept)
         XCTAssertEqual(client.changes.last?.changes, ["marcel.tone": SettingValue.none], "sent as nothing")
@@ -481,7 +484,7 @@ final class SettingsModelTests: XCTestCase {
         await model.changed("mine", version: 5)
 
         XCTAssertEqual(model.kept("marcel.name", in: "mine"),
-                       SettingsModel.Kept(mine: .text("Juno"), becomes: .text("Juno"), theirs: .text("Otto")))
+                       SettingsModel.Kept(mine: .text("Juno"), becomes: .text("Juno"), from: .text("Marcel"), theirs: .text("Otto")))
         XCTAssertEqual(client.changes.count, 0, "nothing was sent")
         XCTAssertEqual(model.file("mine")?.settings.first { $0.key == "marcel.name" }?.value, .text("Otto"))
     }
@@ -528,7 +531,8 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(saved)
         XCTAssertEqual(model.chosen("marcel.tone", in: "mine"), .text("warm"), "not saved: what the server has")
         XCTAssertEqual(model.kept("marcel.tone", in: "mine"), SettingsModel.Kept(
-            mine: .text("playful"), becomes: .text("playful"), theirs: nil, reason: SettingsError.outOfReach.sentence))
+            mine: .text("playful"), becomes: .text("playful"), from: .text("warm"), theirs: nil,
+            reason: SettingsError.outOfReach.sentence))
         XCTAssertNil(model.problem(of: "mine"), "the reason stands beside the setting")
 
         client.takes = .zero
@@ -536,6 +540,97 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(again)
         XCTAssertEqual(model.chosen("marcel.tone", in: "mine"), .text("playful"))
         XCTAssertNil(model.kept("marcel.tone", in: "mine"))
+    }
+
+    // MARK: What slipped by while a value was not saved
+
+    /// A save failed because the server was out of reach, which is just when another change slips by. Somebody else
+    /// saves another value for the same setting; when the file is read, what the member gave becomes the choice
+    /// with both values. "Try again" must never save over it without a word.
+    func testAValueThatWasNotSavedBecomesAChoiceWhenSomebodyElseSavedAnotherMeanwhile() async {
+        await model.reload()
+        await model.open("mine")
+        client.nextSaveFails = SettingsError.outOfReach
+        await model.change("marcel.name", to: .text("Juno"), in: "mine")
+        XCTAssertNil(model.kept("marcel.name", in: "mine")?.theirs)
+
+        client.elsewhere("marcel.name", is: .text("Otto"), in: "mine")
+        await model.changed("mine", version: 5)
+
+        XCTAssertEqual(model.kept("marcel.name", in: "mine"), SettingsModel.Kept(
+            mine: .text("Juno"), becomes: .text("Juno"), from: .text("Marcel"), theirs: .text("Otto"),
+            reason: SettingsError.outOfReach.sentence))
+        XCTAssertEqual(client.changes.count, 1, "nothing was sent again")
+    }
+
+    /// The same for a choice: the tone that was not saved, while somebody else chose another.
+    func testAChoiceThatWasNotSavedBecomesAChoiceBetweenTwoWhenSomebodyElseChoseAnother() async {
+        await model.reload()
+        await model.open("mine")
+        client.nextSaveFails = SettingsError.outOfReach
+        await model.change("marcel.tone", to: .text("playful"), in: "mine")
+
+        client.elsewhere("marcel.tone", is: .text("plain"), in: "mine")
+        await model.reload()
+
+        XCTAssertEqual(model.kept("marcel.tone", in: "mine")?.theirs, .text("plain"))
+        XCTAssertEqual(model.kept("marcel.tone", in: "mine")?.from, .text("warm"))
+        XCTAssertEqual(model.chosen("marcel.tone", in: "mine"), .text("plain"), "the switch shows what the server has")
+    }
+
+    /// And for a value that stayed kept after a mistake.
+    func testAValueKeptAfterAMistakeBecomesAChoiceWhenTheSettingChangedElsewhere() async {
+        await model.reload()
+        await model.open("mine")
+        client.nextSaveFails = SettingsError.mistakes([SettingsMistake(line: 0, key: "marcel.name", says: "Too long.")])
+        await model.change("marcel.name", to: .text("Juno the Great"), in: "mine")
+
+        client.elsewhere("marcel.name", is: .text("Otto"), in: "mine")
+        await model.changed("mine", version: 5)
+
+        XCTAssertEqual(model.kept("marcel.name", in: "mine")?.theirs, .text("Otto"))
+    }
+
+    /// Somebody else's value that goes away again leaves no choice behind: there is nothing of theirs to save over.
+    func testAChoiceGoesAwayWhenTheSettingIsBackAtWhatItWas() async {
+        await model.reload()
+        await model.open("mine")
+        client.nextSaveFails = SettingsError.outOfReach
+        await model.change("marcel.name", to: .text("Juno"), in: "mine")
+        client.elsewhere("marcel.name", is: .text("Otto"), in: "mine")
+        await model.changed("mine", version: 5)
+        client.elsewhere("marcel.name", is: .text("Marcel"), in: "mine")
+        await model.changed("mine", version: 6)
+
+        XCTAssertNil(model.kept("marcel.name", in: "mine")?.theirs)
+        XCTAssertEqual(model.kept("marcel.name", in: "mine")?.mine, .text("Juno"), "what was given is still kept")
+    }
+
+    /// A save waits its turn behind another of the same file. While it waits, somebody else changes the very setting
+    /// it is about. Its turn comes with the newest version, so the server would take it: it must not be sent, and
+    /// the member chooses. The value to compare with is the one from the moment the member gave theirs.
+    func testASaveThatWaitedItsTurnIsNotSentOverWhatSomebodyElseSavedMeanwhile() async throws {
+        await model.reload()
+        await model.open("mine")
+        client.takes = .milliseconds(150)
+        let model = try XCTUnwrap(self.model)
+
+        let look = Task { await model.change("look", to: .text("light"), in: "mine") }
+        try? await Task.sleep(for: .milliseconds(30))
+        let tone = Task { await model.change("marcel.tone", to: .text("playful"), in: "mine") }
+        try? await Task.sleep(for: .milliseconds(30))
+        // While both wait: somebody else chooses plain. The first save then comes too late, and reads the file again.
+        client.elsewhere("marcel.tone", is: .text("plain"), in: "mine")
+        let lookSaved = await look.value
+        let toneSaved = await tone.value
+
+        XCTAssertTrue(lookSaved, "the look was not touched by anybody else: saved, by itself")
+        XCTAssertFalse(toneSaved)
+        XCTAssertEqual(model.kept("marcel.tone", in: "mine")?.theirs, .text("plain"))
+        XCTAssertEqual(model.kept("marcel.tone", in: "mine")?.from, .text("warm"))
+        XCTAssertEqual(client.has("mine")?.settings.first { $0.key == "marcel.tone" }?.value, .text("plain"),
+                       "theirs was not saved over")
+        XCTAssertFalse(client.changes.contains { $0.changes["marcel.tone"] != nil }, "the tone was never sent")
     }
 
     // MARK: An answer that comes late
