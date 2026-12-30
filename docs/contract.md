@@ -222,7 +222,8 @@ is gone. `event: changed` is about the main conversation only, as before.
 
 The same stream tells of settings: `event: settings_changed` with `{"file": "mine", "version": 5}`. It comes once
 when the stream opens, and again whenever the version of the file moves, by whichever door. The app then asks
-`GET /settings/mine`. The file of a project has no such event: `project_changed` tells of it.
+`GET /settings/mine`. The devices of the owner and of parents get the same for `"file": "family"`. The file of a
+project has no such event: `project_changed` tells of it.
 
 ## Settings
 
@@ -273,6 +274,50 @@ The settings of `projects/{id}`, one file for each project of the member:
 - A change through `PATCH /projects/{id}` makes the `version` of the file one higher too, and a change of the file is
   told on the stream as any change of the project.
 
+The settings of `family`, for the owner and parents. For another member the file is not listed and answers `404`.
+Its keys come and go with the accounts and the members:
+
+| Key | Kind | Value | Normal |
+|---|---|---|---|
+| `accounts.<name>.provider` | `choice` | `anthropic`, `openai`, `google`, `groq`, `mistral`, `cohere`, `xai` or `bedrock` | None |
+| `accounts.<name>.quick`, `.normal`, `.deep` | `text` | The model behind that level, as `"claude-sonnet-5-6"` | The provider's usual model, or none |
+| `accounts.<name>.free` | `yes_no` | Whether the account costs nothing | `false` |
+| `accounts.<name>.has_key` | `yes_no` | Whether the server has the account's key. `fixed` | `true` |
+| `people.<id>.account` | `choice` | The name of an account | The first account |
+| `people.<id>.levels` | `choices` | Some of `quick`, `normal`, `deep`, at least one | All three |
+| `people.<id>.dollars_a_day` | `number` | Above 0, at most two decimals; `null` is no limit, and `says` says so | `null` |
+| `people.<id>.web` | `yes_no` | Whether Marcel may search the web and read pages for this member | `true` |
+
+- **An account** has a name of 1 to 20 small letters or digits that starts with a letter. Setting
+  `accounts.<name>.provider` of a name that is not there makes the account; its three levels come in the same request,
+  or are that provider's usual models when the server knows them. `"accounts.<name>": null` takes the whole account
+  away, in `changes` and in typed text alike. Leaving an account out of typed text is a mistake that says so: nothing
+  that costs or decides something goes away by being left out. Taking away an account that a member uses is a mistake
+  that names them, also when they have it as the normal one; so is taking away the last one. An account in typed text
+  holds its provider, its three levels and `free`: all five risk `money`.
+- **A setting without a normal value** (a provider, and a level of a provider whose usual models the server does not
+  know) shows its own value as `normal`, as a project's name does, and cannot be put back with `null`.
+- **Its key** is in the server's secrets file, as `MARCEL_KEY_<NAME>`, the name in capitals. The provider's own
+  variable, such as `ANTHROPIC_API_KEY`, counts for the account `home` and for no other; `MARCEL_KEY_HOME` goes before
+  it. No part of a key is ever in an answer, and neither is where the secrets file is. `has_key` is in `settings`
+  only; in `text` it is a comment inside the account: `// has its key: yes`, or
+  `// has its key: no, put MARCEL_KEY_WORK in the server's secrets file`. Its normal is `true`, so a key that is not
+  there stands with the changed settings, where a screen begins.
+- **A model** is written without its provider. One the price list does not know is a mistake that names it, unless the
+  account is `free`: what a free account answers counts in nobody's limit.
+- **A member** has their four settings from the day they are in the family, under their id; `says` names them by their
+  name. A key of an id that is no member is a mistake. `account`, `levels` and `dollars_a_day` risk `money` and `web`
+  risks `share`, so in typed text every member is there with all four. What a new member has is the normal value.
+- `dollars_a_day` is the member's one daily limit: the owner's command changes the same value, and the `version` of
+  `family` with it. Roles are not in the file.
+- A parent may change every line, their own and the owner's too.
+- A change holds from a member's next message. A turn that runs ends on the model it began with, and the conversation
+  stays.
+- **Before the first save** the file shows one account, `home`, made from the server's own settings, with `changed`
+  false on every line. Reading it writes nothing. The first save keeps all of it, and from then on the file alone says
+  which AI is used.
+- `kind` `choices`: the value is a list of some of `choices`, each once, in their order.
+
 | Request | Answer |
 |---|---|
 | `GET /settings` | `{"files": ["mine", "family", "projects/prj_garden"]}`, those this member may change |
@@ -284,9 +329,9 @@ The settings of `projects/{id}`, one file for each project of the member:
   values, so the list, the search and the file can never differ. A key with a dot is nested: `marcel.model` is `model`
   inside `marcel`. A comment the member adds is not kept. In what the member types, a comma after the last one is no mistake.
 - A setting is `{"key", "says", "value", "normal", "changed", "kind", "choices", "risks", "fixed"}`. `kind` is `text`,
-  `number`, `yes_no`, `choice` or `time`. `choices` is a list for a `choice`, else `null`. For a `model` the choices
-  are those this member may use; an exact model the member may use is taken as well. A screen of settings begins with
-  those that are `changed`. `says` is in the member's language.
+  `number`, `yes_no`, `choice`, `choices` or `time`. `choices` is a list for a `choice` and for `choices`, else `null`.
+  For a `model` the choices are those this member may use; an exact model the member may use is taken as well. A screen
+  of settings begins with those that are `changed`. `says` is in the member's language.
 - `fixed` is true for a setting that only shows how things are. Naming it in `changes` or in typed text is a
   mistake, with its line: it cannot be changed here.
 - `version` is a whole number that goes up with every save, and with every change of a value of the file by another
@@ -317,18 +362,29 @@ The settings of `projects/{id}`, one file for each project of the member:
 - an exact model, such as `"anthropic:claude-opus-5-6"`.
 
 In `family`, parents name one or more AI accounts, each with a provider and the model behind each level, and choose the
-account, the allowed levels and the daily limit of each member:
+account, the allowed levels and the daily limit of each member. In the file's text:
 
 ```
 "accounts": {
-  "home": { "provider": "anthropic", "quick": "claude-haiku-5-5", "normal": "claude-sonnet-5-6", "deep": "claude-opus-5-6" }
+  "home": { "provider": "anthropic", "quick": "claude-haiku-5-5", "normal": "claude-sonnet-5-6", "deep": "claude-opus-5-6", "free": false }
 },
 "people": {
-  "ann": { "account": "home", "levels": ["quick", "normal", "deep"], "dollars_a_day": null },
-  "ben": { "account": "home", "levels": ["quick", "normal"], "dollars_a_day": 2 }
+  "ann": { "account": "home", "levels": ["quick", "normal", "deep"], "dollars_a_day": null, "web": true },
+  "ben": { "account": "home", "levels": ["quick", "normal"], "dollars_a_day": 2, "web": true }
 }
 ```
 
-A choice the family does not allow is not offered, and one made before falls back to the highest level that is. An exact
-model counts as the level it stands behind; one behind no level is only for a member who may use `deep`. An account's key
-is in the server's secrets file. A Claude plan is not an account here: it is one person's own, and comes with the workers.
+- **Which level for what, with `auto`.** `normal`: the main conversation, a side chat, the talk in a project, drawing an
+  avatar, a job and a helper's task: what the member reads or trusts. `quick`: what nobody reads as it is, such as a
+  look on the web or a title. A summary of a conversation is written at the level of that conversation.
+- **What the member chose** for Marcel holds for the main conversation and its side chats, and what they chose for a
+  sidekick for the talk in that project. Work of a project that waited for a device uses exactly what that talk uses.
+  A job and a helper's task are never above the level chosen for Marcel: with `quick` chosen they are `quick`, with
+  `deep` they stay `normal`. An exact model changes nothing for them.
+- A choice the family does not allow is not offered. One made before, and a level the work would get, falls to the
+  nearest level below that the member may use, and only when there is none below to the nearest above. An exact model
+  is one of the member's account's provider; it counts as the level it stands behind, and one behind no level is only
+  for a member who may use `deep`.
+- **When a model cannot answer now**, the next level down of the same account that the member may use answers: `deep`
+  falls to `normal`, `normal` to `quick`. Never another account: that is another key and another bill.
+- A Claude plan is not an account here: it is one person's own, and comes with the workers.
