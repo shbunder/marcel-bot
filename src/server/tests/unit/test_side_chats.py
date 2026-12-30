@@ -455,7 +455,7 @@ def test_a_side_chat_turn_that_takes_too_long_is_ended() -> None:
 # Its model, memory, tools and spending
 
 
-def test_a_side_chat_is_answered_by_the_side_chat_model(marcel: AppDriver) -> None:
+def test_a_side_chat_is_answered_by_the_model_for_a_side_chat(marcel: AppDriver) -> None:
     side = marcel.start_side_chat('ann')
     marcel.say_on_the_side('ann', side, 'On the side')
     marcel.say('ann', 'In the main conversation')

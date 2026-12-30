@@ -30,6 +30,7 @@ from marcel_server.agent import HIDDEN_WHEN_UNATTENDED, MemberDeps
 from marcel_server.config import Settings
 from marcel_server.job_runs import JOB_DONE, JOB_FAILED, JOB_UNSURE, NEEDS_YOU, job_note_in
 from marcel_server.jobs import UnreadableJobsError
+from marcel_server.which_model import AsGiven
 from tests.support.app_driver import JOB_MODEL, MAIN_MODEL, AppDriver, nothing_else_moves, start_marcel, turn_body
 from tests.support.cached_steps import PRICED_MODEL
 
@@ -232,7 +233,7 @@ def test_a_job_that_fails_says_so_and_is_not_tried_again_at_once(
     assert moved.at == datetime(2026, 12, 14, 9, 0)
 
 
-def test_a_job_is_answered_by_the_job_model_and_logged_as_a_job(
+def test_a_job_is_answered_by_the_model_for_a_job_and_logged_as_a_job(
     marcel: AppDriver, caplog: pytest.LogCaptureFixture
 ) -> None:
     marcel.jobs.add('ann', BINS, NOW, 'once')
@@ -660,7 +661,7 @@ def test_a_job_still_running_when_the_server_stops_is_stopped_with_it() -> None:
 
     with start_marcel(run_jobs_every=60) as marcel:
         # Not an override: the server's own loop started before the test could enter one.
-        marcel.server.state.jobs.model = FunctionModel(stream_function=endless)
+        marcel.models.now = AsGiven({'job': FunctionModel(stream_function=endless)})
         marcel.jobs.add('ann', BINS, NOW, 'once')
         next_round(marcel)
         assert waiting.is_set()

@@ -73,7 +73,11 @@ def made(model: str, secrets_file: str) -> Model | None:
     if key is None:
         # With its key: a Claude the library does not know by name yet is told what it is (claude_names.py).
         return claude_names.made(model)
-    said = sentence(key, secrets_file)
+    return refusing(model, sentence(key, secrets_file))
+
+
+def refusing(model: str, said: Said) -> Model:
+    """A stand-in for the model of this name that answers every request with `said`, and asks nobody anything."""
 
     def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         raise KeyMissingError(said)

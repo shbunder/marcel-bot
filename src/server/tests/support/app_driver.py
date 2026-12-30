@@ -48,12 +48,27 @@ from marcel_server.push import Outcome, Push, PushAddress, PushAddresses
 from marcel_server.sidekick import Sidekicks
 from marcel_server.summaries import writes_its_own
 from marcel_server.turns import Turn
+from marcel_server.which_model import Answers, AsGiven, What, WhichModel
 from tests.support.contract import example
 
 FAMILY = (
     Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-app-token'), device='dev_ann1'),), None),
     Member('ben', 'Ben', 'member', (Phone('1', hash_token('ben-app-token'), device='dev_ben1'),), Decimal('2.50')),
 )
+
+
+class Models:
+    """Says which model a member's work runs with: at first each kind of work has the scripted stand-in, under a
+    name of its own. A test puts something else in `now`, as the family's AI accounts (which_model.py)."""
+
+    def __init__(self, now: WhichModel) -> None:
+        self.now = now
+
+    def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
+        return self.now.answers(member_id, what, chosen)
+
+    def takes(self, member_id: str, exact: str) -> bool:
+        return self.now.takes(member_id, exact)
 
 
 class ScriptedModel:
@@ -219,6 +234,8 @@ class AppDriver:
     drawings: AvatarDrawings
     # What each member keeps for themselves (docs/contract.md, "Settings").
     own: OwnSettings
+    # Says which model a member's work runs with. A test can hand in the family's AI accounts: `models.now = ...`.
+    models: 'Models'
     # How long the server waits for the app's word that a reply was shown (`SEEN_WITHIN`).
     seen_within: float = SEEN_WITHIN
 
@@ -541,36 +558,38 @@ def start_marcel(
     jobs = Jobs(members, settings.timezone, now=clock)
     conversations = MemberConversations(members, two_copies=writes_its_own(settings.model))
     spending = InMemorySpendStore()
+    model = ScriptedModel()
+    side_chat_model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDE_CHAT_MODEL)
+    job_model = FunctionModel(model.answer, stream_function=model.reply, model_name=JOB_MODEL)
+    models = Models(AsGiven({'side chat': side_chat_model, 'job': job_model}))
     agent = build_agent(
         settings,
         memory_store=InMemoryMemoryStore(),
         toolsets=[tools],
         connections=connections(spending) if callable(connections) else connections,
         kept=Kept(jobs=jobs, conversations=conversations, spending=spending),
+        models=models,
     )
-    model = ScriptedModel()
     # The agent's own model, not an override: an override would also replace the model a side
     # chat is given, and a test could not tell which one answered.
     profile: ModelProfile | None = None if window is None else {'context_window': window}
     agent.model = FunctionModel(model.answer, stream_function=model.reply, model_name=MAIN_MODEL, profile=profile)
     family = FamilyFile(family_file(FAMILY), clock=clock)
     proofs = Proofs.in_folder(Path(tempfile.mkdtemp()))
-    side_chat_model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDE_CHAT_MODEL)
-    job_model = FunctionModel(model.answer, stream_function=model.reply, model_name=JOB_MODEL)
     apple = StandInApple()
     own = OwnSettings(members, family, ZoneInfo(settings.timezone))
+    own.takes = models.takes
     # Every sidekick is the same scripted stand-in, under a name of its own.
     sidekicks = Sidekicks.of(settings, Projects(members, clock), spending)
     sidekicks.agent.model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDEKICK_MODEL)
     # Whoever draws an avatar is a scripted stand-in too: it answers the contract's example, a frog.
-    drawings = AvatarDrawings.of(settings, members, clock, spending)
+    drawings = AvatarDrawings.of(settings, members, clock, spending, models)
     drawings.agent.model = FunctionModel(draws_the_frog, model_name=ARTIST_MODEL)
     app = create_app(
         answering=Answering(
             agent,
             settings.max_seconds_per_turn,
-            side_chat_model=side_chat_model,
-            job_model=job_model,
+            models=models,
             jobs=jobs,
             run_jobs_every=run_jobs_every,
             seen_within=seen_within,
@@ -619,6 +638,7 @@ def start_marcel(
             sidekicks=sidekicks,
             drawings=drawings,
             own=own,
+            models=models,
         )
 
 

@@ -23,6 +23,7 @@ from pydantic_ai import ApprovalRequired, RunContext, ToolFailed
 from pydantic_ai.exceptions import ModelAPIError
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
+from pydantic_ai.models.test import TestModel
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import FunctionToolset
 from pydantic_ai_harness.spend_limits import InMemorySpendStore, SpendEntry, Spent
@@ -34,6 +35,7 @@ from marcel_server.config import Settings
 from marcel_server.connections import KIT, Copy, KitService, tasks_question
 from marcel_server.helper_tasks import HelpWithTasks
 from marcel_server.proofs import Proofs
+from marcel_server.which_model import Answers, AsGiven, What, WhichModel
 from tests.support.app_driver import (
     AppDriver,
     events_in,
@@ -295,7 +297,13 @@ class Setup:
 
 
 @contextmanager
-def digging(*, marcel: Sequence[Reply], helper: Sequence[Reply], settings: Settings | None = None) -> Generator[Setup]:
+def digging(
+    *,
+    marcel: Sequence[Reply],
+    helper: Sequence[Reply],
+    settings: Settings | None = None,
+    models: WhichModel | None = None,
+) -> Generator[Setup]:
     settings = settings or Settings()
     garden = Garden(Proofs(Path('unused')))
     script = Script(marcel=marcel, helper=helper)
@@ -304,7 +312,7 @@ def digging(*, marcel: Sequence[Reply], helper: Sequence[Reply], settings: Setti
 
     def helps(store: InMemorySpendStore) -> list[HelpWithTasks]:
         spending.watch(store)
-        made.append(Watched([garden], settings, store))
+        made.append(Watched([garden], settings, store, models))
         return [*made]
 
     with (
@@ -835,7 +843,7 @@ def test_the_member_can_stop_a_task() -> None:
         assert here.garden.did == ['ann stopped', 'hangs', 'ann stopped']
 
 
-def test_another_model_can_be_set_for_the_helper(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_helper_works_with_the_model_the_familys_accounts_say(monkeypatch: pytest.MonkeyPatch) -> None:
     named: list[object] = []
 
     class Noted(helper_tasks.Agent):  # type: ignore[misc, type-arg]
@@ -844,10 +852,11 @@ def test_another_model_can_be_set_for_the_helper(monkeypatch: pytest.MonkeyPatch
             super().__init__(Script(marcel=[], helper=['Found']).model(), **more)
 
     monkeypatch.setattr(helper_tasks, 'Agent', Noted)
-    with digging(marcel=[DIG, 'Hm'], helper=[], settings=Settings(helper_model='anthropic:claude-haiku-4-5')) as here:
+    theirs = TestModel()
+    with digging(marcel=[DIG, 'Hm'], helper=[], models=AsGiven({'helper': theirs})) as here:
         here.say()
 
-    assert named == ['anthropic:claude-haiku-4-5']
+    assert named == [theirs]
 
 
 def test_the_log_tells_a_tasks_answers_apart(caplog: pytest.LogCaptureFixture) -> None:
@@ -943,3 +952,51 @@ def test_the_tools_for_tasks_are_sent_the_same_way_every_turn_and_what_they_brin
         annotations = tools[name].annotations
         assert annotations is not None
         assert annotations.open_world is True
+
+
+class OnAnAccount:
+    """Says of every piece of work that it runs on an account that is free, or on one that is paid for."""
+
+    def __init__(self, *, free: bool) -> None:
+        self.free = free
+
+    def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
+        return Answers(None, free=self.free)
+
+    def takes(self, member_id: str, exact: str) -> bool:
+        return True
+
+
+def test_a_task_counts_by_the_account_that_answers_it_now_not_by_the_one_the_message_began_on() -> None:
+    # The member was moved from a free account to one that is paid for while the message ran.
+    with digging(marcel=[DIG, 'Done'], helper=[look('shed'), 'Yes'], models=OnAnAccount(free=False)) as here:
+        here.marcel.models.now = OnAnAccount(free=True)
+        finished(here.say())
+
+        counted = {key.split('|')[2]: usd for key, usd in here.spending.added.items() if key.startswith('daily')}
+        # What the message itself cost is in nobody's limit; what the task cost is in the member's day.
+        assert counted == {'ann free': here.spending.on('turn'), 'ann': here.spending.on('task')}
+        assert here.spending.on('task') > 0
+
+
+def test_on_a_free_account_a_task_has_no_amount_of_its_own_and_counts_in_nobodys_limit() -> None:
+    settings = Settings(max_usd_per_task=TINY)
+    helper = [look('shed'), look('tree'), 'Under the tree']
+    with digging(marcel=[DIG, 'Done'], helper=helper, settings=settings, models=OnAnAccount(free=True)) as here:
+        # No question at the task's dollars: it is done at once.
+        assert finished(here.say()) == 'Done'
+
+        assert here.garden.did == ['ann stopped', 'ann looked at shed', 'ann looked at tree', 'ann stopped']
+        assert [key.split('|')[2] for key in here.spending.names('daily')] == ['ann', 'ann free']
+
+
+def test_on_a_free_account_a_task_still_ends_at_its_time() -> None:
+    helper = [look('shed'), look('tree'), look('pond'), 'No']
+    with digging(marcel=[DIG, 'Done'], helper=helper, models=OnAnAccount(free=True)) as here:
+        here.garden.takes = 500
+        here.marcel.patience.seconds = 3600
+        first = here.say()
+        asked(first)
+
+        assert here.garden.did == ['ann stopped', 'ann looked at shed', 'ann looked at tree']
+        assert 'I have taken the time I may take for one task at once.' in reply_text(first.text)

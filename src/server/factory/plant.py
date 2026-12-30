@@ -25,7 +25,8 @@ _PLANTING = ('src/server/factory/plant.py', 'src/server/factory/mutation_gate.py
 _SHARED = ('tests/support/', 'example/')
 # Test files whose own name points to no product file, and the name they are read as.
 _READ_AS = {
-    'test_fallback': 'test_agent',
+    'test_fallback': 'test_which_model',
+    'test_which_ai': 'test_which_model',
     'test_long_results': 'test_files',
     'test_check': 'test_testing',
     'test_connectors': 'test_declare_connections',

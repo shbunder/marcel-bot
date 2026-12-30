@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import json
 import logging
 import os
@@ -22,17 +23,30 @@ from pydantic_ai.toolsets import FunctionToolset
 from pydantic_ai_harness.conversation_store import SqliteConversationStore
 
 from marcel_server.agent import MemberDeps
+from marcel_server.ai_accounts import LEVELS, Account
+from marcel_server.ai_file import FamilyAI, home, usual
 from marcel_server.config import Settings
 from marcel_server.connections import KitService
 from marcel_server.conversations import MODELS_COPY
 from marcel_server.family import FamilyFile, hash_token
-from marcel_server.main import apple_push, assemble, build, build_backend
+from marcel_server.main import (
+    GONE,
+    apple_push,
+    assemble,
+    build,
+    build_backend,
+    refuse_to_start_with_a_model_that_cannot_be_used,
+    say_which_ai,
+)
 from marcel_server.members import main as add_member
 from marcel_server.proofs import Proofs
 from marcel_server.push import ApplePush, PushAddress, PushAddresses
+from marcel_server.which_model import Models
 from tests.support.app_driver import AN_IPHONE, events_in, impatient, nothing_else_moves, reply_text, turn_body
 
 ANN = {'Authorization': 'Bearer ann-token'}
+BEN = {'Authorization': 'Bearer ben-token'}
+A_KEY = 'sk-not-a-real-key-0123456789'
 
 PRICED = 'claude-sonnet-4-5'
 """A model the price list knows, so a stand-in's reply costs money against a daily limit."""
@@ -76,9 +90,17 @@ def data_dir(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def add_ben(data_dir: Path) -> None:
+    """A second member in the family file, before the server starts."""
+    file = data_dir / 'family.json'
+    ann = json.loads(file.read_text())[0]
+    phone = {**ann['phones'][0], 'token_sha256': hash_token('ben-token'), 'device': 'dev_ben1'}
+    file.write_text(json.dumps([ann, {**ann, 'id': 'ben', 'name': 'Ben', 'role': 'member', 'phones': [phone]}]))
+
+
 def _say(data_dir: Path, text: str) -> str:
     """Start a fresh backend on the data folder, as after a restart, and run one turn."""
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[])
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[])
     # A stand-in model that stores one memory note and then answers.
     with backend.agent.override(model=TestModel(call_tools=['write_memory'])):
         response = TestClient(backend.app).post('/agent', json=turn_body(text), headers=ANN)
@@ -96,7 +118,7 @@ def _stored_messages(data_dir: Path) -> int:
 def test_a_copy_for_the_model_is_kept_only_where_marcel_writes_its_own_summaries(
     data_dir: Path, model: str, copy_kept: bool
 ) -> None:
-    backend = assemble(Settings(model=model, fallback_model='none', data_dir=data_dir), toolsets=[])
+    backend = assemble(Settings(model=model, data_dir=data_dir), toolsets=[])
     with backend.agent.override(model=TestModel()):
         response = TestClient(backend.app).post('/agent', json=turn_body('Hello'), headers=ANN)
     assert response.status_code == 200
@@ -132,7 +154,7 @@ def test_the_assembled_agent_uses_the_tools_it_is_handed(data_dir: Path) -> None
         calls.append('ping')
         return 'pong'
 
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[tools])
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[tools])
     with backend.agent.override(model=TestModel(call_tools=['ping'])):
         TestClient(backend.app).post('/agent', json=turn_body('Ping'), headers=ANN)
 
@@ -160,7 +182,7 @@ def test_the_assembled_backend_lets_marcel_search_the_stored_conversation(data_d
             return
         yield {0: DeltaToolCall(name='search_conversation_history', json_args=json.dumps({'query': 'Lola'}))}
 
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[])
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[])
     with backend.agent.override(model=FunctionModel(stream_function=search_then_say)):
         response = TestClient(backend.app).post('/agent', json=turn_body('Which restaurant?'), headers=ANN)
 
@@ -178,7 +200,7 @@ def test_what_a_member_spent_today_still_counts_after_a_restart(data_dir: Path, 
         yield 'Done.'
 
     def turn(text: str) -> str:
-        backend = assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[])
+        backend = assemble(Settings(data_dir=data_dir), toolsets=[])
         with backend.agent.override(model=FunctionModel(stream_function=priced, model_name=model)):
             return TestClient(backend.app).post('/agent', json=turn_body(text), headers=ANN).text
 
@@ -200,13 +222,7 @@ def test_the_real_backend_starts_from_its_environment(data_dir: Path, monkeypatc
     assert client.post('/agent', json={}).status_code == 401
 
 
-MODEL_SETTINGS = [
-    'MARCEL_MODEL',
-    'MARCEL_FALLBACK_MODEL',
-    'MARCEL_SIDE_CHAT_MODEL',
-    'MARCEL_JOB_MODEL',
-    'MARCEL_HELPER_MODEL',
-]
+MODEL_SETTINGS = ['MARCEL_MODEL', 'MARCEL_JOB_MODEL']
 
 
 @pytest.mark.parametrize('key', [None, ''])
@@ -216,7 +232,7 @@ def test_without_the_ais_key_marcel_starts_and_a_message_gets_one_sentence_that_
     """A fresh install has no key yet: everything else works, and nothing is asked of a model."""
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
     monkeypatch.setenv('MARCEL_SECRETS_FILE', '/home/ann/.config/marcel/secrets.env')
-    for setting in MODEL_SETTINGS:
+    for setting in (*MODEL_SETTINGS, *GONE, 'MARCEL_KEY_HOME'):
         monkeypatch.delenv(setting, raising=False)
     if key is None:
         monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
@@ -242,10 +258,10 @@ def test_without_the_ais_key_marcel_starts_and_a_message_gets_one_sentence_that_
         'Marcel heeft nog geen sleutel voor zijn AI en kan dus niet antwoorden. Zet op de server ANTHROPIC_API_KEY '
         'in het bestand /home/ann/.config/marcel/secrets.env en start Marcel opnieuw.'
     )
-    assert caplog.messages[0] == (
-        "ANTHROPIC_API_KEY is empty, and MARCEL_MODEL ('anthropic:claude-opus-5-5') needs it: no message is "
-        'answered until it is set'
-    )
+    # Once, though three models of the account need it.
+    assert [line for line in caplog.messages if 'is empty' in line] == [
+        'ANTHROPIC_API_KEY is empty, and the AI account home needs it: no message is answered until it is set'
+    ]
     # Not a fault of Marcel's: no traceback for each message.
     assert 'A turn ended with an error' not in caplog.text
 
@@ -264,8 +280,6 @@ def test_a_family_on_another_provider_is_told_that_providers_key_is_missing(
     # MODEL-1: the family chooses the provider (ADR-020); the model library knows which key each one needs.
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
     monkeypatch.setenv('MARCEL_MODEL', model)
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', '')
-    monkeypatch.setenv('MARCEL_SIDE_CHAT_MODEL', '')
     monkeypatch.setenv('MARCEL_JOB_MODEL', '')
     for other_way_in in ('GEMINI_API_KEY', 'OPENAI_BASE_URL', key):
         monkeypatch.delenv(other_way_in, raising=False)
@@ -280,17 +294,20 @@ def test_a_family_on_another_provider_is_told_that_providers_key_is_missing(
     )
 
 
-def test_a_family_on_openai_starts_with_no_anthropic_key_and_gets_no_claude_fallback(
-    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_family_on_openai_starts_with_no_anthropic_key_and_no_claude_among_its_models(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
     monkeypatch.setenv('MARCEL_MODEL', 'openai:gpt-5')
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', '')
-    monkeypatch.setenv('MARCEL_SIDE_CHAT_MODEL', '')
+    monkeypatch.delenv('MARCEL_JOB_MODEL', raising=False)
     monkeypatch.setenv('OPENAI_API_KEY', 'a-key')
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
 
-    assert TestClient(build()).get('/health').json() == {'status': 'ok'}
+    with caplog.at_level(logging.INFO, logger='marcel_server.main'):
+        assert TestClient(build()).get('/health').json() == {'status': 'ok'}
+
+    assert 'claude' not in caplog.text
+    assert 'is empty' not in caplog.text
 
 
 def test_a_model_the_model_library_cannot_use_stops_the_start_with_one_sentence(
@@ -298,13 +315,13 @@ def test_a_model_the_model_library_cannot_use_stops_the_start_with_one_sentence(
 ) -> None:
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'a-key')
-    monkeypatch.setenv('MARCEL_SIDE_CHAT_MODEL', 'nonsense:a-model')
+    monkeypatch.setenv('MARCEL_MODEL', 'nonsense:a-model')
 
     with pytest.raises(RuntimeError) as stopped:
         build()
 
     assert str(stopped.value) == (
-        "MARCEL_SIDE_CHAT_MODEL is 'nonsense:a-model', which the model library cannot use: "
+        "MARCEL_MODEL is 'nonsense:a-model', which the model library cannot use: "
         'Unknown model: nonsense:a-model. Fix that, then start Marcel again.'
     )
 
@@ -323,7 +340,6 @@ def test_a_family_using_no_anthropic_model_needs_no_anthropic_key(
 ) -> None:
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
     monkeypatch.setenv('MARCEL_MODEL', 'test')
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', '')
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
 
     assert TestClient(build()).get('/health').json() == {'status': 'ok'}
@@ -337,8 +353,7 @@ def test_starting_with_a_model_the_price_list_does_not_know_fails_with_one_sente
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'a-key')
     monkeypatch.setenv('MARCEL_MODEL', 'anthropic:claude-sonnet-5-5')
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', 'anthropic:claude-haiku-5-5')
-    monkeypatch.setenv('MARCEL_SIDE_CHAT_MODEL', 'anthropic:claude-opus-4-8')
+    monkeypatch.setenv('MARCEL_JOB_MODEL', 'anthropic:claude-haiku-5-5')
     monkeypatch.setenv(setting, 'anthropic:claude-nova-9')
 
     with pytest.raises(RuntimeError) as stopped:
@@ -356,12 +371,12 @@ def test_a_known_model_under_a_provider_that_does_not_sell_it_has_no_price(
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'a-key')
     monkeypatch.setenv('OPENAI_API_KEY', 'a-key')
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', 'openai:claude-sonnet-5-5')
+    monkeypatch.setenv('MARCEL_MODEL', 'openai:claude-sonnet-5-5')
 
     with pytest.raises(RuntimeError) as stopped:
         build()
 
-    assert str(stopped.value).startswith("MARCEL_FALLBACK_MODEL is 'openai:claude-sonnet-5-5', a model the price")
+    assert str(stopped.value).startswith("MARCEL_MODEL is 'openai:claude-sonnet-5-5', a model the price")
 
 
 def test_the_key_for_signing_notes_is_made_at_the_first_start_and_kept(
@@ -418,7 +433,7 @@ def test_a_new_member_never_gets_what_a_removed_member_left(
     monkeypatch.setenv('MARCEL_DATA_DIR', str(tmp_path))
     monkeypatch.setenv('MARCEL_PUBLIC_URL', 'https://marcel.example.org')
     add_member(['add', 'Ann'])
-    backend = assemble(Settings(fallback_model='none', data_dir=tmp_path), toolsets=[])
+    backend = assemble(Settings(data_dir=tmp_path), toolsets=[])
     phone = TestClient(backend.app)
 
     def paired(*command: str) -> dict[str, str]:
@@ -482,7 +497,7 @@ def test_the_assembled_backend_ends_a_turn_that_takes_longer_than_the_setting_al
         await asyncio.Event().wait()
         yield 'never said'
 
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir, max_seconds_per_turn=0.2), toolsets=[])
+    backend = assemble(Settings(data_dir=data_dir, max_seconds_per_turn=0.2), toolsets=[])
     # `impatient`, so that a backend which does not end the turn fails this test instead of hanging it.
     with backend.agent.override(model=FunctionModel(stream_function=never_answers)):
         response = TestClient(impatient(backend.app)).post('/agent', json=turn_body('Hello'), headers=ANN)
@@ -491,31 +506,152 @@ def test_the_assembled_backend_ends_a_turn_that_takes_longer_than_the_setting_al
     assert 'Marcel took too long to answer' in response.text
 
 
-def test_side_chats_are_answered_by_the_configured_side_chat_model(
+def test_every_kind_of_work_is_answered_by_a_model_of_the_familys_account(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Without a key, the real model answers nothing: Marcel says that its key is missing.
+    # Without a key, a real model answers nothing: Marcel says that its key is missing.
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
-    # The main model is a real one, which tests may not call. The side chat model is the model
-    # library's stand-in "test", which calls every tool it is given: the side chat's reply holds
-    # tool calls, which only the stand-in makes. A real model fails before any tool, as the main
-    # one does here.
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir, side_chat_model='test'), toolsets=[])
+    monkeypatch.delenv('MARCEL_KEY_HOME', raising=False)
+    # Ann's account has the model library's stand-in "test" behind every level. It calls every tool it is given:
+    # a reply with tool calls is one only the stand-in makes. Ben is on an account of real models without a key.
+    add_ben(data_dir)
+    backend = assemble(Settings(data_dir=data_dir, model='test'), toolsets=[])
+    stand_in, real = home(Settings(model='test')), usual('real', 'anthropic')
+    FamilyAI.with_settings(Settings(data_dir=data_dir)).keep([stand_in, real], {'ben': ('real', LEVELS)})
     client = TestClient(backend.app)
     side = client.post('/side-chats', headers=ANN).json()['id']
+    bens = client.post('/side-chats', headers=BEN).json()['id']
 
-    side_reply = client.post(f'/side-chats/{side}/agent', json=turn_body('Hello'), headers=ANN).text
-    main_reply = client.post('/agent', json=turn_body('Hello'), headers=ANN).text
+    replies = {
+        'ann': client.post('/agent', json=turn_body('Hello'), headers=ANN).text,
+        'ann, side chat': client.post(f'/side-chats/{side}/agent', json=turn_body('Hello'), headers=ANN).text,
+        'ben': client.post('/agent', json=turn_body('Hello'), headers=BEN).text,
+        'ben, side chat': client.post(f'/side-chats/{bens}/agent', json=turn_body('Hello'), headers=BEN).text,
+    }
 
-    assert '"toolCallName":"read_file"' in side_reply
-    assert [event['code'] for event in events_in(main_reply) if event['type'] == 'RUN_ERROR'] == ['no_key']
+    assert '"toolCallName":"read_file"' in replies['ann']
+    assert '"toolCallName":"read_file"' in replies['ann, side chat']
+    for reply in (replies['ben'], replies['ben, side chat']):
+        [error] = [event for event in events_in(reply) if event['type'] == 'RUN_ERROR']
+        assert error['code'] == 'no_key'
+        assert 'put MARCEL_KEY_REAL in' in error['message']
 
 
-def test_jobs_run_on_the_configured_job_model(data_dir: Path) -> None:
-    # That a run is answered by the model it is given here is tested in test_job_runs.py.
-    backend = assemble(Settings(data_dir=data_dir, job_model='anthropic:claude-haiku-5-5'), toolsets=[])
+def test_jobs_are_handed_what_says_which_model_a_members_job_runs_on(data_dir: Path) -> None:
+    # That a run is answered by the model it is given is tested in test_job_runs.py.
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[])
 
-    assert backend.app.state.jobs.model == 'anthropic:claude-haiku-5-5'
+    assert isinstance(backend.app.state.jobs.models, Models)
+
+
+# What the start says of the family's AI
+
+
+def _said_at_start(settings: Settings, keys: dict[str, str], caplog: pytest.LogCaptureFixture) -> list[str]:
+    with caplog.at_level(logging.INFO, logger='marcel_server.main'):
+        say_which_ai(settings, FamilyAI.with_settings(settings), keys)
+    return caplog.messages
+
+
+def test_the_start_says_which_model_each_level_of_the_account_has(
+    data_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings = Settings(data_dir=data_dir, model='anthropic:claude-opus-5-6')
+
+    assert _said_at_start(settings, {}, caplog) == [
+        'AI account home (anthropic): quick is claude-haiku-5-5, normal is claude-opus-5-6, deep is claude-opus-5-6. '
+        'Jobs and helpers work with normal.'
+    ]
+
+
+@pytest.mark.parametrize('setting', GONE)
+def test_the_start_warns_of_a_setting_that_means_nothing_any_more(
+    data_dir: Path, caplog: pytest.LogCaptureFixture, setting: str
+) -> None:
+    said = _said_at_start(Settings(data_dir=data_dir), {setting: 'anthropic:claude-opus-4-8'}, caplog)
+
+    assert said[1:] == [f'{setting} is set and means nothing any more: the AI accounts say which model is used']
+    assert caplog.records[1].levelname == 'WARNING'
+
+
+def test_the_start_warns_of_a_job_model_of_another_provider(data_dir: Path, caplog: pytest.LogCaptureFixture) -> None:
+    settings = Settings(data_dir=data_dir, model='anthropic:claude-opus-5-6', job_model='openai:gpt-5-mini')
+
+    said = _said_at_start(settings, {}, caplog)
+
+    assert 'quick is claude-haiku-5-5' in said[0]
+    assert said[1:] == [
+        "MARCEL_JOB_MODEL ('openai:gpt-5-mini') is not of the provider of MARCEL_MODEL, so it is not used: an AI "
+        'account has one provider'
+    ]
+
+
+def test_once_the_family_saved_its_accounts_the_start_says_those_and_which_key_is_missing(
+    data_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings = Settings(data_dir=data_dir, model='anthropic:claude-opus-5-6')
+    work = Account('work', 'openai', quick='gpt-5-mini', normal='gpt-5', deep='gpt-5')
+    FamilyAI.with_settings(settings).keep(
+        [usual('home', 'anthropic'), work, dataclasses.replace(work, name='gift')], {}
+    )
+
+    said = _said_at_start(settings, {'MARCEL_KEY_GIFT': A_KEY}, caplog)
+
+    assert said == [
+        'AI account home (anthropic): quick is claude-haiku-5-5, normal is claude-sonnet-5-6, deep is '
+        'claude-opus-5-6. Jobs and helpers work with normal.',
+        'AI account work (openai): quick is gpt-5-mini, normal is gpt-5, deep is gpt-5. Jobs and helpers work with '
+        'normal.',
+        'AI account gift (openai): quick is gpt-5-mini, normal is gpt-5, deep is gpt-5. Jobs and helpers work with '
+        'normal.',
+        'MARCEL_MODEL and MARCEL_JOB_MODEL are not used: the family saved its AI accounts',
+        'MARCEL_KEY_WORK is empty: nobody on the AI account work is answered until it is set',
+    ]
+    assert A_KEY not in caplog.text
+
+
+def test_a_family_that_saved_its_accounts_and_set_no_model_is_told_nothing_of_settings(
+    data_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings = Settings(data_dir=data_dir)
+    FamilyAI.with_settings(settings).keep([usual('home', 'anthropic')], {})
+
+    assert [line.partition(':')[0] for line in _said_at_start(settings, {}, caplog)] == ['AI account home (anthropic)']
+
+
+def test_once_the_family_saved_its_accounts_a_start_is_not_refused_for_a_model(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each account was looked at when it was saved. The owner changes it in the app, which needs the server.
+    monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
+    monkeypatch.setenv('MARCEL_MODEL', 'anthropic:claude-nova-9')
+    FamilyAI.with_settings(Settings(data_dir=data_dir)).keep([usual('home', 'anthropic')], {})
+
+    assert TestClient(build()).get('/health').json() == {'status': 'ok'}
+
+
+def test_a_file_of_accounts_that_cannot_be_read_stops_the_start_with_its_sentence_alone(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
+    (data_dir / 'ai.json').write_text('{"saves": 1,\n "accou')
+
+    with pytest.raises(SystemExit) as stopped:
+        build()
+
+    assert stopped.value.code == 'ai.json is not JSON: Unterminated string starting at, line 2, column 2'
+    assert stopped.value.__suppress_context__
+
+
+def test_with_marcel_key_home_the_start_does_not_ask_for_the_providers_own_key(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+
+    with caplog.at_level(logging.WARNING, logger='marcel_server.main'):
+        refuse_to_start_with_a_model_that_cannot_be_used(Settings(data_dir=data_dir), {'MARCEL_KEY_HOME': A_KEY})
+
+    assert caplog.messages == []
 
 
 # One connection service. Nothing listens at these addresses.
@@ -593,7 +729,7 @@ def test_a_dollar_cap_of_0_stops_the_start_with_its_sentence_alone(
 
 
 def test_build_starts_with_the_settings_it_checked(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    checked = Settings(model='test', fallback_model='none', side_chat_model='test', data_dir=data_dir)
+    checked = Settings(model='test', data_dir=data_dir)
     started: list[Settings | None] = []
 
     def build_the_backend(settings: Settings | None = None) -> SimpleNamespace:
@@ -661,7 +797,7 @@ def test_with_the_familys_apple_key_and_its_two_ids_phones_are_told_through_appl
     key = _apple_key(data_dir)
     settings = Settings(data_dir=data_dir, push_key_id='KEY1234567', push_team_id='TEAM123456')
 
-    backend = assemble(settings.model_copy(update={'fallback_model': ''}), toolsets=[])
+    backend = assemble(settings, toolsets=[])
     apple = backend.push.sender if backend.push else None
 
     assert isinstance(apple, ApplePush)
@@ -696,7 +832,7 @@ def test_the_app_is_named_to_apple_by_its_bundle_id() -> None:
 
 def test_a_phones_push_address_is_kept_in_the_data_folder_even_before_the_key_is_there(data_dir: Path) -> None:
     """The owner may add Apple's key later; the phones have given their addresses by then."""
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[])
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[])
 
     response = TestClient(backend.app).put('/push', json={'address': 'ab' * 32, 'sandbox': True}, headers=ANN)
 
@@ -711,7 +847,7 @@ def test_a_phones_push_address_is_kept_in_the_data_folder_even_before_the_key_is
 
 
 def test_the_pairing_page_of_the_assembled_backend_shows_the_line_the_owner_set(data_dir: Path) -> None:
-    settings = Settings(fallback_model='none', data_dir=data_dir, get_the_app='Get Marcel from TestFlight')
+    settings = Settings(data_dir=data_dir, get_the_app='Get Marcel from TestFlight')
 
     page = TestClient(assemble(settings).app).get('/pair').text
 
@@ -729,7 +865,7 @@ def test_files_a_crash_left_half_made_are_removed_at_start(data_dir: Path) -> No
     for path in (*left, mine):
         path.write_text('Half written.')
 
-    assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[])
+    assemble(Settings(data_dir=data_dir), toolsets=[])
 
     assert [path.exists() for path in left] == [False, False, False]
     assert mine.read_text() == 'Half written.', "the member's own files are not Marcel's to remove"
@@ -739,7 +875,7 @@ def test_the_memory_marcel_reads_is_the_file_in_the_members_folder(data_dir: Pat
     note = data_dir / 'members' / 'ann' / 'memory' / 'MEMORY.md'
     note.parent.mkdir(parents=True)
     note.write_text("Ann's cat is called Mosa.")
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[])
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[])
     seen: list[str] = []
 
     async def answer(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
@@ -757,7 +893,7 @@ def test_the_backend_keeps_jobs_in_the_members_folder_and_runs_them_on_its_own(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Fourteen hours ahead of UTC: a job kept or run in the wrong time zone is not due.
-    settings = Settings(fallback_model='none', data_dir=data_dir, timezone='Pacific/Kiritimati')
+    settings = Settings(data_dir=data_dir, timezone='Pacific/Kiritimati')
     # The jobs' clock stands still, so the minute asked for cannot pass before the job is kept, however slow
     # the machine (MAR-24). 09:00 in UTC is 23:00 at the family's place: kept in UTC, the job would not be due.
     utc = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
@@ -800,7 +936,7 @@ def test_the_server_looks_at_the_nightly_backups_on_its_own_from_the_start(
     (backups / 'harry.last-backup').touch()
     for made in (backups / '2026-12-01', backups / 'harry.last-backup'):
         os.utime(made, (long_ago, long_ago))
-    settings = Settings(fallback_model='none', data_dir=data_dir, backup_dir=backups, timezone='Pacific/Kiritimati')
+    settings = Settings(data_dir=data_dir, backup_dir=backups, timezone='Pacific/Kiritimati')
     told = data_dir / 'backups-told.json'
 
     with (
@@ -827,7 +963,7 @@ def test_the_server_looks_at_the_connection_services_tasks_on_its_own_from_the_s
     health = httpx2.MockTransport(lambda _: httpx2.Response(200, json={'status': 'ok', 'tasks': [row]}))
     # Nothing listens at this address, so its tools are left out; its /health is the stand-in's.
     kit = KitService('http://127.0.0.1:1/mcp', service='harry', proofs=Proofs.in_folder(data_dir), transport=health)
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[], services=[kit])
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[], services=[kit])
 
     with TestClient(backend.app) as client:
         settle(client)
@@ -851,7 +987,7 @@ def test_marcel_can_offer_a_connection_only_where_the_family_has_a_connection_se
     # Nothing listens at this address: the service's own tools are left out, the offer is not (MAR-8).
     kit = KitService('http://127.0.0.1:1/mcp', service='harry', proofs=Proofs.in_folder(data_dir))
     services = [kit] if with_a_service else []
-    backend = assemble(Settings(fallback_model='none', data_dir=data_dir), toolsets=[], services=services)
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[], services=services)
     with backend.agent.override(model=FunctionModel(stream_function=reply)):
         response = TestClient(backend.app).post('/agent', json=turn_body('Hello'), headers=ANN)
 

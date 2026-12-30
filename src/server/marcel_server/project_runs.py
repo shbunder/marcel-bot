@@ -41,6 +41,7 @@ from marcel_server.projects import MOST_TRIES, WAITS_AT_MOST, Project, Projects,
 from marcel_server.push import Push
 from marcel_server.sidekick import deps_for
 from marcel_server.turns import Turns
+from marcel_server.which_model import AsGiven, WhichModel
 
 _log = logging.getLogger(__name__)
 
@@ -148,6 +149,8 @@ class ProjectRuns:
     seen_within: float
     """How long a device has to ask for the conversation after an answer was added, before it is told."""
     shown: Shown = field(default_factory=Shown)
+    models: WhichModel = field(default_factory=AsGiven)
+    """Says which model a project's waiting work runs on: the one its talk uses."""
 
     _working: dict[str, asyncio.Task[None]] = field(default_factory=dict[str, asyncio.Task[None]], init=False)
     _again: set[str] = field(default_factory=set[str], init=False)
@@ -290,11 +293,14 @@ class ProjectRuns:
         self, member: Member, project: Project, waiting: Waiting, so_far: list[ModelMessage]
     ) -> tuple[str | None, str | None]:
         """What the sidekick answered and what the devices are told. No answer: it waits again."""
-        deps = deps_for(member, project, unattended=True)
+        answers = self.models.answers(member.id, 'project', project.sidekick.model)
+        deps = replace(deps_for(member, project, unattended=True), free=answers.free)
         try:
             async with asyncio.timeout(self.max_seconds):
                 result = await self.agent.run(
                     _PROMPT.format(what=waiting.what),
+                    model=answers.model,
+                    capabilities=answers.then,
                     deps=deps,
                     # The conversation to read. The run itself is not kept: only its answer is, as a note.
                     message_history=so_far,

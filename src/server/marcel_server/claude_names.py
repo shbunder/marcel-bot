@@ -13,10 +13,13 @@ THIS FILE GOES AWAY WITH THE UPGRADE of the model library to a version that know
 `test_claude_names.py` fails from then on, so that it is not forgotten.
 """
 
+from typing import Any
+
 from pydantic_ai.models import Model, parse_model_id
 from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.profiles import ModelProfile
 from pydantic_ai.profiles.anthropic import AnthropicModelProfile
+from pydantic_ai.providers import Provider
 
 _BOTH = AnthropicModelProfile(
     # A thinking block is bound to what stood before it. The library then asks again, to have a stale one dropped.
@@ -45,11 +48,12 @@ NOT_KNOWN_YET: dict[str, ModelProfile] = {
 what 2.81.0 has a word for."""
 
 
-def made(model: str) -> Model | None:
+def made(model: str, provider: Provider[Any] | None = None) -> Model | None:
     """The model of this name, told what the library does not know of it. None: the library knows it, or it is no
-    Claude at Anthropic's own address, and the library makes it itself."""
+    Claude at Anthropic's own address, and the library makes it itself. `provider`: with a key of its own; None is
+    Anthropic with the key the library finds itself."""
     family, name = parse_model_id(model)
     told = next((profile for start, profile in NOT_KNOWN_YET.items() if name.startswith(start)), None)
     if family != 'anthropic' or told is None:
         return None
-    return AnthropicModel(name, profile=told)
+    return AnthropicModel(name, provider=provider or 'anthropic', profile=told)

@@ -12,7 +12,7 @@ message has read something from outside, a further search or page asks the membe
 import logging
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from pydantic_ai import Agent, RunContext, ToolFailed, ToolReturn
@@ -25,6 +25,7 @@ from pydantic_ai.tools import ToolAnnotations, ToolDefinition
 from pydantic_ai.toolsets import FunctionToolset
 
 from marcel_server.outside import starts_a_turn, this_turn
+from marcel_server.which_model import AsGiven, WhichModel
 
 USES_PER_MESSAGE = 5
 """How often one message may search or read a page, the two together, also when the member says yes each time."""
@@ -67,6 +68,9 @@ class UseTheWeb(AbstractCapability[Any]):
     counted_by: Sequence[AbstractCapability[Any]]
     """What every web call goes through too: the member's spending limits, and the log of what was used."""
 
+    models: WhichModel = field(default_factory=AsGiven)
+    """Says which model looks on the web for a member: a quick one of their account."""
+
     # A fixed id: the tools are sent with it, and one that changed per turn would break the prompt cache.
     id: str | None = 'web'
 
@@ -81,12 +85,18 @@ class UseTheWeb(AbstractCapability[Any]):
 
         async def ask(ctx: RunContext[Any], prompt: str, tool: AbstractCapability[Any]) -> tuple[str, dict[str, str]]:
             """The answer, and the pages a search found: each one's title by its link."""
-            model = ctx.model
+            answers = self.models.answers(ctx.deps.member_id, 'web')
+            model = answers.model or ctx.model
             # A run's model is always one that can be asked; the library types it wider.
             assert isinstance(model, Model)
             try:
                 # The run's own id, so what it costs counts in the limit of the message that asked.
-                result = await looks_up.run(prompt, model=model, deps=ctx.deps, run_id=ctx.run_id, capabilities=[tool])
+                # Whether it counts in the member's limit goes by the account that answers now, not by the one
+                # they had when the message began.
+                deps = replace(ctx.deps, free=answers.free)
+                result = await looks_up.run(
+                    prompt, model=model, deps=deps, run_id=ctx.run_id, capabilities=[tool, *answers.then]
+                )
             except (ModelAPIError, UnexpectedModelBehavior) as error:
                 _log.warning('A look on the web went wrong', exc_info=error)
                 raise ToolFailed(_NOT_ANSWERED) from error

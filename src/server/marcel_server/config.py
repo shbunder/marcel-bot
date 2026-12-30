@@ -20,14 +20,6 @@ class ConnectionService:
     service: str
 
 
-FALLBACKS = {'anthropic': 'anthropic:claude-opus-4-8'}
-"""The fallback a family gets when it sets none, by the main model's provider. A provider not here gets none."""
-
-JOB_MODELS = {'anthropic': 'anthropic:claude-sonnet-5-5'}
-"""The model jobs run on when a family sets none, by the main model's provider: a cheaper one, because jobs
-repeat and nobody watches them (JOB-4). A provider not here gets the main model."""
-
-
 LEVEL_MODELS = {
     'anthropic': {
         'quick': 'anthropic:claude-haiku-5-5',
@@ -42,19 +34,11 @@ price in the model library's price list: a model without one cannot be counted i
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix='MARCEL_', extra='ignore')
 
-    model: str = 'anthropic:claude-opus-5-5'
-    # The model side chats are answered by (ADR-017), for example a lighter one. Empty: the same
-    # model as the main conversation.
-    side_chat_model: str = ''
-    # Used when the main model cannot answer (agent.py, _fallback). Empty: the default for the main model's
-    # provider (FALLBACKS), so a family on another provider needs no Anthropic key. `none` turns it off.
-    fallback_model: str = ''
-    # The model jobs run on (JOB-4). Empty: the default for the main model's provider (JOB_MODELS), so a
-    # family on another provider needs no Anthropic key.
+    # The model of the family's first AI account, `home`: its normal and its deep one (ai_file.py). Not set: the
+    # usual three of Anthropic. Once the family saved its accounts, those alone say which AI is used.
+    model: str = LEVEL_MODELS['anthropic']['normal']
+    # The quick model of `home`, for what nobody reads as it is. Not set: the usual quick one of the provider.
     job_model: str = ''
-    # The model a helper works with that does a task in the browser (MAR-278). Empty: the model of the
-    # conversation, or of the job, that asked for it.
-    helper_model: str = ''
     # Where the family lives, as a time zone name such as Europe/Brussels. Marcel is told the
     # day and the hour in this zone.
     timezone: str = 'UTC'
@@ -103,23 +87,11 @@ class Settings(BaseSettings):
     max_seconds_per_task: PositiveFloat = 1200
 
     @model_validator(mode='after')
-    def _side_chats_use_the_main_model_unless_told(self) -> Self:
-        if not self.side_chat_model:
-            self.side_chat_model = self.model
-        return self
-
-    @model_validator(mode='after')
-    def _the_fallback_follows_the_main_models_provider_unless_told(self) -> Self:
-        if self.fallback_model == 'none':
-            self.fallback_model = ''
-        elif not self.fallback_model:
-            self.fallback_model = FALLBACKS.get(self.model.partition(':')[0], '')
-        return self
-
-    @model_validator(mode='after')
-    def _the_job_model_follows_the_main_models_provider_unless_told(self) -> Self:
-        if not self.job_model:
-            self.job_model = JOB_MODELS.get(self.model.partition(':')[0], self.model)
+    def _an_empty_model_is_one_that_was_not_set(self) -> Self:
+        # Docker passes a setting that was left out as an empty value.
+        if not self.model:
+            self.model = type(self).model_fields['model'].default
+            self.model_fields_set.discard('model')
         return self
 
     @model_validator(mode='after')

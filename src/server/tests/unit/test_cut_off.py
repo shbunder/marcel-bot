@@ -33,8 +33,8 @@ LINE_AFTER_A_YES = re.compile(
 )
 
 # Claude keeps one copy of a conversation; any other provider keeps two (TwoCopies).
-ONE_COPY = Settings(model='anthropic:claude-opus-5-5', fallback_model='none')
-TWO_COPIES = Settings(model='openai:gpt-5', fallback_model='none')
+ONE_COPY = Settings(model='anthropic:claude-opus-5-5')
+TWO_COPIES = Settings(model='openai:gpt-5')
 
 
 @pytest.fixture(params=[ONE_COPY, TWO_COPIES], ids=['one copy', 'two copies'])

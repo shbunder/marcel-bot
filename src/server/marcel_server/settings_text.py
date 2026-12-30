@@ -8,7 +8,7 @@ is told with its line. A comment the member adds is not kept.
 import json
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from marcel_server.words import ENGLISH, Language, Said
@@ -93,10 +93,11 @@ def _mistake(line: int, says: Said, what: str | Said = '') -> MistakesError:
     return MistakesError([Mistake(line, Said(says.en.replace('{what}', what), says.nl.replace('{what}', what)))])
 
 
-def written(values: Sequence[tuple[str, str, object]]) -> str:
+def written(values: Sequence[tuple[str, str, object]], notes: Mapping[str, str] | None = None) -> str:
     """The text of a file: each setting by its dotted key, with its sentence above it, in the order given. A key
-    with a dot is nested in a group named by what stands before the dot; a group's settings stand together."""
-    return '{\n' + _group(_nested(values), 1) + '\n}\n'
+    with a dot is nested in a group named by what stands before the dot; a group's settings stand together.
+    `notes`: by the dotted name of a group, one line that stands first inside it, as a comment."""
+    return '{\n' + _group(_nested(values), 1, '', notes or {}) + '\n}\n'
 
 
 type _Tree = dict[str, '_Tree | tuple[str, object]']
@@ -115,12 +116,15 @@ def _nested(values: Sequence[tuple[str, str, object]]) -> _Tree:
     return tree
 
 
-def _group(tree: _Tree, depth: int) -> str:
+def _group(tree: _Tree, depth: int, under: str, notes: Mapping[str, str]) -> str:
     indent = '  ' * depth
     entries: list[str] = []
     for name, inner in tree.items():
         if isinstance(inner, dict):
-            entries.append(f'{indent}{json.dumps(name)}: {{\n{_group(inner, depth + 1)}\n{indent}}}')
+            key = f'{under}{name}'
+            note = f'{indent}  // {notes[key]}\n\n' if key in notes else ''
+            within = _group(inner, depth + 1, f'{key}.', notes)
+            entries.append(f'{indent}{json.dumps(name)}: {{\n{note}{within}\n{indent}}}')
         else:
             says, value = inner
             entries.append(f'{indent}// {says}\n{indent}{json.dumps(name)}: {_value(value, depth)}')
@@ -272,9 +276,10 @@ def _word(token: _Token) -> object:
     return value
 
 
-def read(text: str, groups: Sequence[str] = ()) -> dict[str, tuple[object, int]]:
+def read(text: str, groups: Sequence[str] | Callable[[str], bool] = ()) -> dict[str, tuple[object, int]]:
     """Every value a member typed, by its dotted key, with its line. `groups`: the dotted names that are groups
-    of settings; an object under any other name is a value. Raises MistakesError when it cannot be read."""
+    of settings, or what says of a dotted name whether it is one, for a file whose groups come and go; an object
+    under any other name is a value. Raises MistakesError when it cannot be read."""
     if len(text) > LARGEST_TEXT:
         raise _mistake(1, _TOO_LONG)
     # Some editors begin a file with a byte order mark; it is no part of the text.
@@ -284,16 +289,16 @@ def read(text: str, groups: Sequence[str] = ()) -> dict[str, tuple[object, int]]
     end = reader.next()
     if end.kind != 'end':
         raise _mistake(end.line, _ENDS_BEFORE)
-    return _flat(top, '', frozenset(groups))
+    return _flat(top, '', groups if callable(groups) else frozenset(groups).__contains__)
 
 
 def _flat(
-    entries: Mapping[str, tuple[object, int]], under: str, groups: frozenset[str]
+    entries: Mapping[str, tuple[object, int]], under: str, groups: Callable[[str], bool]
 ) -> dict[str, tuple[object, int]]:
     found: dict[str, tuple[object, int]] = {}
     for name, (value, line) in entries.items():
         key = f'{under}{name}'
-        inner = _flat(value, f'{key}.', groups) if key in groups and isinstance(value, _Entries) else None
+        inner = _flat(value, f'{key}.', groups) if isinstance(value, _Entries) and groups(key) else None
         for name, (kept, at) in ({key: (_bare(value), line)} if inner is None else inner).items():
             if name in found:
                 # Written with a dot and inside its group as well: the second one is the mistake.

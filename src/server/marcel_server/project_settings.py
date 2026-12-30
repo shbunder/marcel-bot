@@ -19,6 +19,7 @@ from marcel_server.own_settings import (
     one_of,
     shown,
     wanted_with,
+    with_a_model_that_counts,
 )
 from marcel_server.projects import LONGEST_GOAL, LONGEST_NAME, Project, ProjectRefusedError, Projects, text_of
 from marcel_server.settings_text import SavedInBetweenError
@@ -107,8 +108,10 @@ def _values(project: Project) -> dict[str, object]:
 class ProjectSettings:
     """The file of settings of each project of each member."""
 
-    def __init__(self, projects: Projects) -> None:
+    def __init__(self, projects: Projects, takes: Callable[[str, str], bool] = lambda member_id, exact: True) -> None:
+        """`takes`: whether a member may choose an exact model for a sidekick."""
         self._projects = projects
+        self._takes = takes
 
     def files(self, member_id: str) -> list[str]:
         """The names of the member's files, in the order of their projects."""
@@ -138,7 +141,8 @@ class ProjectSettings:
         project = self._found(member_id, project_id)
         if version != project.version:
             raise SavedInBetweenError
-        wanted = wanted_with(SETTINGS, _values(project), given(), whole=whole)
+        settings = with_a_model_that_counts(SETTINGS, 'sidekick.model', lambda exact: self._takes(member_id, exact))
+        wanted = wanted_with(settings, _values(project), given(), whole=whole)
         sidekick = {
             'name': wanted['sidekick.name'],
             'tone': wanted['sidekick.tone'],

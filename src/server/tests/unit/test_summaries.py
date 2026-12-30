@@ -69,7 +69,7 @@ BEN = MemberDeps(
 )
 
 # GPT-5's window is 400,000 tokens: Marcel summarises past 65% of it, 260,000.
-GPT_5 = Settings(model='openai:gpt-5', fallback_model='none')
+GPT_5 = Settings(model='openai:gpt-5')
 SUMMARY = '## People\nnone\n## Promises\nnone'
 
 
@@ -246,7 +246,7 @@ async def test_a_conversation_is_summarised_once_it_passes_65_percent_of_its_mod
 ) -> None:
     model = StandIn()
     agent = build_agent(
-        Settings(model=model_name, fallback_model='none'),
+        Settings(model=model_name),
         memory_store=InMemoryMemoryStore(),
         toolsets=[],
     )
@@ -259,7 +259,7 @@ async def test_a_conversation_is_summarised_once_it_passes_65_percent_of_its_mod
 
 def test_claudes_conversations_are_still_summarised_by_anthropic() -> None:
     claude = build_agent(
-        Settings(model='anthropic:claude-opus-5-5', fallback_model='none'),
+        Settings(model='anthropic:claude-opus-5-5'),
         memory_store=InMemoryMemoryStore(),
         toolsets=[],
     )
@@ -285,7 +285,7 @@ async def test_after_a_summary_the_notes_the_hour_and_the_assistants_name_are_st
         return model(messages, info)
 
     agent = build_agent(
-        Settings(model='openai:gpt-5', fallback_model='none', timezone='Europe/Brussels'),
+        Settings(model='openai:gpt-5', timezone='Europe/Brussels'),
         memory_store=store,
         toolsets=[],
     )
@@ -982,9 +982,7 @@ async def test_the_summary_is_told_the_day_and_the_date_of_each_message() -> Non
 )
 def test_claude_reached_through_another_service_gets_marcels_own_summaries(model_name: str) -> None:
     # Anthropic's own summary works only on Anthropic's own service.
-    agent = build_agent(
-        Settings(model=model_name, fallback_model='none'), memory_store=InMemoryMemoryStore(), toolsets=[]
-    )
+    agent = build_agent(Settings(model=model_name), memory_store=InMemoryMemoryStore(), toolsets=[])
 
     assert 'AnthropicCompaction' not in _kinds(agent)
     assert 'TieredCompaction' in _kinds(agent)
@@ -1128,7 +1126,7 @@ async def test_a_summary_is_written_only_when_leaving_out_old_results_stays_abov
 async def test_half_the_window_is_half_the_assumed_one_for_a_model_with_no_known_window() -> None:
     model = StandIn()
     agent = build_agent(
-        Settings(model='mistral:mistral-large-latest', fallback_model='none'),
+        Settings(model='mistral:mistral-large-latest'),
         memory_store=InMemoryMemoryStore(),
         toolsets=[],
     )

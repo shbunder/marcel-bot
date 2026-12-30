@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from marcel_server.ai_file import home
 from marcel_server.config import ConnectionService, NoSpendingAllowedError, Settings
 
 
@@ -16,15 +17,14 @@ def _the_default_model(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_defaults_point_at_claude_and_the_local_service() -> None:
     settings = Settings()
 
-    assert settings.model == 'anthropic:claude-opus-5-5'
-    assert settings.fallback_model == 'anthropic:claude-opus-4-8'
+    assert settings.model == 'anthropic:claude-sonnet-5-6'
     assert settings.data_dir == Path('data')
     assert settings.connections_url == 'http://localhost:7430/mcp'
     # Empty until the family names its service: connection_service() refuses that.
     assert settings.connections_service == ''
     assert settings.compaction_token_threshold == 150_000
     assert settings.max_usd_per_turn == Decimal('5')
-    assert settings.job_model == 'anthropic:claude-sonnet-5-5'
+    assert settings.job_model == ''
     assert settings.max_usd_per_job == Decimal('0.50')
     assert settings.backup_dir == Path('backups')
     assert settings.backups_to_keep == 14
@@ -47,7 +47,7 @@ def test_settings_come_from_marcel_environment_variables(monkeypatch: pytest.Mon
 def test_variables_without_the_marcel_prefix_are_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('MODEL', 'something-else')
 
-    assert Settings().model == 'anthropic:claude-opus-5-5'
+    assert Settings().model == 'anthropic:claude-sonnet-5-6'
 
 
 def test_at_least_one_day_of_backups_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -81,55 +81,37 @@ def test_a_message_and_a_job_must_be_allowed_to_cost_something(
     )
 
 
-def test_the_fallback_model_follows_the_main_models_provider_unless_told(monkeypatch: pytest.MonkeyPatch) -> None:
-    # MODEL-1: a family on another provider needs no Anthropic key for the fallback either.
-    assert Settings().fallback_model == 'anthropic:claude-opus-4-8'
-    assert Settings(model='anthropic:claude-sonnet-5-5').fallback_model == 'anthropic:claude-opus-4-8'
-    assert Settings(model='openai:gpt-5').fallback_model == ''
-    assert Settings(model='test').fallback_model == ''
-    # Docker passes a setting that was left out as an empty value: the default for the provider.
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', '')
-    assert Settings().fallback_model == 'anthropic:claude-opus-4-8'
-    assert Settings(model='google:gemini-2.5-pro').fallback_model == ''
-
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', 'none')
-    assert Settings().fallback_model == ''
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', 'openai:gpt-5-mini')
-    assert Settings().fallback_model == 'openai:gpt-5-mini'
-
-
-def test_the_fallback_follows_the_main_model_not_the_side_chat_model() -> None:
-    assert Settings(model='openai:gpt-5', side_chat_model='anthropic:claude-haiku-5-5').fallback_model == ''
-    assert Settings(side_chat_model='openai:gpt-5-mini').fallback_model == 'anthropic:claude-opus-4-8'
-
-
-def test_side_chats_use_the_main_model_unless_told_otherwise(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert Settings().side_chat_model == 'anthropic:claude-opus-5-5'
-    assert Settings(model='anthropic:claude-sonnet-5-5').side_chat_model == 'anthropic:claude-sonnet-5-5'
+def test_a_model_left_empty_is_one_that_was_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
     # Docker passes a setting that was left out as an empty value.
-    monkeypatch.setenv('MARCEL_SIDE_CHAT_MODEL', '')
-    assert Settings().side_chat_model == 'anthropic:claude-opus-5-5'
-
-    monkeypatch.setenv('MARCEL_SIDE_CHAT_MODEL', 'anthropic:claude-haiku-5')
-    assert Settings().side_chat_model == 'anthropic:claude-haiku-5'
-    assert Settings().model == 'anthropic:claude-opus-5-5'
-
-
-def test_jobs_use_claude_sonnet_for_a_family_on_claude_and_else_the_main_model_unless_told(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    assert Settings(model='anthropic:claude-opus-4-8').job_model == 'anthropic:claude-sonnet-5-5'
-    # A family on another provider needs no Anthropic key for its jobs either (MODEL-1).
-    assert Settings(model='openai:gpt-5').job_model == 'openai:gpt-5'
-    # Docker passes a setting that was left out as an empty value.
+    monkeypatch.setenv('MARCEL_MODEL', '')
     monkeypatch.setenv('MARCEL_JOB_MODEL', '')
-    assert Settings().job_model == 'anthropic:claude-sonnet-5-5'
 
+    settings = Settings()
+
+    assert (settings.model, settings.job_model) == ('anthropic:claude-sonnet-5-6', '')
+    assert 'model' not in settings.model_fields_set
+    assert home(settings) == home(Settings())
+
+
+def test_the_model_and_the_job_model_are_taken_as_they_are_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('MARCEL_MODEL', 'anthropic:claude-opus-5-6')
     monkeypatch.setenv('MARCEL_JOB_MODEL', 'anthropic:claude-haiku-5-5')
     monkeypatch.setenv('MARCEL_MAX_USD_PER_JOB', '0.25')
-    assert Settings().job_model == 'anthropic:claude-haiku-5-5'
-    assert Settings().max_usd_per_job == Decimal('0.25')
-    assert Settings().model == 'anthropic:claude-opus-5-5'
+
+    settings = Settings()
+
+    assert (settings.model, settings.job_model) == ('anthropic:claude-opus-5-6', 'anthropic:claude-haiku-5-5')
+    assert settings.max_usd_per_job == Decimal('0.25')
+
+
+@pytest.mark.parametrize('gone', ['MARCEL_SIDE_CHAT_MODEL', 'MARCEL_FALLBACK_MODEL', 'MARCEL_HELPER_MODEL'])
+def test_a_setting_from_before_the_ai_accounts_is_no_setting_any_more(
+    monkeypatch: pytest.MonkeyPatch, gone: str
+) -> None:
+    # The start warns of one that is still set (test_main.py).
+    monkeypatch.setenv(gone, 'anthropic:claude-opus-4-8')
+
+    assert not hasattr(Settings(), gone.removeprefix('MARCEL_').lower())
 
 
 # The one connection service: its address and its name.
@@ -157,9 +139,7 @@ def test_a_helpers_task_may_take_five_dollars_or_twenty_minutes_unless_told(monk
     unset = Settings()
     monkeypatch.setenv('MARCEL_MAX_USD_PER_TASK', '2')
     monkeypatch.setenv('MARCEL_MAX_SECONDS_PER_TASK', '60')
-    monkeypatch.setenv('MARCEL_HELPER_MODEL', 'anthropic:claude-haiku-5-5')
     told = Settings()
 
-    assert (unset.max_usd_per_task, unset.max_seconds_per_task, unset.helper_model) == (Decimal('5'), 1200, '')
+    assert (unset.max_usd_per_task, unset.max_seconds_per_task) == (Decimal('5'), 1200)
     assert (told.max_usd_per_task, told.max_seconds_per_task) == (Decimal('2'), 60)
-    assert told.helper_model == 'anthropic:claude-haiku-5-5'

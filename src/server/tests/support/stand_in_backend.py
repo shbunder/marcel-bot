@@ -85,6 +85,7 @@ from pydantic_ai._deferred_capabilities import LoadCapabilityReturnPart
 from pydantic_ai.conversation import Conversation
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelSource, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
+from pydantic_ai.models.test import TestModel
 
 from marcel_server.config import Settings
 from marcel_server.connections import KitService
@@ -99,6 +100,7 @@ from marcel_server.proofs import Proofs
 from marcel_server.push import Outcome, PushAddress
 from marcel_server.sidekick import _OFF, _WAITS, _WAITS_ALREADY
 from marcel_server.summaries import writes_its_own
+from marcel_server.which_model import AsGiven
 from tests.support.app_driver import (
     ARTIST_MODEL,
     MAIN_MODEL,
@@ -370,12 +372,8 @@ def start(
     settings = Settings(
         data_dir=folder,
         backup_dir=folder / 'backups',
-        # Each model named here, so that none named in the shell is used. Side chats are given the scripted model below,
-        # not this name: the library's stand-in for a model calls every tool, which says nothing useful.
+        # Named here, so that none named in the shell is used. Every model that answers is handed in below.
         model=MODEL,
-        side_chat_model=MODEL,
-        job_model='test',
-        fallback_model='none',
         public_url=address,
         max_seconds_per_turn=seconds_per_message,
     )
@@ -384,7 +382,8 @@ def start(
     )
     model = HeldBack(folder)
     side_chat = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDE_CHAT_MODEL)
-    backend = assemble(settings, services=services, side_chat_model=side_chat)
+    # A job runs on the library's own stand-in for a model, as it did.
+    backend = assemble(settings, services=services, models=AsGiven({'side chat': side_chat, 'job': TestModel()}))
     if backend.push is not None:
         backend.push.sender = Recorded(folder)
     backend.agent.model = FunctionModel(model.answer, stream_function=model.ask_or_reply, model_name=MAIN_MODEL)

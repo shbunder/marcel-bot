@@ -35,13 +35,14 @@ from pydantic_ai.messages import UserContent
 from pydantic_ai.models import Model, infer_model
 from pydantic_ai_harness.spend_limits import BatchSpendStore, SpendLimitExceeded
 
-from marcel_server.agent import LogUsage, MemberDeps, fallback_for, spend_limits, spent_its_own_limit
+from marcel_server.agent import LogUsage, MemberDeps, spend_limits, spent_its_own_limit
 from marcel_server.config import Settings
 from marcel_server.devices import keep_closed
 from marcel_server.errors import DAILY_LIMIT
 from marcel_server.family import Member, Recipe, avatar_from
 from marcel_server.files import folder_of
 from marcel_server.no_key import KeyMissingError, say_which_key_is_missing
+from marcel_server.which_model import AsGiven, WhichModel
 from marcel_server.words import ENGLISH, Language, Said
 
 LONGEST_WORDS = 300
@@ -277,13 +278,11 @@ def build_artist(settings: Settings, spending: BatchSpendStore | None) -> Artist
     """The agent that writes a recipe. It has no tools. `spending`: where the members' spending is counted, the
     same place as for their assistant, so a drawing counts in their daily limit.
 
-    This is the one place that names the model. Until the family's AI accounts exist that is the server's one
-    model, for every member (docs/contract.md, "Which AI")."""
+    The model it is made with is only what a run falls back on that is handed none: each run is handed the model
+    of the member's own AI account (which_model.py; docs/contract.md, "Which AI")."""
     # One try, both questions of it together, has a limit of its own: far under that of a whole message.
     limits = spend_limits(settings, spending, one_run=settings.max_usd_per_drawing)
     capabilities: list[AbstractCapability[MemberDeps]] = [limits, LogUsage()]
-    if settings.fallback_model:
-        capabilities.append(fallback_for(settings))
     # Last, as for the assistant. Without its key a model answers nothing (no_key.py).
     capabilities.append(say_which_key_is_missing(settings.secrets_file))
     artist: Artist = Agent(
@@ -328,12 +327,21 @@ class AvatarDrawings:
     now: Callable[[], datetime]
     under_way: dict[tuple[str, str], _UnderWay] = field(default_factory=dict[tuple[str, str], _UnderWay])
     """What is being made now, by member and by what it is: a new drawing by its request, a next try by its drawing."""
+    models: WhichModel = field(default_factory=AsGiven)
+    """Says which model draws for a member."""
 
     @classmethod
     def of(
-        cls, settings: Settings, members_dir: Path, now: Callable[[], datetime], spending: BatchSpendStore | None
+        cls,
+        settings: Settings,
+        members_dir: Path,
+        now: Callable[[], datetime],
+        spending: BatchSpendStore | None,
+        models: WhichModel | None = None,
     ) -> 'AvatarDrawings':
-        return cls(settings, build_artist(settings, spending), Drawings(members_dir, now), now)
+        return cls(
+            settings, build_artist(settings, spending), Drawings(members_dir, now), now, models=models or AsGiven()
+        )
 
     async def new(
         self,
@@ -379,7 +387,7 @@ class AvatarDrawings:
         if drawing.tries >= MOST_TRIES:
             raise NoMoreTriesError
         told: list[UserContent] = [drawing.words, _compact(drawing.recipe), *faults]
-        if picture is not None and reads_pictures(self.agent.model):
+        if picture is not None and reads_pictures(self.models.answers(member.id, 'drawing').model or self.agent.model):
             told.append(BinaryContent(picture, media_type='image/png'))
         told.append(_AGAIN)
         make = self._made(member, replace(drawing, tries=drawing.tries + 1), told, language)
@@ -410,9 +418,10 @@ class AvatarDrawings:
 
     async def _made(self, member: Member, drawing: Drawing, told: Sequence[UserContent], language: Language) -> Drawing:
         # Nothing of the member goes along: the model is not told their name.
-        deps = replace(MemberDeps.of(member, language=language), name='')
+        answers = self.models.answers(member.id, 'drawing')
+        deps = replace(MemberDeps.of(member, language=language), name='', free=answers.free)
         async with asyncio.timeout(self.settings.max_seconds_per_drawing):
-            answered = await self.agent.run(told, deps=deps)
+            answered = await self.agent.run(told, model=answers.model, capabilities=answers.then, deps=deps)
         recipe = recipe_in(answered.output, drawing.id)
         made = replace(drawing, recipe=recipe)
         self.kept.keep(member.id, made)

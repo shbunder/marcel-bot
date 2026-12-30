@@ -30,7 +30,7 @@ def write(file: Path, text: str = '') -> None:
 def tree(tmp_path: Path) -> Path:
     write(tmp_path / AGENT / 'pyproject.toml', SETTINGS.format('"marcel_server", "factory"'))
     write(tmp_path / KIT / 'pyproject.toml', SETTINGS.format('"marcel_kit", "made_up_family"'))
-    for name in ('agent', 'api', 'conversations', 'files', 'job_runs', 'jobs', 'deep/inner'):
+    for name in ('agent', 'api', 'conversations', 'files', 'job_runs', 'jobs', 'which_model', 'deep/inner'):
         write(tmp_path / AGENT / f'marcel_server/{name}.py')
     write(tmp_path / AGENT / 'factory/crap.py')
     for name in (
@@ -75,7 +75,8 @@ def tree(tmp_path: Path) -> Path:
             ('made_up_family/service.py', 'made_up_family/world.py'),
         ),
         # These names tell nothing, so they are written down.
-        (AGENT, ['src/server/tests/unit/test_fallback.py'], ('marcel_server/agent.py',)),
+        (AGENT, ['src/server/tests/unit/test_fallback.py'], ('marcel_server/which_model.py',)),
+        (AGENT, ['src/server/tests/unit/test_which_ai.py'], ('marcel_server/which_model.py',)),
         (AGENT, ['src/server/tests/unit/test_long_results.py'], ('marcel_server/files.py',)),
         (KIT, ['src/kit/tests/test_check.py'], ('marcel_kit/testing.py',)),
         (KIT, ['src/kit/tests/test_connectors.py'], ('marcel_kit/connections.py', 'marcel_kit/declare.py')),

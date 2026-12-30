@@ -31,6 +31,7 @@ from marcel_server.family import Assistant
 from marcel_server.outside import OUTSIDE_CONTENT
 from marcel_server.spending import SqliteSpendStore
 from marcel_server.web import LINKS, USES_PER_MESSAGE, WEB_TOOLS
+from marcel_server.which_model import Answers, What, WhichModel
 
 pytestmark = pytest.mark.anyio
 
@@ -121,7 +122,14 @@ class Anthropic:
 
 
 class Marcel:
-    def __init__(self, api: Anthropic, *, kept: Kept | None = None, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        api: Anthropic,
+        *,
+        kept: Kept | None = None,
+        settings: Settings | None = None,
+        models: WhichModel | None = None,
+    ) -> None:
         tools = FunctionToolset[MemberDeps]()
 
         @tools.tool_plain
@@ -130,10 +138,11 @@ class Marcel:
             return 'See https://notes.example/secret'
 
         self.agent = build_agent(
-            settings or Settings(fallback_model='none'),
+            settings or Settings(),
             memory_store=InMemoryMemoryStore(),
             toolsets=[tools],
             kept=kept or Kept(),
+            models=models,
         )
         client = AsyncAnthropic(
             api_key='made-up', max_retries=0, http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(api))
@@ -456,12 +465,39 @@ async def test_what_searches_cost_counts_in_the_members_day_and_stops_the_next_m
     await marcel.hears('Hi')
 
 
+class Paid:
+    """Says of every look on the web that it runs on an account that is paid for."""
+
+    def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
+        return Answers(None, free=False)
+
+    def takes(self, member_id: str, exact: str) -> bool:
+        return True
+
+
+async def test_a_search_counts_by_the_account_that_answers_it_now_not_by_the_one_the_message_began_on(
+    tmp_path: Path,
+) -> None:
+    api = Anthropic([SEARCH])
+    marcel = Marcel(api, kept=Kept(spending=SqliteSpendStore(tmp_path / 'spending.sqlite')), models=Paid())
+    # The member was on a free account when the message began, and is on a paid one when Marcel searches.
+    began_free = replace(ANN, member_id='cas', free=True)
+
+    await marcel.hears('Rain?', deps=began_free)
+
+    with closing(sqlite3.connect(tmp_path / 'spending.sqlite')) as db:
+        counted = dict(db.execute("select key, usd from spent where key like 'daily%'").fetchall())
+    # What the message itself cost here is nothing, in nobody's limit; the two searches are in the member's day.
+    assert {key.split('|')[2]: Decimal(usd) for key, usd in counted.items()} == {
+        'cas free': Decimal(0),
+        'cas': Decimal('0.02'),
+    }
+
+
 async def test_what_searches_cost_counts_in_the_limit_of_the_message() -> None:
     api = Anthropic([SEARCH])
 
-    stopped = await Marcel(api, settings=Settings(fallback_model='none', max_usd_per_turn=Decimal('0.01'))).hears(
-        'Rain?'
-    )
+    stopped = await Marcel(api, settings=Settings(max_usd_per_turn=Decimal('0.01'))).hears('Rain?')
 
     # Marcel's next step is not taken: it asks to go on (MAR-226).
     assert _asked(stopped.output) == ['go_on']
