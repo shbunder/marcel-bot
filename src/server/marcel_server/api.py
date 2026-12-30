@@ -3,7 +3,7 @@
 import asyncio
 import json
 import os
-from collections.abc import AsyncGenerator, AsyncIterable, Callable, Coroutine, Sequence
+from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -24,9 +24,10 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Respon
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
-from marcel_server import attachments, history, pairing_page
+from marcel_server import attachments, avatar_drawings, history, pairing_page
 from marcel_server.agent import MarcelAgent, MemberDeps
 from marcel_server.at_the_limit import WorkClock
+from marcel_server.avatar_drawings import AvatarDrawings, Drawing
 from marcel_server.backup_watch import BackupWatch, watching
 from marcel_server.connections import (
     NO_SUCH_CONNECTION,
@@ -188,6 +189,8 @@ class Answering:
     # The members' projects and their sidekick, and how often the work that waits for a device is looked at; None:
     # not on its own.
     sidekicks: Sidekicks = field(kw_only=True)
+    # What makes an avatar of the member's own from their words.
+    drawings: AvatarDrawings = field(kw_only=True)
     look_at_projects_every: float | None = field(default=60.0, kw_only=True)
 
 
@@ -269,6 +272,7 @@ def create_app(
     app.include_router(_without_a_token(family, proofs, answering.get_the_app))
     _know_the_devices(app, family, answering, cut_off.push.addresses, (links, project_runs.look_soon))
     app.include_router(_own_assistant(family))
+    app.include_router(_avatar_drawings(family, answering.drawings))
     app.include_router(_introduction(family, conversations, main_turns, services[0] if services else None))
     # Reachable from outside, so a test can wait for a turn the app no longer follows, run due jobs, or
     # look at the connection services' tasks.
@@ -860,6 +864,76 @@ def _own_assistant(family: FamilyFile) -> APIRouter:
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from None
         return _assistant(changed)
+
+    return door
+
+
+class _DrawingAsked(BaseModel):
+    """What an app sends for a new drawing. Checked by `avatar_drawings`, in sentences of its own."""
+
+    request: Any = None
+    words: Any = None
+    changed_from: Any = Field(default=None, alias='from')
+
+
+class _DrawnAgain(BaseModel):
+    tries: Any = Field(default=None, alias='try')
+    faults: Any = None
+    picture: Any = None
+
+
+async def _drawn(making: Callable[[], Awaitable[tuple[Drawing, bool]]]) -> JSONResponse:
+    """The drawing: 201 when it was made for this request, 200 when it was there already. What stood in the way
+    is answered as the contract says, a sentence for the member in their language."""
+    try:
+        drawing, made_now = await making()
+    except HTTPException:
+        raise
+    except Exception as error:
+        status, said = avatar_drawings.why_not(error)
+        raise HTTPException(status_code=status, detail=said) from None
+    return JSONResponse(drawing.shown(), status_code=201 if made_now else 200)
+
+
+def _avatar_drawings(family: FamilyFile, drawings: AvatarDrawings) -> APIRouter:
+    """An avatar of the member's own, drawn by the AI from their words (docs/contract.md, "Avatars")."""
+    door = APIRouter()
+
+    def found(member: Member, drawing_id: str) -> Drawing:
+        drawing = drawings.kept.find(member.id, drawing_id)
+        if drawing is None:
+            raise HTTPException(status_code=404, detail='no such drawing')
+        return drawing
+
+    @door.post('/avatar-drawings', status_code=201)
+    async def draw(asked: _DrawingAsked, credentials: _Credentials, language: _InTheirLanguage) -> JSONResponse:
+        member = _member_for(family, credentials)
+
+        async def making() -> tuple[Drawing, bool]:
+            request = avatar_drawings.request_from(asked.request)
+            words = avatar_drawings.words_from(asked.words)
+            changed_from = avatar_drawings.recipe_from(asked.changed_from)
+            return await drawings.new(member, request, words, changed_from, language)
+
+        return await _drawn(making)
+
+    @door.post('/avatar-drawings/{drawing_id}/again', status_code=201)
+    async def draw_again(
+        drawing_id: str, found_wrong: _DrawnAgain, credentials: _Credentials, language: _InTheirLanguage
+    ) -> JSONResponse:
+        member = _member_for(family, credentials)
+
+        async def making() -> tuple[Drawing, bool]:
+            tries = avatar_drawings.try_from(found_wrong.tries)
+            faults = avatar_drawings.faults_from(found_wrong.faults)
+            picture = avatar_drawings.picture_from(found_wrong.picture)
+            return await drawings.again(member, found(member, drawing_id), tries, faults, picture, language)
+
+        return await _drawn(making)
+
+    @door.get('/avatar-drawings/{drawing_id}')
+    async def drawing_as_it_stands(drawing_id: str, credentials: _Credentials) -> dict[str, object]:
+        return found(_member_for(family, credentials), drawing_id).shown()
 
     return door
 

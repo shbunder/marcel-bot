@@ -280,3 +280,17 @@ curl -s -X POST http://127.0.0.1:7466/projects -H "Authorization: Bearer <app to
 
 `GET /projects` shows the folder `on` while the stand-in runs. Stop the stand-in, and what the sidekick could not
 read shows under `waiting`; start it again, and the answer is added to `GET /projects/<id>/conversation`.
+
+## An avatar drawing without an AI
+
+The server the app tests run against has no real AI. Whoever asks it for an avatar drawing gets the frog of
+`src/contract/avatar_drawing.json`, whatever the words, at once and for free:
+
+```sh
+curl -s -X POST http://127.0.0.1:7466/avatar-drawings -H "Authorization: Bearer <app token>" -H 'Content-Type: application/json' \
+    -d '{"request": "try1", "words": "a grey mouse with a red bow"}'
+```
+
+The same `request` again gives the same drawing with `200`. `POST /avatar-drawings/<id>/again` with
+`{"try": 1, "faults": ["…"], "picture": null}` gives the frog again as try 2. An installed server without a key for
+its AI answers `503` with the sentence that says which key is missing.

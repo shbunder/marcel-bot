@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     max_usd_per_turn: Decimal = Decimal('5')
     # The same for one run of a job (JOB-4). What it spends counts in its member's daily limit too.
     max_usd_per_job: Decimal = Decimal('0.50')
+    # The same for one try at an avatar drawing, both questions of it together, and how long it may take.
+    max_usd_per_drawing: Decimal = Decimal('0.50')
+    max_seconds_per_drawing: PositiveFloat = 180
     # Ends a turn that is still not finished after this long. Without it, a model or a tool
     # that never answers would keep that member from sending another message.
     max_seconds_per_turn: PositiveFloat = 900
@@ -113,6 +116,7 @@ class Settings(BaseSettings):
         for setting, dollars in (
             ('MARCEL_MAX_USD_PER_TURN', self.max_usd_per_turn),
             ('MARCEL_MAX_USD_PER_JOB', self.max_usd_per_job),
+            ('MARCEL_MAX_USD_PER_DRAWING', self.max_usd_per_drawing),
             ('MARCEL_MAX_USD_PER_TASK', self.max_usd_per_task),
         ):
             if dollars <= 0:

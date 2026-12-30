@@ -74,7 +74,7 @@ from marcel_server.outside import this_turn
 from marcel_server.proofs import Proofs
 from marcel_server.push import Outcome, PushAddress
 from marcel_server.summaries import writes_its_own
-from tests.support.app_driver import MAIN_MODEL, SIDE_CHAT_MODEL, ScriptedModel
+from tests.support.app_driver import ARTIST_MODEL, MAIN_MODEL, SIDE_CHAT_MODEL, ScriptedModel, draws_the_frog
 from tests.support.made_up_family import NAME as MADE_UP_FAMILY
 from tests.support.made_up_family import made_up_family
 from tests.support.own_folder import own_folder
@@ -287,6 +287,9 @@ def start(
     if backend.push is not None:
         backend.push.sender = Recorded(folder)
     backend.agent.model = FunctionModel(model.answer, stream_function=model.ask_or_reply, model_name=MAIN_MODEL)
+    # Whoever asks for an avatar gets the contract's frog (docs/testing-the-app.md).
+    assert backend.drawings is not None
+    backend.drawings.agent.model = FunctionModel(draws_the_frog, model_name=ARTIST_MODEL)
     return backend.app, pairing_link(address, code)
 
 

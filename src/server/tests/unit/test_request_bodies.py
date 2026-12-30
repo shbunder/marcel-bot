@@ -92,6 +92,14 @@ def a_project(marcel: AppDriver) -> str:
     return made.json()['id']
 
 
+def a_drawing(marcel: AppDriver) -> str:
+    made = marcel.client.post(
+        '/avatar-drawings', json={'request': 'r1', 'words': 'a grey mouse'}, headers={'Authorization': ANN}
+    )
+    assert made.status_code == 201, made.text
+    return made.json()['id']
+
+
 def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
     """Every address that takes a body, from the app itself, so that a new one is tried too."""
     names = {
@@ -101,6 +109,7 @@ def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
         'entry': '1f0c9a2b7d3e',
         'user_code': 'WDJB-MJHT',
         'project_id': a_project(marcel),
+        'drawing_id': a_drawing(marcel),
     }
     found = [
         (str(method).upper(), str(path).format(**names))
@@ -109,7 +118,7 @@ def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
         if method in {'post', 'put', 'patch'} and path not in TAKES_NO_BODY
     ]
     known = {'/pair', '/agent', '/assistant', '/push', '/connections/vault/sign-in', '/token', '/device_authorization'}
-    known |= {'/projects'}
+    known |= {'/projects', '/avatar-drawings'}
     assert known <= {path for _, path in found}
     return found
 

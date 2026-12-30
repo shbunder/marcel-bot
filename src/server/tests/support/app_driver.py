@@ -33,6 +33,7 @@ from pydantic_ai_harness.spend_limits import InMemorySpendStore
 
 from marcel_server.agent import Kept, MarcelAgent, MemberDeps, build_agent
 from marcel_server.api import Answering, create_app
+from marcel_server.avatar_drawings import AvatarDrawings
 from marcel_server.config import Settings
 from marcel_server.connections import KitService
 from marcel_server.conversations import MemberConversations
@@ -45,6 +46,7 @@ from marcel_server.push import Outcome, Push, PushAddress, PushAddresses
 from marcel_server.sidekick import Sidekicks
 from marcel_server.summaries import writes_its_own
 from marcel_server.turns import Turn
+from tests.support.contract import example
 
 FAMILY = (
     Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-app-token'), device='dev_ann1'),), None),
@@ -130,6 +132,7 @@ MAIN_MODEL = 'scripted-main'
 SIDE_CHAT_MODEL = 'scripted-side-chat'
 JOB_MODEL = 'scripted-job'
 SIDEKICK_MODEL = 'scripted-sidekick'
+ARTIST_MODEL = 'scripted-artist'
 """The names the stand-in model answers under, in the main conversation, in side chats and in jobs."""
 
 AN_IPHONE = {'name': 'iPhone', 'kind': 'iphone'}
@@ -207,6 +210,7 @@ class AppDriver:
     jobs: Jobs
     patience: Patience
     sidekicks: Sidekicks
+    drawings: AvatarDrawings
     # How long the server waits for the app's word that a reply was shown (`SEEN_WITHIN`).
     seen_within: float = SEEN_WITHIN
 
@@ -549,6 +553,9 @@ def start_marcel(
     # Every sidekick is the same scripted stand-in, under a name of its own.
     sidekicks = Sidekicks.of(settings, Projects(members, clock), spending)
     sidekicks.agent.model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDEKICK_MODEL)
+    # Whoever draws an avatar is a scripted stand-in too: it answers the contract's example, a frog.
+    drawings = AvatarDrawings.of(settings, members, clock, spending)
+    drawings.agent.model = FunctionModel(draws_the_frog, model_name=ARTIST_MODEL)
     app = create_app(
         answering=Answering(
             agent,
@@ -566,6 +573,7 @@ def start_marcel(
             devices_seen=family.path.with_name('devices-seen.json'),
             devices_offers=family.path.with_name('devices-offers.json'),
             sidekicks=sidekicks,
+            drawings=drawings,
             # A test looks itself, with `server.state.project_runs.look()`.
             look_at_projects_every=None,
             cut_off_shown_within=CUT_OFF_SHOWN_WITHIN,
@@ -599,7 +607,14 @@ def start_marcel(
             patience=patience,
             seen_within=seen_within,
             sidekicks=sidekicks,
+            drawings=drawings,
         )
+
+
+def draws_the_frog(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    """What the scripted artist answers: the recipe of the contract's example, under the name the brief asks for."""
+    recipe = {**example('avatar_drawing')['recipe'], 'name': 'own'}
+    return ModelResponse(parts=[TextPart(json.dumps(recipe))])
 
 
 def family_file(members: tuple[Member, ...]) -> Path:
