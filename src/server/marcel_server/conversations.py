@@ -123,8 +123,23 @@ class MemberConversations:
         is handed on as Marcel's own. With a Claude that Anthropic summarises for, it keeps a copy only where one
         is kept already: after a time at another provider. None, for what no model answers and for a scripted
         stand-in: as the server's own model."""
-        own = self._two_copies if answered_by is None else writes_its_own(answered_by)
+        own = self._marcel_summarises_for(answered_by)
         return TwoCopies(self.of(member_id), always=own, as_marcels_own=own)
+
+    def to_add_a_line(self, member_id: str) -> ConversationStore:
+        """The member's store for a line no model wrote, where the model that reads the conversation is known only
+        later, as with work that waited in a project. It gives the conversation as it is kept, from the model's
+        copy where there is one, and keeps that copy up; it starts none and turns no summary into another.
+        `as_read_by` then makes of it what the model is handed."""
+        return TwoCopies(self.of(member_id), always=False)
+
+    def as_read_by(self, messages: list[ModelMessage], answered_by: str | None) -> list[ModelMessage]:
+        """These messages as the model that answers is handed them: a summary Anthropic made as Marcel's own, for
+        a model Marcel summarises for. `answered_by` as in `for_the_model`."""
+        return as_marcels_own(messages) if self._marcel_summarises_for(answered_by) else messages
+
+    def _marcel_summarises_for(self, answered_by: str | None) -> bool:
+        return self._two_copies if answered_by is None else writes_its_own(answered_by)
 
     def members(self) -> list[str]:
         """The members who have a conversation kept."""

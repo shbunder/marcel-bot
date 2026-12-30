@@ -1174,6 +1174,13 @@ _ANSWER_HAD_BEFORE = Said(
     'Marcel already acted on a yes to this, and what it was for may have been done. This answer was not carried out.',
     'Marcel heeft al gedaan wat je hier ja op zei, en dat kan gebeurd zijn. Dit antwoord is niet uitgevoerd.',
 )
+# For an answer that comes again where no yes ever began, as after a no: it says nothing of a yes.
+_ANSWERED_BEFORE = Said(
+    'Marcel already has an answer to this, and this one was not carried out. '
+    'Load the conversation to see what was answered.',
+    'Marcel heeft hier al een antwoord op, en dit antwoord is niet uitgevoerd. '
+    'Laad het gesprek om te zien wat er geantwoord is.',
+)
 _NOT_WAITED_FOR = Said(
     'Marcel no longer waits for this answer. Load the conversation to see what was answered.',
     'Marcel wacht niet meer op dit antwoord. Laad het gesprek om te zien wat er geantwoord is.',
@@ -1234,7 +1241,7 @@ class _Conversation:
             return StreamingResponse(latest.follow(), media_type=latest.media_type)
         try:
             if answered or self.sent_before.begun(self.member_id, self.id, {*own, *answers}):
-                raise HTTPException(status_code=409, detail=_ANSWER_HAD_BEFORE if answers else _HAD_BEFORE)
+                raise HTTPException(status_code=409, detail=self._had_before(answers))
             if self.turns.running(self.id):
                 raise HTTPException(status_code=409, detail=self.still_answering)
             if not waited_for:
@@ -1258,6 +1265,15 @@ class _Conversation:
         turn.stopping = stop
         response.body_iterator = turn.follow()
         return response
+
+    def _had_before(self, answers: Sequence[str]) -> Said:
+        """What to say of a message or an answer the server had before. `answers`: the questions it answers."""
+        if not answers:
+            return _HAD_BEFORE
+        # A yes is kept by its question when its turn begins, a no is not. The log keeps the last thousand, so an
+        # old yes may be out of it: the sentence for the rest does not say that nothing was done.
+        yes_began = self.sent_before.begun(self.member_id, self.id, set(answers))
+        return _ANSWER_HAD_BEFORE if yes_began else _ANSWERED_BEFORE
 
     async def _waited_for(self, run: RunAgentInput) -> bool:
         """False for a phone's answer to a question that is no longer open, as when another phone of the member
@@ -1923,12 +1939,16 @@ def _projects(door: _ProjectDoor) -> APIRouter:
         return {'projects': [door.shown(project) for project in projects.of(member.id)]}
 
     @router.post('/projects', status_code=201)
-    async def add_project(given: _ProjectGiven, credentials: _Credentials) -> dict[str, Any]:
+    async def add_project(given: _ProjectGiven, credentials: _Credentials, response: Response) -> dict[str, Any]:
         member = _member_for(door.family, credentials)
         try:
-            return door.shown(projects.add(member.id, given, macs_of(member)))
+            project, made = projects.add(member.id, given, macs_of(member))
         except ProjectRefusedError as refused:
             raise HTTPException(status_code=422, detail=refused.said) from None
+        if not made:
+            # The same `request` again, as after an answer that got lost: the project it made then.
+            response.status_code = 200
+        return door.shown(project)
 
     @router.get('/projects/{project_id}')
     async def one_project(project_id: str, credentials: _Credentials) -> dict[str, Any]:

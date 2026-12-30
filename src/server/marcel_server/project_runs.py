@@ -40,6 +40,7 @@ from marcel_server.job_runs import JOB_DONE, JOB_FAILED, JobNotePart, ignore, jo
 from marcel_server.projects import MOST_TRIES, WAITS_AT_MOST, Project, Projects, Waiting, macs_of, shown
 from marcel_server.push import Push
 from marcel_server.sidekick import deps_for
+from marcel_server.summaries import named
 from marcel_server.turns import Turns
 from marcel_server.which_model import AsGiven, WhichModel
 
@@ -239,7 +240,8 @@ class ProjectRuns:
             return
         # No wait between the check above and being kept busy, so no turn starts in between.
         with self.turns.kept_busy(project_id):
-            store = self.conversations.for_the_model(member_id)
+            # Which model does the work is known only when it is done: `_do` hands it what it reads.
+            store = self.conversations.to_add_a_line(member_id)
             # Stored under the member's scope only. The scope is a second lock.
             kept = await store.load(project_id, scope=member_id)  # pragma: no mutate
             if kept is not None and kept.deferred_tool_requests is not None:
@@ -303,7 +305,9 @@ class ProjectRuns:
                     capabilities=answers.then,
                     deps=deps,
                     # The conversation to read. The run itself is not kept: only its answer is, as a note.
-                    message_history=so_far,
+                    # To a model Marcel summarises for, a summary Anthropic made is handed as Marcel's own: another
+                    # provider is not sent Anthropic's, and would be sent every message before it again.
+                    message_history=self.conversations.as_read_by(so_far, named(answers.model)),
                     output_type=str,
                     usage_limits=UsageLimits(request_limit=None),
                     event_stream_handler=ignore,

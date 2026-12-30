@@ -170,7 +170,7 @@ A project belongs to the member who made it. Nobody else sees it: to anyone else
 | Request | Answer |
 |---|---|
 | `GET /projects` | `{"projects": [project]}` |
-| `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `avatar`, `tone`, `model`), `folders` (`[{"device", "folder", "name"}]`). `201` with the project |
+| `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `avatar`, `tone`, `model`), `folders` (`[{"device", "folder", "name"}]`), and it may have `request`: 1 to 40 small letters or digits the app makes up. `201` with the project |
 | `GET`, `PATCH`, `DELETE /projects/{id}` | One project; `PATCH` takes any of those fields. `DELETE` also deletes its conversation and what waits: `204` |
 | `POST /projects/{id}/agent`, `GET /projects/{id}/agent`, `POST /projects/{id}/agent/stop` | The talk with the sidekick, in the same form as the main conversation |
 | `GET /projects/{id}/conversation` | `{"messages", "times", "running", "number"}`, the first three as in the main conversation. With `after=<number>`: only the messages that came after that number, and `"fits": true`; `"fits": false` with no messages when the app's copy is not the server's, and the app then asks again without `after` |
@@ -182,6 +182,12 @@ A project is `{"id", "name", "goal", "sidekick", "folders": [{"device", "folder"
 - **Sizes.** `name` 1 to 60 characters on one line: no line break and no other control sign. `goal` at most 2000,
   and it may have several lines. At most 10 folders in a project and 20 projects for a member. A mistake answers
   `422` with `{"detail"}`.
+- **The same request twice.** An app that got no answer sends `POST /projects` again with the same `request`. The
+  same member with the same `request` gets the project that was made then, as it is now, with `200` in place of
+  `201`: nothing else in the body is looked at, and no second project is made, also when both arrive at the same
+  moment. Without `request` every `POST` makes a project. Of a deleted project nothing is kept, so its `request`
+  makes a new one. Another member's same `request` has nothing to do with it. A `request` of another form: `422`.
+  It is not shown in a project and `PATCH` does not change it.
 - **Folders.** A folder names a device of the member that is a `mac`, else `422`. The server does not know which
   folders a Mac lends while it is off, so it does not check `folder`. `on` says whether that device's link is
   open. `PATCH` with `folders` replaces the whole list; what waited for a device that is no longer in it is dropped.

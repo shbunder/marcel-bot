@@ -102,6 +102,8 @@ class Project:
     waiting: tuple[Waiting, ...] = ()
     # How often its name, goal or sidekick was saved, counted from 1: the version of its file of settings.
     version: int = 1
+    # What the app called its request to make it; empty when it gave none. Kept, never shown.
+    request: str = ''
 
 
 def text_of(
@@ -153,6 +155,16 @@ def model_from(value: object) -> str:
         if value in _LEVELS or (exact and _can_be_kept(value)):
             return value
     raise ProjectRefusedError('model is auto, quick, normal, deep, or an exact model such as anthropic:claude-opus-5-6')
+
+
+_REQUEST = re.compile(r'[a-z0-9]{1,40}')
+
+
+def request_from(given: object) -> str:
+    """What the app calls its request to make a project, made up by the app."""
+    if not isinstance(given, str) or not _REQUEST.fullmatch(given):
+        raise ProjectRefusedError('request is 1 to 40 small letters or digits')
+    return given
 
 
 def sidekick_from(given: object) -> Sidekick:
@@ -250,9 +262,17 @@ class Projects:
     def find(self, member_id: str, project_id: str) -> Project | None:
         return next((project for project in self.of(member_id) if project.id == project_id), None)
 
-    def add(self, member_id: str, given: Mapping[str, Any], macs: Sequence[str]) -> Project:
+    def add(self, member_id: str, given: Mapping[str, Any], macs: Sequence[str]) -> tuple[Project, bool]:
+        """Make a project. Gives it, and whether it was made now: False when the member's app made it before with
+        the same `request`, as when the answer to that got lost and the app sends it again. Then the project is
+        given as it is now, and nothing else that is given is looked at. Under one lock, so two at the same moment
+        make one project. Of a deleted project nothing is kept, so its `request` makes a new one."""
+        request = request_from(given['request']) if 'request' in given else ''
         with self._changing:
             projects = self.of(member_id)
+            before = next((project for project in projects if request and project.request == request), None)
+            if before is not None:
+                return before, False
             if len(projects) >= MOST_PROJECTS:
                 raise ProjectRefusedError(_MOST_PROJECTS)
             project = Project(
@@ -261,9 +281,10 @@ class Projects:
                 text_of(given, 'goal', longest=LONGEST_GOAL, may_be_empty=True),
                 sidekick_from(given.get('sidekick')),
                 folders_from(given.get('folders', []), macs),
+                request=request,
             )
             self._keep(member_id, [*projects, project])
-        return project
+        return project, True
 
     def change(
         self,
@@ -416,6 +437,8 @@ def _kept(project: Project) -> dict[str, Any]:
     for one, waits in zip(kept['waiting'], project.waiting, strict=True):
         one['tries'] = waits.tries
     kept['version'] = project.version
+    if project.request:
+        kept['request'] = project.request
     return kept
 
 
@@ -433,4 +456,5 @@ def _project_from(record: Mapping[str, Any]) -> Project:
         ),
         # A project kept before its settings had a version has the first.
         record.get('version', 1),
+        record.get('request', ''),
     )
