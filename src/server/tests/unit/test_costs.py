@@ -309,7 +309,7 @@ def test_a_helpers_tasks_have_a_line_of_their_own_and_are_no_messages() -> None:
 
 def _default_models() -> list[str]:
     by_level = [model for levels in config.LEVEL_MODELS.values() for model in levels.values()]
-    return sorted({config.Settings().model, *config.FALLBACKS.values(), *config.JOB_MODELS.values(), *by_level})
+    return sorted({config.Settings().model, *by_level})
 
 
 @pytest.mark.parametrize('model', _default_models())

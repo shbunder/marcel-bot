@@ -31,7 +31,6 @@ from marcel_server.agent import (
     MarcelAgent,
     MemberDeps,
     announce_the_hour,
-    fallback_for,
     spend_limits,
     summaries_for,
 )
@@ -301,8 +300,8 @@ def build_sidekick(settings: Settings, reach: Reach, spending: BatchSpendStore |
     """The agent every project's sidekick is. `spending`: where the members' spending is counted, the same place
     as for their assistant.
 
-    Until the family's AI accounts exist every sidekick runs on the server's one model, whatever its project
-    names (docs/contract.md, "Which AI")."""
+    Each run is handed its model: what the project's sidekick is set to, within the member's AI account and levels
+    (which_model.py; docs/contract.md, "Which AI")."""
     limits = spend_limits(settings, spending)
     capabilities: list[AbstractCapability[MemberDeps]] = [
         limits,
@@ -315,8 +314,6 @@ def build_sidekick(settings: Settings, reach: Reach, spending: BatchSpendStore |
         announce_the_hour(timezone=settings.timezone),
         LogUsage(),
     ]
-    if settings.fallback_model:
-        capabilities.append(fallback_for(settings))
     # Last, as for the assistant. Without its key a model answers nothing (no_key.py).
     capabilities.append(say_which_key_is_missing(settings.secrets_file))
     return Agent(

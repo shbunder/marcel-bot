@@ -30,6 +30,7 @@ from decimal import Decimal, InvalidOperation
 
 from qrcode.main import QRCode
 
+from marcel_server.ai_file import FamilyAI
 from marcel_server.config import Settings
 from marcel_server.family import Assistant, FamilyFile, Member
 
@@ -83,7 +84,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     _check(parser, wanted)
     if wanted.action == 'remove':
-        _remove(family, wanted.who)
+        _remove(family, FamilyAI.with_settings(settings), wanted.who)
     elif wanted.action == 'change':
         _change(family, wanted)
     # The two that make a pairing link need to know where phones reach Marcel.
@@ -264,12 +265,14 @@ def _assistant_wanted(wanted: argparse.Namespace) -> Assistant:
     return Assistant(name, wanted.tone or default.tone)
 
 
-def _remove(family: FamilyFile, member_id: str) -> None:
+def _remove(family: FamilyFile, ai: FamilyAI, member_id: str) -> None:
     try:
         removed = family.remove(member_id)
     except ValueError as problem:
         sys.exit(f'Not removed: {problem}')
 
+    # Which AI account and levels they had goes with them: a later member with their id starts as any new one.
+    ai.forget(member_id)
     print(f'Removed {removed.name}. Their phone is cut off.')  # noqa: T201
     print('Their conversation and what Marcel remembers about them are still on the server.')  # noqa: T201
 

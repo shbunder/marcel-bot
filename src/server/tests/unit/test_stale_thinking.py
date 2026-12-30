@@ -1,8 +1,12 @@
-"""A member renames their assistant in the middle of a conversation that holds Claude's thinking.
+"""Marcel or a connection service is updated in the middle of a conversation that holds Claude's thinking.
 
-Claude binds each thinking block to everything that stood before it: the instructions too. With another name in the
-instructions, the block of an earlier answer no longer fits, and Claude refuses the request with a 400. The model
-library then asks once more, telling Claude to drop the block. The member sees one answer and no error.
+Claude binds each thinking block to everything that stood before it: the instructions and the tools. After an update
+that changes either, the block of an earlier answer no longer fits, and Claude refuses the request with a 400. The
+model library then asks once more, telling Claude to drop the block. The member sees one answer and no error.
+
+A new name for the assistant changes neither: the instructions stay as they were first sent, and the name comes
+later in the conversation. Only for Claude Haiku 5.5 the library adds one sentence to the instructions the first time
+it sends such a later word, and so asks once more, once.
 
 The real road: the model given by its name, as the settings give it, the model library, and HTTP to a stand-in for
 Claude's address on this computer. Nothing leaves this computer, and the key is made up.
@@ -163,7 +167,7 @@ def with_claude(
         monkeypatch.setenv('ANTHROPIC_BASE_URL', address)
         monkeypatch.setenv('ANTHROPIC_API_KEY', 'not-a-real-key')
         with (
-            start_marcel(Settings(model=name, fallback_model='none'), connections=[Toolset(connection)]) as marcel,
+            start_marcel(Settings(model=name), connections=[Toolset(connection)]) as marcel,
             marcel.agent.override(model=name),
             models.override_allow_model_requests(True),
             warnings.catch_warnings(),

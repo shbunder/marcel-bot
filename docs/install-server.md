@@ -38,6 +38,11 @@ version starts, and it asks again when the way the data is kept has changed (the
 - **The key of the AI** goes in the secrets file the command named, one `NAME=value` on a line, such as
   `ANTHROPIC_API_KEY=...`. Then run `make install-server` again. Without a key Marcel runs, and answers each message
   with one sentence that says the key is missing.
+- **Which AI**: Marcel answers with three models: a quick, a normal and a deep one. Without a setting these are the
+  usual three Claude models, with the key above. `MARCEL_MODEL=provider:model` in the secrets file makes that model the
+  normal and the deep one, and `MARCEL_JOB_MODEL` the quick one, when it is of the same provider. The start says in the
+  log which model each level has. A conversation, a job and a helper's task use the normal one, a look on the web the
+  quick one; when a model cannot answer, the next one down does. No key is ever written to the log.
 - **Other devices** reach the server at the address they are given. On another computer than the server that address
   must be https: put what gives you https in front of the port. To listen on more than this computer, set
   `MARCEL_HOST=0.0.0.0` in the secrets file; to make pairing links with your own address, `MARCEL_PUBLIC_URL=https://...`.

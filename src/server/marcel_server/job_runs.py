@@ -32,14 +32,13 @@ import contextlib
 import functools
 import logging
 from collections.abc import AsyncGenerator, AsyncIterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic_ai import DeferredToolRequests, DeferredToolResults, RunContext
 from pydantic_ai.conversation import Conversation
 from pydantic_ai.messages import AgentStreamEvent, DataCapabilityPart, ModelMessage, ModelRequest, ModelSource
-from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
 from pydantic_ai_harness.deny_unanswered import DenyUnanswered
 
@@ -50,6 +49,7 @@ from marcel_server.family import FamilyFile, Member
 from marcel_server.jobs import FAMILY, Job, Jobs, UnreadableJobsError
 from marcel_server.push import Push
 from marcel_server.turns import Turns
+from marcel_server.which_model import WhichModel
 from marcel_server.words import Said
 
 _log = logging.getLogger(__name__)
@@ -158,8 +158,8 @@ class JobRuns:
     push: Push
     max_seconds: float
     """The time limit of one job's run, as of a member's turn."""
-    model: Model | str | None
-    """The model jobs run on (JOB-4). None: the agent's own."""
+    models: WhichModel
+    """Says which model a member's job runs on (JOB-4)."""
 
     _working: dict[str, asyncio.Task[None]] = field(default_factory=dict, init=False)
     _phone_told: set[str] = field(default_factory=set, init=False)
@@ -285,17 +285,18 @@ class JobRuns:
     async def _run(self, member: Member, job: Job) -> tuple[str, str]:
         """What the job answered, and what the member's phone is told."""
         refusal = _Refusal(message=_REFUSED, question_message=_UNANSWERED)
+        answers = self.models.answers(member.id, 'job')
         try:
             async with asyncio.timeout(self.max_seconds):
                 result = await self.agent.run(
                     _PROMPT.format(instruction=job.instruction, due=_said(job.at), now=_said(self.jobs.now())),
-                    model=self.model,
-                    deps=MemberDeps.of(member, unattended=True),
+                    model=answers.model,
+                    deps=replace(MemberDeps.of(member, unattended=True), free=answers.free),
                     # Always an answer: a run nobody watches never ends waiting for the member.
                     output_type=str,
                     usage_limits=UsageLimits(request_limit=None),
                     # Nobody is there to approve a step that asks first: it is refused, not left waiting (JOB-1).
-                    capabilities=[refusal],
+                    capabilities=[refusal, *answers.then],
                     # Streamed, like a member's own turn.
                     event_stream_handler=ignore,
                 )

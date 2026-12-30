@@ -14,17 +14,9 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic_ai import Agent, AgentRunResult, DeferredToolRequests, RunContext, ToolReturn
-from pydantic_ai.capabilities import AbstractCapability, ModelFallback, WrapRunHandler, WrapToolExecuteHandler
+from pydantic_ai.capabilities import AbstractCapability, WrapRunHandler, WrapToolExecuteHandler
 from pydantic_ai.exceptions import (
     CallDeferred,
-    ContentFilterError,
-    ModelAPIError,
-    ModelAuthenticationError,
-    ModelEmptyResponseError,
-    ModelNotFoundError,
-    ModelQuotaExceededError,
-    ModelRequestRejectedError,
-    OutputTokenLimitExceeded,
     RunCancelled,
     ToolFailedError,
     ToolRetryError,
@@ -44,9 +36,8 @@ from pydantic_ai.messages import (
     ToolCallPart,
     ToolReturnPart,
 )
-from pydantic_ai.models import ModelRequestContext, parse_model_id
+from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.models.anthropic import AnthropicCompaction
-from pydantic_ai.providers import Provider, infer_provider_class
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset, ExternalToolset, FunctionToolset
 from pydantic_ai.ui.ag_ui._interrupt import INTERRUPT_ID_PREFIX
@@ -75,6 +66,7 @@ from marcel_server.outside import OUTSIDE_CONTENT, read_outside_this_turn
 from marcel_server.replaced_notes import ShowWhatWasTakenOut
 from marcel_server.summaries import own_summaries, window_of, writes_its_own
 from marcel_server.web import WEB_TOOLS, UseTheWeb
+from marcel_server.which_model import AsGiven, WhichModel
 from marcel_server.words import ENGLISH, Language
 
 # Keep this text fixed. When it must change, a stored conversation keeps the text it began with
@@ -129,6 +121,8 @@ class MemberDeps:
     yes_began: Callable[[str], bool] | None = None
     # Whether Marcel may search the web and read pages for this member (WEB-1).
     web: bool = True
+    # The AI account that answers costs nothing (which_model.py): what it answers counts in nobody's limit.
+    free: bool = False
     # How long this turn or job has worked, for its time limit.
     clock: WorkClock = field(default_factory=WorkClock, compare=False)
 
@@ -880,42 +874,6 @@ def summaries_for(settings: Settings) -> list[AbstractCapability[Any]]:
     return own_summaries(window_of(settings.model), settings.timezone)
 
 
-def fallback_for(settings: Settings) -> ModelFallback[MemberDeps]:
-    """The fallback model, tried only where it can help (AUDIT-4): when the model asked cannot answer now, or
-    no longer exists. A request refused as wrong or too long would be refused again. A refused key or an empty
-    account is the provider's, so only a fallback at another provider gets past it.
-
-    Stored thinking needs nothing here: the library writes another provider's as plain text, and Anthropic
-    leaves out what the Claude model it is sent to cannot read."""
-
-    def can_help(error: Exception) -> bool:
-        if isinstance(error, ModelAuthenticationError | ModelQuotaExceededError):
-            # The error names the model that was asked, not its provider: the main one, a side chat's (ADR-017)
-            # or a job's (JOB-4).
-            models = (settings.model, settings.side_chat_model, settings.job_model)
-            asked = [model for model in models if _name(model) == error.model_name]
-            return any(_provider(model) is not _provider(settings.fallback_model) for model in asked)
-        if isinstance(error, ModelRequestRejectedError):
-            return isinstance(error, ModelNotFoundError)
-        return isinstance(error, ModelAPIError)
-
-    # The three named errors also stand for a reply, not streamed, that ended that way: the library's defaults.
-    # Whether the fallback may answer after a safety refusal (ContentFilterError) is ARCH-2's to decide.
-    return ModelFallback(
-        settings.fallback_model,
-        fallback_on=[can_help, ModelEmptyResponseError, ContentFilterError, OutputTokenLimitExceeded],
-    )
-
-
-def _name(model: str) -> str:
-    return parse_model_id(model)[1]
-
-
-def _provider(model: str) -> type[Provider[Any]]:
-    """One provider can go by several names, such as `openai` and `openai-chat`, with one key."""
-    return infer_provider_class(model.partition(':')[0])
-
-
 def family_clock(timezone: str) -> Callable[[], datetime]:
     """The time now where the family lives, with its zone."""
     zone = ZoneInfo(timezone)
@@ -929,7 +887,10 @@ def spend_limits(
     sidekick counts in the same place, so what it spends is the member's too. `one_run`: the most one run may
     cost when it is neither a message nor a job, as one try at a drawing."""
 
-    def run_budget(ctx: RunContext[MemberDeps]) -> Decimal:
+    def run_budget(ctx: RunContext[MemberDeps]) -> Decimal | None:
+        if ctx.deps.free:
+            # Nothing is spent. The time one message may take still ends a runaway one.
+            return None
         if one_run is not None:
             return one_run
         return settings.max_usd_per_job if ctx.deps.unattended else settings.max_usd_per_turn
@@ -956,9 +917,11 @@ def build_agent(
     toolsets: Sequence[AbstractToolset[MemberDeps]],
     connections: Sequence[AbstractCapability[MemberDeps]] = (),
     kept: Kept = Kept(),
+    models: WhichModel | None = None,
 ) -> MarcelAgent:
     """`toolsets` and `connections`: what reaches the outside, handed in as tools and as capabilities.
-    `kept`: where jobs, conversations and spending are kept."""
+    `kept`: where jobs, conversations and spending are kept. `models`: says which model looks on the web for a
+    member; None: the one of the message that asks."""
 
     limits = spend_limits(settings, kept.spending)
     # At a limit, the step under way is finished and kept, and the member is asked whether to go on (MAR-226).
@@ -994,7 +957,7 @@ def build_agent(
         # gets a short note with its path instead, so it is not re-sent whole with every message (WS-1c).
         ToolOutputLimits(store=MemberLongResults()),
         # Searching the web and reading pages, each in a short call of its own, held to the same limits (WEB-1).
-        UseTheWeb(counted_by=[limits, LogUsage(web=True), the_hour]),
+        UseTheWeb(counted_by=[limits, LogUsage(web=True), the_hour], models=models or AsGiven()),
         # Tokens per answer by how they are billed, in the server's log.
         LogUsage(),
         # A tool call that was cut off may already have done what it was for (MAR-200).
@@ -1009,8 +972,6 @@ def build_agent(
         capabilities.append(ConversationSearch(MainConversations(kept.conversations), scope='conversation'))
     capabilities.append(AskAfterOutside())
     capabilities.append(WhenNobodyWatches())
-    if settings.fallback_model:
-        capabilities.append(fallback_for(settings))
     capabilities.extend(connections)
     # Last, so a model given by name another way is that one. Without its key a model answers nothing (no_key.py).
     capabilities.append(say_which_key_is_missing(settings.secrets_file))
@@ -1033,8 +994,13 @@ def member_id(ctx: RunContext[MemberDeps]) -> str:
 
 def daily_limit() -> Budget[MemberDeps]:
     """What the member may spend a day, on everything together. Counted per day, the library's default window."""
-    return Budget(name=DAILY_BUDGET, usd=daily_budget, scope=member_id)
+    return Budget(name=DAILY_BUDGET, usd=daily_budget, scope=counted_for)
+
+
+def counted_for(ctx: RunContext[MemberDeps]) -> str:
+    """Whose day an answer counts in. What a free account answers counts beside the member's day, in no limit."""
+    return f'{ctx.deps.member_id} free' if ctx.deps.free else ctx.deps.member_id
 
 
 def daily_budget(ctx: RunContext[MemberDeps]) -> Decimal | None:
-    return ctx.deps.daily_budget_usd
+    return None if ctx.deps.free else ctx.deps.daily_budget_usd

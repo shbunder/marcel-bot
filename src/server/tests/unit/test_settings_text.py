@@ -147,3 +147,43 @@ def test_a_quote_or_two_slashes_inside_a_value_are_part_of_the_value() -> None:
     )
 
     assert read(text) == {'a': ('http://example.org "x" /* no comment */', 3), 'c': (2, 4)}
+
+
+def test_a_group_can_begin_with_a_note_that_is_no_setting() -> None:
+    text = written(
+        [('accounts.home.provider', 'Whose it is', 'anthropic'), ('people.ann.web', 'The web', True)],
+        notes={'accounts.home': 'has its key: yes', 'people': 'everyone'},
+    )
+
+    assert text == (
+        '{\n'
+        '  "accounts": {\n'
+        '    "home": {\n'
+        '      // has its key: yes\n'
+        '\n'
+        '      // Whose it is\n'
+        '      "provider": "anthropic"\n'
+        '    }\n'
+        '  },\n'
+        '\n'
+        '  "people": {\n'
+        '    // everyone\n'
+        '\n'
+        '    "ann": {\n'
+        '      // The web\n'
+        '      "web": true\n'
+        '    }\n'
+        '  }\n'
+        '}\n'
+    )
+    # A note is a comment: read back, only the settings are there.
+    assert read(text, lambda name: True) == {'accounts.home.provider': ('anthropic', 7), 'people.ann.web': (True, 16)}
+
+
+def test_the_groups_of_a_file_can_be_said_by_what_knows_them() -> None:
+    text = '{\n  "accounts": {\n    "work": {"provider": "openai"},\n    "old": null\n  },\n  "look": {"a": 1}\n}'
+
+    found = read(text, lambda name: name == 'accounts' or name.startswith('accounts.'))
+
+    # A group that is null is a value, and so is an object under a name that is no group.
+    assert found == {'accounts.work.provider': ('openai', 3), 'accounts.old': (None, 4), 'look': ({'a': 1}, 6)}

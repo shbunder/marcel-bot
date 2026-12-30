@@ -23,6 +23,7 @@ from pydantic_ai import ApprovalRequired, RunContext, ToolFailed
 from pydantic_ai.exceptions import ModelAPIError
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
+from pydantic_ai.models.test import TestModel
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import FunctionToolset
 from pydantic_ai_harness.spend_limits import InMemorySpendStore, SpendEntry, Spent
@@ -34,6 +35,7 @@ from marcel_server.config import Settings
 from marcel_server.connections import KIT, Copy, KitService, tasks_question
 from marcel_server.helper_tasks import HelpWithTasks
 from marcel_server.proofs import Proofs
+from marcel_server.which_model import AsGiven, WhichModel
 from tests.support.app_driver import (
     AppDriver,
     events_in,
@@ -295,7 +297,13 @@ class Setup:
 
 
 @contextmanager
-def digging(*, marcel: Sequence[Reply], helper: Sequence[Reply], settings: Settings | None = None) -> Generator[Setup]:
+def digging(
+    *,
+    marcel: Sequence[Reply],
+    helper: Sequence[Reply],
+    settings: Settings | None = None,
+    models: WhichModel | None = None,
+) -> Generator[Setup]:
     settings = settings or Settings()
     garden = Garden(Proofs(Path('unused')))
     script = Script(marcel=marcel, helper=helper)
@@ -304,7 +312,7 @@ def digging(*, marcel: Sequence[Reply], helper: Sequence[Reply], settings: Setti
 
     def helps(store: InMemorySpendStore) -> list[HelpWithTasks]:
         spending.watch(store)
-        made.append(Watched([garden], settings, store))
+        made.append(Watched([garden], settings, store, models))
         return [*made]
 
     with (
@@ -835,7 +843,7 @@ def test_the_member_can_stop_a_task() -> None:
         assert here.garden.did == ['ann stopped', 'hangs', 'ann stopped']
 
 
-def test_another_model_can_be_set_for_the_helper(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_helper_works_with_the_model_the_familys_accounts_say(monkeypatch: pytest.MonkeyPatch) -> None:
     named: list[object] = []
 
     class Noted(helper_tasks.Agent):  # type: ignore[misc, type-arg]
@@ -844,10 +852,11 @@ def test_another_model_can_be_set_for_the_helper(monkeypatch: pytest.MonkeyPatch
             super().__init__(Script(marcel=[], helper=['Found']).model(), **more)
 
     monkeypatch.setattr(helper_tasks, 'Agent', Noted)
-    with digging(marcel=[DIG, 'Hm'], helper=[], settings=Settings(helper_model='anthropic:claude-haiku-4-5')) as here:
+    theirs = TestModel()
+    with digging(marcel=[DIG, 'Hm'], helper=[], models=AsGiven({'helper': theirs})) as here:
         here.say()
 
-    assert named == ['anthropic:claude-haiku-4-5']
+    assert named == [theirs]
 
 
 def test_the_log_tells_a_tasks_answers_apart(caplog: pytest.LogCaptureFixture) -> None:

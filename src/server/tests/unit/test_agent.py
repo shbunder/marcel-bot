@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pytest
 from pydantic_ai import DeferredToolRequests, RunContext
-from pydantic_ai.capabilities import Capability, ModelFallback
+from pydantic_ai.capabilities import Capability
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.anthropic import AnthropicCompaction
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -26,6 +26,7 @@ from marcel_server.agent import (
     MemberDeps,
     assistant_block,
     build_agent,
+    counted_for,
     daily_budget,
     family_clock,
     member_id,
@@ -169,7 +170,7 @@ def test_the_daily_budget_is_counted_per_member_and_the_turn_budget_per_turn() -
 
     daily, turn = _capability(agent, SpendLimits).budgets
 
-    assert (daily.name, daily.window, daily.usd, daily.scope) == ('daily', 'day', daily_budget, member_id)
+    assert (daily.name, daily.window, daily.usd, daily.scope) == ('daily', 'day', daily_budget, counted_for)
     # How many dollars, a message's or a job's, is tested above by what stops.
     assert (turn.name, turn.window, turn.tokens, turn.scope) == ('turn', 'run', None, None)
 
@@ -202,14 +203,18 @@ def test_the_configured_model_is_used_with_prompt_caching_on() -> None:
     assert agent.deps_type is MemberDeps
 
 
-def test_the_fallback_model_is_the_configured_one_and_can_be_switched_off() -> None:
-    with_fallback = build_agent(
-        Settings(fallback_model='anthropic:claude-opus-5'), memory_store=InMemoryMemoryStore(), toolsets=[]
-    )
-    without = build_agent(Settings(fallback_model='none'), memory_store=InMemoryMemoryStore(), toolsets=[])
+def test_the_agent_itself_names_no_model_for_when_one_cannot_answer() -> None:
+    # That is the next level down of the member's own AI account, handed to each run (which_model.py).
+    agent = build_agent(Settings(), memory_store=InMemoryMemoryStore(), toolsets=[])
 
-    assert _capability(with_fallback, ModelFallback).models == ['anthropic:claude-opus-5']
-    assert _capability_names(without).count('ModelFallback') == 0
+    assert _capability_names(agent).count('ModelFallback') == 0
+
+
+def test_what_a_free_account_answers_counts_beside_the_members_day_and_in_no_limit() -> None:
+    free = replace(BEN, free=True)
+
+    assert (counted_for(_ctx(BEN)), daily_budget(_ctx(BEN))) == ('ben', BEN.daily_budget_usd)
+    assert (counted_for(_ctx(free)), daily_budget(_ctx(free))) == ('ben free', None)
 
 
 async def test_the_model_is_given_the_fixed_instructions() -> None:

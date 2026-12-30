@@ -497,7 +497,7 @@ def _agent_that_summarises(tools: Tools) -> Any:
         """Read the family's long notes."""
         return 'words ' * 1_500
 
-    settings = Settings(model='openai:gpt-5', fallback_model='none')
+    settings = Settings(model='openai:gpt-5')
     return build_agent(settings, memory_store=InMemoryMemoryStore(), toolsets=[tools.toolset])
 
 

@@ -36,8 +36,8 @@ ANN = {'Authorization': 'Bearer ann-app-token'}
 MAIN = '/conversation', '/agent'
 
 # Claude keeps one copy of a conversation; any other provider keeps two, with Marcel's own summaries (TwoCopies).
-ONE_COPY = Settings(model='anthropic:claude-opus-5-5', fallback_model='none')
-TWO_COPIES = Settings(model='openai:gpt-5', fallback_model='none')
+ONE_COPY = Settings(model='anthropic:claude-opus-5-5')
+TWO_COPIES = Settings(model='openai:gpt-5')
 
 
 @pytest.fixture(params=[ONE_COPY, TWO_COPIES], ids=['one copy', 'two copies'])
@@ -316,9 +316,7 @@ def test_a_yes_whose_turn_took_too_long_after_the_mail_went_out_is_not_carried_o
     settings: Settings,
 ) -> None:
     ten_minutes = 600
-    with start_marcel(
-        Settings(model=settings.model, fallback_model='none', max_seconds_per_turn=ten_minutes)
-    ) as marcel:
+    with start_marcel(Settings(model=settings.model, max_seconds_per_turn=ten_minutes)) as marcel:
         question = marcel.ask_marcel_to_send_a_mail('ann')
         # The mail goes out on the yes; the scripted reply after it stays mid-sentence, as the time-limit test does.
         marcel.model.hold()

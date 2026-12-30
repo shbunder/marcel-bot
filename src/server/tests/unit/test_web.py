@@ -130,7 +130,7 @@ class Marcel:
             return 'See https://notes.example/secret'
 
         self.agent = build_agent(
-            settings or Settings(fallback_model='none'),
+            settings or Settings(),
             memory_store=InMemoryMemoryStore(),
             toolsets=[tools],
             kept=kept or Kept(),
@@ -459,9 +459,7 @@ async def test_what_searches_cost_counts_in_the_members_day_and_stops_the_next_m
 async def test_what_searches_cost_counts_in_the_limit_of_the_message() -> None:
     api = Anthropic([SEARCH])
 
-    stopped = await Marcel(api, settings=Settings(fallback_model='none', max_usd_per_turn=Decimal('0.01'))).hears(
-        'Rain?'
-    )
+    stopped = await Marcel(api, settings=Settings(max_usd_per_turn=Decimal('0.01'))).hears('Rain?')
 
     # Marcel's next step is not taken: it asks to go on (MAR-226).
     assert _asked(stopped.output) == ['go_on']

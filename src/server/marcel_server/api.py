@@ -19,7 +19,6 @@ from pydantic_ai import CancellationToken, UsageLimits
 from pydantic_ai.conversation_store import ConversationEntry, ConversationRecord, ConversationStore
 from pydantic_ai.exceptions import RunCancelled
 from pydantic_ai.messages import ToolCallPart
-from pydantic_ai.models import Model
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -72,6 +71,7 @@ from marcel_server.stopped import keep_what_was_written
 from marcel_server.task_watch import LOOK_EVERY, TaskWatch
 from marcel_server.turns import SEEN_WITHIN, Turns, Unheard, cannot_be_stopped
 from marcel_server.view_changes import Change
+from marcel_server.which_model import WhichModel
 from marcel_server.words import Language, Said, language_of
 
 LARGEST_BODY = 40 * 1024 * 1024
@@ -157,10 +157,10 @@ def _assistant(member: Member) -> _AssistantShown:
 
 @dataclass(frozen=True)
 class Answering:
-    """What answers the member: the one agent, how long a turn may take, the models side chats and jobs use,
+    """What answers the member: the one agent, how long a turn may take, which model each member's work runs with,
     and what the server does on its own while it runs.
 
-    `side_chat_model` and `job_model`: None is the agent's own model. `jobs`: the members' jobs (JOB-1), run every
+    `jobs`: the members' jobs (JOB-1), run every
     `run_jobs_every` seconds while the server runs; None: not on their own. `backups`: looks at the
     nightly backups from the start and every hour after, and tells the owner of one that stopped
     (OPS-8); None: nobody looks. `tasks_told`: the file that keeps what the owner was told of the connection
@@ -170,8 +170,7 @@ class Answering:
 
     agent: MarcelAgent
     max_seconds_per_turn: float
-    side_chat_model: Model | str | None = None
-    job_model: Model | str | None = field(default=None, kw_only=True)
+    models: WhichModel = field(kw_only=True)
     jobs: Jobs = field(kw_only=True)
     run_jobs_every: float | None = 60.0
     backups: BackupWatch | None = field(default=None, kw_only=True)
@@ -225,7 +224,7 @@ def create_app(
         turns=main_turns,
         push=push,
         max_seconds=answering.max_seconds_per_turn,
-        model=answering.job_model,
+        models=answering.models,
     )
     tasks = TaskWatch(
         services=services,
@@ -318,6 +317,7 @@ def _project_runs(
         ready=links.ready,
         max_seconds=answering.max_seconds_per_turn,
         seen_within=answering.seen_within,
+        models=answering.models,
     )
     links.when_on = lambda device: runs.device_on(device.member_id)
     sidekicks.reach.device_names = lambda member_id: {
@@ -1534,10 +1534,14 @@ def _conversation(
         # send another message. Not the library's own time limit: that would hold a helper's task to it (MAR-278).
         stopping = CancellationToken()
         clock = WorkClock(answering.max_seconds_per_turn, stopping.cancel)
+        # Which model answers is asked now: a change of the accounts holds from the next message.
+        answers = answering.models.answers(member.id, 'conversation')
         response = await PlainAdapter.where(answering.jobs.zone, language).dispatch_request(
             request,
             agent=answering.agent,
-            deps=_deps(member, sent_before, member.id, clock, language),
+            deps=replace(_deps(member, sent_before, member.id, clock, language), free=answers.free),
+            model=answers.model,
+            capabilities=answers.then,
             # The history lives here, not in the app. One conversation per member, named by the
             # server, so an app can neither read nor fork someone else's.
             conversation_store=store,
@@ -1784,11 +1788,14 @@ def _side_chat_turns(
         store = conversations.for_the_model(member.id)
         stopping = CancellationToken()
         clock = WorkClock(answering.max_seconds_per_turn, stopping.cancel)
+        # What the member chose for Marcel holds in a side chat too.
+        answers = answering.models.answers(member.id, 'side chat')
         response = await PlainAdapter.where(answering.jobs.zone, language).dispatch_request(
             request,
             agent=answering.agent,
-            deps=_deps(member, sent_before, side_chat_id, clock, language),
-            model=answering.side_chat_model,
+            deps=replace(_deps(member, sent_before, side_chat_id, clock, language), free=answers.free),
+            model=answers.model,
+            capabilities=answers.then,
             conversation_store=store,
             conversation_scope=member.id,
             conversation_id=side_chat_id,
@@ -2007,15 +2014,20 @@ def _project_turns(door: _ProjectDoor) -> APIRouter:
         store = conversations.for_the_model(member.id)
         stopping = CancellationToken()
         clock = WorkClock(answering.max_seconds_per_turn, stopping.cancel)
+        # What the sidekick is set to, within the member's account and levels.
+        answers = answering.models.answers(member.id, 'project', project.sidekick.model)
         deps = replace(
             deps_for(member, project, language=language),
             yes_began=lambda question: sent_before.begun(member.id, project_id, {question}),
             clock=clock,
+            free=answers.free,
         )
         response = await PlainAdapter.where(answering.jobs.zone, language).dispatch_request(
             request,
             agent=answering.sidekicks.agent,
             deps=deps,
+            model=answers.model,
+            capabilities=answers.then,
             # Kept beside the member's own conversation, under their scope, by the project's id.
             conversation_store=store,
             conversation_scope=member.id,

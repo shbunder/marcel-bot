@@ -20,7 +20,6 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, Tool
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai_harness.spend_limits import SpendLimits, Spent
 
-from marcel_server.agent import MarcelAgent
 from marcel_server.config import Settings
 from marcel_server.family import hash_token
 from marcel_server.link import DeviceOffError, NotTheFormError, RefusedError
@@ -854,15 +853,11 @@ def test_before_the_app_is_put_together_every_device_is_off(marcel: AppDriver) -
         asyncio.run(reach.call('ann', 'dev_ann1', 'read_file', {}))
 
 
-def test_a_sidekick_falls_back_to_the_servers_other_model_as_the_assistant_does(marcel: AppDriver) -> None:
-    with_one = build_sidekick(Settings(fallback_model='openai:gpt-9'), Reach(projects(marcel)), None)
-    without = build_sidekick(Settings(fallback_model='none'), Reach(projects(marcel)), None)
+def test_a_sidekick_itself_names_no_model_for_when_one_cannot_answer(marcel: AppDriver) -> None:
+    # That is the next level down of the member's own AI account, handed to each run (which_model.py).
+    sidekick = build_sidekick(Settings(), Reach(projects(marcel)), None)
 
-    def falls_back(agent: MarcelAgent) -> bool:
-        return any(isinstance(one, ModelFallback) for one in agent.root_capability.capabilities)
-
-    assert falls_back(with_one)
-    assert not falls_back(without)
+    assert not any(isinstance(one, ModelFallback) for one in sidekick.root_capability.capabilities)
 
 
 # MARK: When the Mac is off

@@ -29,6 +29,7 @@ from marcel_server.export import as_markdown
 from marcel_server.proofs import Proofs
 from marcel_server.push import PushAddress
 from marcel_server.task_watch import TaskWatch
+from marcel_server.which_model import AsGiven
 from tests.support.app_driver import AppDriver, start_marcel
 from tests.support.apple_over_http import AppleOverHttp
 
@@ -836,6 +837,7 @@ def test_while_the_server_runs_it_keeps_looking_and_logs_a_look_that_fails(
             marcel.agent,
             900,
             jobs=marcel.jobs,
+            models=AsGiven(),
             tasks_told=told_in,
             devices_offers=told_in.with_name('offers.json'),
             sidekicks=marcel.sidekicks,
@@ -867,6 +869,7 @@ def test_the_server_looks_every_five_minutes_unless_told_otherwise(marcel: AppDr
             marcel.agent,
             900,
             jobs=marcel.jobs,
+            models=AsGiven(),
             tasks_told=told_in,
             devices_offers=told_in.with_name('offers.json'),
             sidekicks=marcel.sidekicks,

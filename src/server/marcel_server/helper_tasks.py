@@ -69,6 +69,7 @@ from marcel_server.agent import (
 from marcel_server.at_the_limit import GO_ON, GO_ON_WITH_TASK, STOPPED, StopAtTheLimit, WorkClock, stopped_at
 from marcel_server.config import Settings
 from marcel_server.connections import HelpersGroup, KitService, tasks_question
+from marcel_server.which_model import AsGiven, WhichModel
 
 WAITS_FOR = 30 * 60.0
 """Seconds a task waits for the member's answer."""
@@ -144,14 +145,22 @@ async def _streamed(_: RunContext[MemberDeps], events: AsyncIterable[AgentStream
 class HelpWithTasks(AbstractCapability[MemberDeps]):
     """One tool for every group of the family's service that is for a helper, and the question a task waits with."""
 
-    def __init__(self, services: Sequence[KitService], settings: Settings, spending: BatchSpendStore) -> None:
-        """`spending`: the store the conversation's spending is counted in too, so both count in one daily limit."""
+    def __init__(
+        self,
+        services: Sequence[KitService],
+        settings: Settings,
+        spending: BatchSpendStore,
+        models: WhichModel | None = None,
+    ) -> None:
+        """`spending`: the store the conversation's spending is counted in too, so both count in one daily limit.
+        `models`: says which model a member's helper works with; None: the one of the run that asks."""
         super().__init__()
         # A fixed id, so its tools are described the same way every turn and the prompt cache holds.
         self.id = 'helper_tasks'
         self._services = tuple(services)
         self._settings = settings
         self._spending = spending
+        self._models = models or AsGiven()
         self._tasks: dict[str, _Task] = {}
         self._closing: set[asyncio.Task[None]] = set()
 
@@ -296,8 +305,10 @@ class HelpWithTasks(AbstractCapability[MemberDeps]):
     def _helper(self, ctx: RunContext[MemberDeps], task: _Task) -> Agent[MemberDeps, str | DeferredToolRequests]:
         settings, alone, helper = self._settings, ctx.deps.unattended, task.group.helper
         amount = task.amount
+        answers = self._models.answers(ctx.deps.member_id, 'helper')
+        model = answers.model or ctx.model
         # A run's model is always one that can be asked; the library types it wider.
-        assert isinstance(ctx.model, Model)
+        assert isinstance(model, Model)
         limits = SpendLimits[MemberDeps](
             [
                 daily_limit(),
@@ -325,7 +336,7 @@ class HelpWithTasks(AbstractCapability[MemberDeps]):
         )
         nobody = [DenyUnanswered[MemberDeps](message=_NOBODY)] if alone else []
         return Agent(
-            settings.helper_model or ctx.model,
+            model,
             # Only for the type checker (MAR-278).
             deps_type=MemberDeps,  # pragma: no mutate
             output_type=[str, DeferredToolRequests],
@@ -337,6 +348,7 @@ class HelpWithTasks(AbstractCapability[MemberDeps]):
                 announce_the_hour(timezone=settings.timezone),
                 LogUsage(helper=helper.tool),
                 *nobody,
+                *answers.then,
             ],
             # One step at a time: each is taken on the page the one before it left.
             model_settings={'cache': True, 'parallel_tool_calls': False},

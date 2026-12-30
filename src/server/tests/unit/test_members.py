@@ -10,6 +10,9 @@ from pathlib import Path
 import pytest
 import zxingcpp
 
+from marcel_server.ai_accounts import Account
+from marcel_server.ai_file import FamilyAI
+from marcel_server.config import Settings
 from marcel_server.family import FamilyFile
 from marcel_server.members import main, pairing_link
 
@@ -782,3 +785,16 @@ def test_the_web_can_be_switched_off_for_a_member_and_on_again(
     assert capsys.readouterr().out == 'Cas is now a member, no daily limit, assistant Marcel (warm).\n'
     main(['change', 'ann', '--web', 'off'])
     assert [member.web for member in FamilyFile(data_dir / 'family.json').members()] == [False, True, True]
+
+
+def test_a_member_who_is_removed_leaves_the_file_of_the_ai_accounts_too(data_dir: Path) -> None:
+    main(['add', 'Ann'])
+    main(['add', 'Cas'])
+    ai = FamilyAI.with_settings(Settings())
+    work = Account('work', 'openai', quick='gpt-5-mini', normal='gpt-5', deep='gpt-5')
+    ai.keep([ai.accounts()[0], work], {'ann': ('work', ('deep',)), 'cas': ('work', ('quick',))})
+
+    main(['remove', 'cas'])
+
+    assert ai.people() == {'ann': ('work', ('deep',))}
+    assert ai.accounts()[1] == work

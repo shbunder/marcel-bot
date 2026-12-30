@@ -30,7 +30,7 @@ STILL_ANSWERING = (409, {'detail': 'Marcel is still answering your last message'
 # Claude keeps one copy of a conversation; any other provider keeps two, with Marcel's own summaries (TwoCopies).
 @pytest.fixture(params=['anthropic:claude-opus-5-5', 'openai:gpt-5'], ids=['one copy', 'two copies'])
 def marcel(request: pytest.FixtureRequest) -> Generator[AppDriver]:
-    with start_marcel(Settings(model=request.param, fallback_model='none')) as marcel:
+    with start_marcel(Settings(model=request.param)) as marcel:
         yield marcel
 
 

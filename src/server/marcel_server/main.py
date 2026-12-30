@@ -3,17 +3,18 @@
 import logging
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 import httpx2
 from fastapi import FastAPI
 from pydantic_ai.messages import ModelResponse
-from pydantic_ai.models import Model, parse_model_id
+from pydantic_ai.models import parse_model_id
 from pydantic_ai.toolsets import AbstractToolset
 
 from marcel_server.agent import Kept, MarcelAgent, MemberDeps, build_agent
+from marcel_server.ai_file import HOME, FamilyAI, home, job_model_of_home
 from marcel_server.api import Answering, create_app
 from marcel_server.avatar_drawings import AvatarDrawings
 from marcel_server.backup_watch import BackupWatch
@@ -23,6 +24,7 @@ from marcel_server.conversations import MemberConversations
 from marcel_server.family import FamilyFile
 from marcel_server.files import MEMBERS, clear_staged, memory_store
 from marcel_server.helper_tasks import HelpWithTasks
+from marcel_server.hide_keys import WithoutKeys
 from marcel_server.jobs import Jobs
 from marcel_server.no_key import key_missing_for
 from marcel_server.own_settings import OwnSettings
@@ -32,6 +34,7 @@ from marcel_server.push import ApplePush, Push, PushAddresses
 from marcel_server.sidekick import Sidekicks
 from marcel_server.spending import SqliteSpendStore
 from marcel_server.summaries import writes_its_own
+from marcel_server.which_model import Models, WhichModel, key_of, with_keys
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +54,13 @@ def build() -> FastAPI:
     say_the_commit()
     try:
         settings = Settings()
-        refuse_to_start_with_a_model_that_cannot_be_used(settings)
-        refuse_to_start_with_an_unpriced_model(settings)
+        ai = FamilyAI.with_settings(settings)
+        say_which_ai(settings, ai)
+        if not ai.saves():
+            # Once the family saved its accounts, each was looked at when it was saved, and a start is never
+            # refused for one: the owner changes it in the app, which needs the server.
+            refuse_to_start_with_a_model_that_cannot_be_used(settings)
+            refuse_to_start_with_an_unpriced_model(settings)
         return build_backend(settings).app
     except NoSpendingAllowedError as refused:
         # The sentence alone, and the start stops with an error code: no traceback.
@@ -65,41 +73,89 @@ def say_the_commit() -> None:
     logger.info('marcel-server starts, commit %s', os.environ.get('MARCEL_COMMIT') or 'not known')
 
 
-def refuse_to_start_with_a_model_that_cannot_be_used(settings: Settings) -> None:
-    """Stops at the start, in one sentence, when a model Marcel is set to use cannot be made, for another reason
-    than a missing key: otherwise every message would fail later. Without its provider's key Marcel starts, and a
-    message is answered with the sentence that says where to put it (no_key.py)."""
+GONE = ('MARCEL_SIDE_CHAT_MODEL', 'MARCEL_FALLBACK_MODEL', 'MARCEL_HELPER_MODEL')
+"""Settings the server had before the family's AI accounts. A side chat uses what the member chose for Marcel, a
+helper the normal model of the member's account, and what answers when a model cannot is the next level down."""
+
+
+def say_which_ai(settings: Settings, ai: FamilyAI, keys: Mapping[str, str] = os.environ) -> None:
+    """Says in the log which AI the family uses, and what somebody who looks after the server should know of it: a
+    setting that means nothing any more, and an account whose key is missing. Never a key."""
+    for account in ai.accounts():
+        logger.info(
+            'AI account %s (%s): quick is %s, normal is %s, deep is %s. Jobs and helpers work with normal.',
+            account.name,
+            account.provider or 'the stand-in',
+            account.quick,
+            account.normal,
+            account.deep,
+        )
+    for setting in GONE:
+        if keys.get(setting):
+            logger.warning('%s is set and means nothing any more: the AI accounts say which model is used', setting)
+    if ai.saves():
+        _say_what_the_saved_accounts_leave_unused_and_miss(settings, ai, keys)
+    elif settings.job_model and job_model_of_home(settings) is None:
+        logger.warning(
+            'MARCEL_JOB_MODEL (%r) is not of the provider of MARCEL_MODEL, so it is not used: an AI account has one '
+            'provider',
+            settings.job_model,
+        )
+
+
+def _say_what_the_saved_accounts_leave_unused_and_miss(
+    settings: Settings, ai: FamilyAI, keys: Mapping[str, str]
+) -> None:
+    if 'model' in settings.model_fields_set or settings.job_model:
+        logger.info('MARCEL_MODEL and MARCEL_JOB_MODEL are not used: the family saved its AI accounts')
+    # For `home` the provider's own variable counts too: a message says which one, when it is missing (no_key.py).
+    others = [account.name for account in ai.accounts() if account.name != HOME]
+    for name in others:
+        if not keys.get(key_of(name), '').strip():
+            logger.warning('%s is empty: nobody on the AI account %s is answered until it is set', key_of(name), name)
+
+
+def refuse_to_start_with_a_model_that_cannot_be_used(settings: Settings, keys: Mapping[str, str] = os.environ) -> None:
+    """Stops at the start, in one sentence, when a model of the account the server's settings make cannot be made,
+    for another reason than a missing key: otherwise every message would fail later. Without its provider's key
+    Marcel starts, and a message is answered with the sentence that says where to put it (no_key.py)."""
+    missing: list[str] = []
     for setting, model in _models(settings):
         key, error = key_missing_for(model)
-        if key is not None:
-            logger.warning(
-                '%s is empty, and %s (%r) needs it: no message is answered until it is set', key, setting, model
-            )
         if error is not None:
             raise RuntimeError(
                 f'{setting} is {model!r}, which the model library cannot use: {error}. '
                 'Fix that, then start Marcel again.'
             )
+        if key is not None and key not in missing:
+            missing.append(key)
+    if not keys.get(key_of(HOME), '').strip():
+        for key in missing:
+            logger.warning(
+                '%s is empty, and the AI account %s needs it: no message is answered until it is set', key, HOME
+            )
 
 
 def _models(settings: Settings) -> list[tuple[str, str]]:
-    """The models Marcel is set to use, by the setting that names them. `test` is the library's stand-in."""
-    return [
-        (setting, model)
-        for setting, model in (
-            ('MARCEL_MODEL', settings.model),
-            ('MARCEL_FALLBACK_MODEL', settings.fallback_model),
-            ('MARCEL_SIDE_CHAT_MODEL', settings.side_chat_model),
-            ('MARCEL_JOB_MODEL', settings.job_model),
-            ('MARCEL_HELPER_MODEL', settings.helper_model),
-        )
-        if model not in ('', 'test')
-    ]
+    """The models of the account the server's settings make, each once, by what names it. `test` is the library's
+    stand-in."""
+    account = home(settings)
+    named = {
+        account.model('normal'): 'MARCEL_MODEL' if 'model' in settings.model_fields_set else _level('normal'),
+        account.model('deep'): 'MARCEL_MODEL' if 'model' in settings.model_fields_set else _level('deep'),
+    }
+    quick = 'MARCEL_JOB_MODEL' if job_model_of_home(settings) is not None else _level('quick')
+    named.setdefault(account.model('quick'), quick)
+    return [(setting, model) for model, setting in named.items() if model != 'test']
+
+
+def _level(level: str) -> str:
+    return f'The {level} model of the AI account {HOME}'
 
 
 def refuse_to_start_with_an_unpriced_model(settings: Settings) -> None:
-    """Stops at the start, in one sentence, when a model Marcel is set to use has no price in the model
-    library's price list: the daily limits would count its replies as free (BE-16). The library's
+    """Stops at the start, in one sentence, when a model of the account the server's settings make has no price in
+    the model library's price list: the daily limits would count its replies as free (BE-16). The library's
     stand-in, `test`, costs nothing."""
     for setting, model in _models(settings):
         if not _priced(model):
@@ -134,7 +190,8 @@ def show_marcels_log() -> None:
     marcels.setLevel(logging.INFO)
     if not any(isinstance(handler, _ToStandardError) for handler in marcels.handlers):
         handler = _ToStandardError()
-        handler.setFormatter(logging.Formatter('%(levelname)s %(name)s: %(message)s'))
+        # A provider's error may quote the key it refused (hide_keys.py).
+        handler.setFormatter(WithoutKeys('%(levelname)s %(name)s: %(message)s'))
         marcels.addHandler(handler)
 
 
@@ -176,13 +233,13 @@ def assemble(
     *,
     toolsets: Sequence[AbstractToolset[MemberDeps]] = (),
     services: Sequence[KitService] = (),
-    side_chat_model: Model | str | None = None,
+    models: WhichModel | None = None,
 ) -> Backend:
     """Everything kept on disk lives in the data folder: the family, conversations, memory, and the
     key marcel-server signs its proofs to connection services with.
 
     `services`: the family's connection service, built with the kit, or none. Its tools are read at the start.
-    `side_chat_model`: the model side chats are answered by, given as an object; left out, the one in settings."""
+    `models`: says which model a member's work runs with; left out, the family's AI accounts say."""
     data = settings.data_dir
     family_file = data / 'family.json'
     if not family_file.exists():
@@ -203,6 +260,9 @@ def assemble(
     jobs = Jobs(data / MEMBERS, settings.timezone)
     conversations = MemberConversations(data / MEMBERS, two_copies=writes_its_own(settings.model))
     spending = SqliteSpendStore(data / 'spending.sqlite')
+    own = OwnSettings(data / MEMBERS, family, ZoneInfo(settings.timezone))
+    if models is None:
+        models = Models(FamilyAI.with_settings(settings), with_keys(settings.secrets_file), own.model)
     agent = build_agent(
         settings,
         memory_store=memory_store(data / MEMBERS),
@@ -213,13 +273,13 @@ def assemble(
             *([OfferConnections(services)] if services else []),
             # A goal for a helper with one connection's steps, such as the browser's (MAR-278).
             # Without a service it offers nothing.
-            HelpWithTasks(services, settings, spending),
+            HelpWithTasks(services, settings, spending, models),
         ],
         kept=Kept(jobs=jobs, conversations=conversations, spending=spending),
+        models=models,
     )
-    own = OwnSettings(data / MEMBERS, family, ZoneInfo(settings.timezone))
     push = Push(PushAddresses(data / 'push.json'), apple_push(settings), own, family.now)
-    drawings = AvatarDrawings.of(settings, data / MEMBERS, family.now, spending)
+    drawings = AvatarDrawings.of(settings, data / MEMBERS, family.now, spending, models)
     sidekicks = Sidekicks.of(settings, Projects(data / MEMBERS, family.now), spending)
     backups = BackupWatch(
         backups=settings.backup_dir,
@@ -232,8 +292,7 @@ def assemble(
         answering=Answering(
             agent,
             settings.max_seconds_per_turn,
-            side_chat_model=settings.side_chat_model if side_chat_model is None else side_chat_model,
-            job_model=settings.job_model,
+            models=models,
             jobs=jobs,
             backups=backups,
             tasks_told=data / TASKS_TOLD,
