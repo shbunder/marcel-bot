@@ -262,6 +262,41 @@ final class LinkTests: XCTestCase {
         }
     }
 
+    /// Whatever the server sends, the app stays up: a number too large for a whole number once ended it.
+    func testANumberThatFitsNoWholeNumberIsAnsweredAndNeverStopsTheApp() async {
+        mac()
+        let link = await marcel.link()
+        await begin(link)
+        let odd = [#""from_line":1e300"#, #""lines":1e300"#, #""from_line":-1e300,"lines":-1e300"#,
+                   #""from_line":99999999999999999999999999"#, #""from_line":9223372036854775808"#,
+                   #""lines":2.7"#, #""from_line":"three""#, #""from_line":null"#]
+        for (number, part) in odd.enumerated() {
+            call(link, 80 + number, "read_file", #"{"folder":"fld_garden","path":"quote.txt",\#(part)}"#)
+            let answer = await link.answer(to: 80 + number)
+            XCTAssertNotNil(answer["result"], part)
+        }
+        call(link, 99, "read_file", #"{"folder":"fld_garden","path":"quote.txt","lines":2.7}"#)
+        let nearest = structured(await link.answer(to: 99))
+        XCTAssertEqual(nearest["lines"] as? Int, 2, "2.7 asks for the nearest whole number, 3; the file has two lines")
+        call(link, 100, "list_folders")
+        let after = structured(await link.answer(to: 100))
+        XCTAssertNotNil(after["folders"], "the link still answers")
+    }
+
+    func testANumberFromTheServerBecomesTheNearestWholeNumberThatFits() {
+        XCTAssertEqual(DeviceTools.whole(.int(7)), 7)
+        XCTAssertEqual(DeviceTools.whole(.double(2.7)), 3)
+        XCTAssertEqual(DeviceTools.whole(.double(-2.2)), -2)
+        XCTAssertEqual(DeviceTools.whole(.double(1e300)), Int.max)
+        XCTAssertEqual(DeviceTools.whole(.double(-1e300)), Int.min)
+        XCTAssertEqual(DeviceTools.whole(.double(.infinity)), Int.max)
+        XCTAssertEqual(DeviceTools.whole(.double(-.infinity)), Int.min)
+        XCTAssertEqual(DeviceTools.whole(.double(9_223_372_036_854_775_808)), Int.max)
+        XCTAssertNil(DeviceTools.whole(.double(.nan)))
+        XCTAssertNil(DeviceTools.whole(.string("three")))
+        XCTAssertNil(DeviceTools.whole(nil))
+    }
+
     func testWhenTheLentFoldersChangeTheDeviceSaysSo() async {
         let device = mac()
         let link = await marcel.link()

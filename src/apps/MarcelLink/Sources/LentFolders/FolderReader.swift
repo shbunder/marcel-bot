@@ -149,7 +149,7 @@ public struct FolderReader: Sendable {
         let wanted = words.lowercased()
         guard !wanted.isEmpty else { return Found(found: [], more: false) }
         let until = now().addingTimeInterval(patience)
-        let top = path.split(separator: "/").joined(separator: "/")
+        let top = Paths.parts(path).joined(separator: "/")
         var found: [Line] = []
         var bytes = 0
         // Where the search is: each folder it is in, with the names in it and how far it got. A folder's own content
@@ -214,12 +214,14 @@ public struct FolderReader: Sendable {
     /// holds no secret anywhere on its whole path, is on this Mac, and is of the kind that was asked for.
     func open(_ id: String, _ path: String, as kind: Kind) throws -> Opened {
         guard let lent = folders().first(where: { $0.id == id }) else { throw Refused.notLent }
-        // As it was asked: no way up, no whole path, nothing a file name cannot hold.
-        guard !path.hasPrefix("/"), !path.contains("\0") else { throw Refused.leavesTheFolder }
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        guard !parts.contains(".."), !parts.contains(".") else { throw Refused.leavesTheFolder }
-        guard let root = lent.url.flatMap({ Self.real($0.path) }) else { throw Refused.folderGone(lent.name) }
-        let asked = parts.isEmpty ? root : root + "/" + parts.joined(separator: "/")
+        // As it was asked: no way up, no whole path, nothing a file name cannot hold. By its bytes (`Paths`).
+        guard path.utf8.first != Paths.slash, !path.utf8.contains(0) else { throw Refused.leavesTheFolder }
+        let parts = Paths.parts(path)
+        guard !parts.contains(where: Paths.isDots) else { throw Refused.leavesTheFolder }
+        Self.neverFetch()
+        // Where the folder is, in the form the Mac itself gives for what is open: the same form as for the file below.
+        guard let root = lent.url.flatMap({ Self.place(of: $0.path) }) else { throw Refused.folderGone(lent.name) }
+        let asked = parts.isEmpty ? root : (Paths.same(root, "/") ? "" : root) + "/" + parts.joined(separator: "/")
         // By its name, before anything is opened: a secret is not even touched.
         if Secrets.holdsSecrets(asked) { throw Refused.holdsSecrets }
         // Kept in iCloud and not here: opening it would fetch it.
@@ -231,13 +233,15 @@ public struct FolderReader: Sendable {
             switch errno {
             case ENOENT, ENOTDIR: throw Refused.notThere
             case ELOOP: throw Refused.leavesTheFolder
+            // It, or a folder on the way to it, is only in iCloud, and nothing is fetched (`neverFetch`).
+            case EDEADLK: throw Refused.notOnThisMac
             default: throw Refused.cannotBeRead
             }
         }
         do {
             // What was really opened, after every link on the way.
             guard let real = Self.path(of: descriptor) else { throw Refused.cannotBeRead }
-            guard real == root || real.hasPrefix(root + "/") else { throw Refused.leavesTheFolder }
+            guard Self.isInside(real, root) else { throw Refused.leavesTheFolder }
             if Secrets.holdsSecrets(real) { throw Refused.holdsSecrets }
             var about = stat()
             guard fstat(descriptor, &about) == 0 else { throw Refused.cannotBeRead }
@@ -255,6 +259,34 @@ public struct FolderReader: Sendable {
             close(descriptor)
             throw error
         }
+    }
+
+    /// A whole disk: everything on this Mac is inside it. macOS shows the same files at `/` and, without the system
+    /// itself, at `/System/Volumes/Data`; what is opened in either says it is at `/…`.
+    static let wholeDisks = ["/", "/System/Volumes/Data"] // not shown: places of macOS
+
+    /// Whether what was opened at `real` is the lent folder at `root` or inside it. Both in the Mac's own form, and
+    /// compared by their bytes.
+    static func isInside(_ real: String, _ root: String) -> Bool {
+        if wholeDisks.contains(where: { Paths.same($0, root) }) { return true }
+        return Paths.same(real, root) || Paths.begins(real, with: root + "/")
+    }
+
+    /// Where a folder is, as the Mac says of it once it is open; nil when it is not there or is no folder.
+    static func place(of path: String) -> String? {
+        let descriptor = Darwin.open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_DIRECTORY)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        return Self.path(of: descriptor)
+    }
+
+    /// From here on this thread fetches nothing that is only in iCloud: not the file that is asked for, and not a
+    /// folder on the way to it. Opening such a thing then fails, and the answer says it is not on this Mac.
+    static func neverFetch() {
+        #if os(macOS)
+        _ = setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD,
+                           IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+        #endif
     }
 
     /// The path with every link followed; nil when it is not there.

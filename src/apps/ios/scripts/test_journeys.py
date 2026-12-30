@@ -256,7 +256,7 @@ class Seeing(Steps):
 
 
 class TheApp(Steps):
-    def test_a_fresh_install_removes_it_first_and_starts_it_unlocked(self):
+    def test_a_fresh_install_removes_it_first_and_starts_it_unlocked_with_its_place_switch_on(self):
         phone, tester = self.phone_and_tester(WELCOME)
         tester.fresh_install("-MarcelPairingLink", "http://x/pair#c")
         self.assertEqual(
@@ -264,6 +264,9 @@ class TheApp(Steps):
             [
                 ["xcrun", "simctl", "uninstall", UDID, hands.BUNDLE_ID],
                 ["xcrun", "simctl", "install", UDID, hands.APP],
+                # "Say where this phone is" turned on, before the app first opens.
+                ["xcrun", "simctl", "spawn", UDID, "defaults", "write", hands.BUNDLE_ID, "MarcelSaysWhereItIs",
+                 "-bool", "YES"],
                 ["xcrun", "simctl", "launch", UDID, hands.BUNDLE_ID, "-MarcelNoLock", "-MarcelPairingLink",
                  "http://x/pair#c"],
             ],

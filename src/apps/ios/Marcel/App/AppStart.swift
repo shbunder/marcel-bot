@@ -56,12 +56,12 @@ struct AppStart {
         return AppStart(
             pairing: pairing,
             transport: {
-                KeepingTransport(pairing.transport(for: $0, phone: ThePhone()), copy: ConversationCopyFile(paired: $0))
+                KeepingTransport(pairing.transport(for: $0, phone: ThePhone.behindItsSwitch), copy: ConversationCopyFile(paired: $0))
             },
             connections: { pairing.connections(for: $0) },
             assistant: { pairing.assistant(for: $0) },
             sideChats: { pairing.sideChats(for: $0) },
-            sideTransport: { backend, id in pairing.transport(for: backend, phone: ThePhone()).sideChat(id) },
+            sideTransport: { backend, id in pairing.transport(for: backend, phone: ThePhone.behindItsSwitch).sideChat(id) },
             unsent: UserDefaultsUnsentStore(),
             sideUnsent: UserDefaultsSideUnsentStores(),
             devices: { pairing.devices(for: $0) },

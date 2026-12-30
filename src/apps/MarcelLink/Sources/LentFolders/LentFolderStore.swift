@@ -138,7 +138,7 @@ public final class LentFolderStore: @unchecked Sendable {
 
     /// What a real path on this Mac is, when it is more than a folder among others.
     public static func whole(_ path: String) -> WholePlace? {
-        let parts = path.split(separator: "/").map(String.init)
+        let parts = Paths.parts(path)
         let users = "Users", shared = "Shared", disks = "Volumes" // not shown: names of folders of macOS
         let data = ["System", "Volumes", "Data"] // not shown: names of folders of macOS
         switch parts.count {

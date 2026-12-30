@@ -26,24 +26,37 @@ The Mac checks every request itself, whatever the server asks.
 
 - Nothing outside the folder, also not through a link inside it. This is checked on the file that was really
   opened, not on its name before opening.
-- Nothing in the usual places for keys. The contract names `.env*`, private keys, `.ssh` and `.git/config`. The
-  Mac also skips these, because they are of the same kind:
-  - the folders `.gnupg`, `.aws`, `.kube`, `.docker` and `Keychains`;
-  - the files `.netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `.pgpass` and `.htpasswd`;
-  - files that end in `.pem`, `.key`, `.p12`, `.pfx`, `.p8`, `.ppk`, `.jks`, `.keystore` or `.kdbx`;
-  - everything in the `Library` folder of somebody's home, where apps keep their own sign-ins. Two folders in it
-    are not skipped, because they hold the member's own documents: `Mobile Documents` (iCloud Drive) and
-    `CloudStorage` (Dropbox, Google Drive, OneDrive). Inside those two the names above are still skipped;
+- Nothing in the usual places for keys. The contract names `.env` files, private keys, `.ssh`, `.git/config` and
+  the server's own folders. In full, the Mac skips:
+  - a name that starts with `.env` or ends in `.env`, such as `.env.local` and `secrets.env`;
+  - private keys by their name: `id_rsa`, `id_ed25519`, `id_ecdsa`, `id_dsa`, and files that end in `.pem`, `.key`,
+    `.p12`, `.pfx`, `.p8`, `.ppk`, `.jks`, `.keystore` or `.kdbx`;
+  - the folders `.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.azure`, `.terraform.d` and `Keychains`;
+  - the files `.netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd` and `.vault-token`;
+  - `.git/config`, `.config/gh`, `.config/gcloud`, `.cargo/credentials` and `.cargo/credentials.toml`;
+  - `.zsh_history` and `.bash_history`: what was typed in a terminal, passwords among it;
+  - **Marcel's own server**, which may run on the Mac that lends: every folder whose name starts with `.marcel`,
+    a folder that starts with `marcel` inside `.config`, and one that starts with `marcel` and ends in `-backups`.
+    They hold every member's conversations, the copies of them, and that computer's keys;
+  - everything in the `Library` folder of somebody's home, where apps keep their own sign-ins, wherever that home
+    stands: on this disk, on an old Mac's disk, in a copy of a disk. Two folders in it are not skipped, because
+    they hold the member's own documents: `Mobile Documents` (iCloud Drive) and `CloudStorage` (Dropbox, Google
+    Drive, OneDrive). Inside those two the names above are still skipped;
   - any file that starts as a private key, under whatever name.
 - **This goes by names and places only.** Everything else in a lent folder can be read, also a password that
   somebody wrote in a document. The app says so where a folder is lent.
 - Names are compared without capitals, so `.ENV` and `ID_RSA` are skipped like `.env` and `id_rsa`.
+- A path is cut and compared by its bytes. Swift's own letters would join an accent at the start of a name to the
+  slash before it, and then miss where one name ends and the next begins.
+- A number from the server that fits no whole number, such as 1e300, is taken as the largest there is. Nothing the
+  server sends stops the app.
 - A skipped file's **name** shows in the list of its folder. Its content is never read, and a search never finds a
   line of it.
-- A file or folder that is only in iCloud is not fetched. The answer says it is not on this Mac. With a folder
-  in iCloud Drive this happens every day.
+- A file or folder that is only in iCloud is not fetched, also not a folder on the way to what was asked. The
+  answer says it is not on this Mac. With a folder in iCloud Drive this happens every day.
 - A folder that is itself one of those places, such as `.ssh`, cannot be lent at all.
-- A whole home folder or a whole disk can be lent, but the app asks once first.
+- A whole home folder or a whole disk can be lent, but the app asks once first. The places above stay skipped in
+  it.
 
 A folder that was taken back is gone at once, also for a request that is under way. A Mac that is signed out takes
 every folder back: whoever signs in next lends their own.

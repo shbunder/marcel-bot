@@ -293,6 +293,104 @@ final class FolderReaderTests: XCTestCase {
         }
     }
 
+    // MARK: Found in the review of step 4
+
+    /// The page offers to lend a whole disk, so a whole disk gives what is on it.
+    func testAWholeDiskThatWasLentGivesWhatIsOnIt() throws {
+        folders.now = [LentFolder(id: "fld_disk", name: "Macintosh HD", url: URL(fileURLWithPath: "/")),
+                       // Where macOS keeps everything that is not the system itself. What is opened there says
+                       // it is at `/…`, not at `/System/Volumes/Data/…`.
+                       LentFolder(id: "fld_data", name: "Data", url: URL(fileURLWithPath: "/System/Volumes/Data"))]
+        XCTAssertTrue(try reader.listFiles(folder: "fld_disk").entries.map(\.name).contains("usr"))
+        XCTAssertTrue(try reader.listFiles(folder: "fld_disk", path: "usr/share/dict").entries.map(\.name)
+            .contains("README"))
+        XCTAssertEqual(try reader.readFile(folder: "fld_disk", path: "usr/share/dict/README", lines: 1).lines, 1)
+        XCTAssertEqual(try reader.readFile(folder: "fld_data", path: "private/etc/hosts", lines: 1).lines, 1)
+        // The usual places for keys stay refused, by their name, before anything is opened.
+        for id in ["fld_disk", "fld_data"] {
+            for path in ["Users/nobody-here/Library/Preferences/x.plist", "Users/nobody-here/.ssh/id_ed25519",
+                         "private/etc/ssl/private/server.key"] {
+                XCTAssertEqual(refusal { try reader.readFile(folder: id, path: path) }, .holdsSecrets, "\(id) \(path)")
+            }
+            XCTAssertEqual(refusal { try reader.readFile(folder: id, path: "../etc/hosts") }, .leavesTheFolder, id)
+        }
+    }
+
+    /// Another disk may hold a whole home folder: an old Mac's disk, a clone, a backup.
+    func testALibraryInAHomeIsRefusedWhereverItStands() {
+        for path in ["/Volumes/Old/Users/x/Library/Messages/chat.db", "/Volumes/Old/Users/x/Library",
+                     "/Volumes/Backup/2026-12-30/clone/Users/x/Library/Cookies/Cookies.binarycookies",
+                     "/System/Volumes/Data/Users/x/Library/Mail/V10", "/Volumes/Old/USERS/x/LIBRARY/Keychains"] {
+            XCTAssertTrue(Secrets.holdsSecrets(path), path)
+        }
+        // The member's cloud documents there are documents like any other, the usual names in them aside.
+        for path in ["/Volumes/Old/Users/x/Library/Mobile Documents/com~apple~CloudDocs/notes.txt",
+                     "/System/Volumes/Data/Users/x/Library/CloudStorage/Dropbox/notes.txt"] {
+            XCTAssertFalse(Secrets.holdsSecrets(path), path)
+        }
+        XCTAssertTrue(Secrets.holdsSecrets("/Volumes/Old/Users/x/Library/Mobile Documents/com~apple~CloudDocs/.env"))
+        // Not a home's Library: a folder of that name elsewhere, or the disk's own.
+        for path in ["/Users/x/Documents/Library/books.txt", "/Volumes/Old/Library/Fonts/a.ttf",
+                     "/Volumes/Old/Users/Library.txt", "/Volumes/Old/Users/x/Documents/notes.txt"] {
+            XCTAssertFalse(Secrets.holdsSecrets(path), path)
+        }
+    }
+
+    /// Keys the first list did not know: Marcel's own server among them, which may run on the Mac that lends.
+    func testMoreOfTheUsualPlacesForKeys() throws {
+        let secret = [
+            // A name that ends in `.env`, as the server's own key file does.
+            "secrets.env", "prod.env", "deploy/Staging.ENV",
+            // Marcel's own server: every member's conversations, their copies, and this computer's keys.
+            ".marcel-bot/members/tess/conversation.json", ".marcel-bot-test/family.json", ".marcel/data.sqlite",
+            ".Marcel-Bot/family.json", "marcel-bot-backups/2026-12-30.tar", "marcel-bot-test-backups/a.tar",
+            ".config/marcel-bot/settings.json", ".config/marcel-bot-test/notes.txt",
+            // Sign-ins other programs keep.
+            ".config/gh/hosts.yml", ".config/gcloud/credentials.db", ".CONFIG/GH/hosts.yml", ".azure/accessTokens.json",
+            ".terraform.d/credentials.tfrc.json", ".vault-token", ".cargo/credentials", ".cargo/credentials.toml",
+            // What was typed in a terminal, passwords among it.
+            ".zsh_history", ".bash_history",
+        ]
+        for path in secret {
+            XCTAssertTrue(Secrets.holdsSecrets("/Users/x/" + path), path)
+            try write("TOKEN=hunter2\n", path)
+            XCTAssertEqual(refusal { try reader.readFile(folder: "fld_garden", path: path) }, .holdsSecrets, path)
+        }
+        XCTAssertEqual(try reader.searchFiles(folder: "fld_garden", words: "hunter2").found, [], "nothing of them is found")
+        // What only looks like them is read.
+        for path in ["environment.env.txt", "envelope.txt", ".config/ghostty/config", ".config/git/ignore",
+                     ".cargo/registry/index.txt", "Developer/marcel-bot/README.md", "marcel-notes/backups.txt",
+                     "history.txt", ".config/fish/fish_variables"] {
+            XCTAssertFalse(Secrets.holdsSecrets("/Users/x/" + path), path)
+        }
+    }
+
+    /// An accent at the start of a name joins the slash before it into one letter for Swift. A path is cut and
+    /// compared by its bytes, so such a name is a name like any other.
+    func testANameThatBeginsWithAnAccentIsCutAtItsSlashLikeAnyOther() throws {
+        let odd = "\u{0301}k"
+        XCTAssertEqual(("a/" + odd).split(separator: "/").count, 1, "what Swift's own cutting makes of it")
+        XCTAssertTrue(Secrets.holdsSecrets("/a/.ssh/" + odd))
+        XCTAssertTrue(Secrets.holdsSecrets("/Users/x/Library/" + odd))
+        XCTAssertTrue(Secrets.holdsSecrets("/a/.git/config/" + odd))
+        XCTAssertFalse(Secrets.holdsSecrets("/Users/x/Documents/" + odd))
+        try write("key\n", ".ssh/" + odd)
+        XCTAssertEqual(refusal { try reader.readFile(folder: "fld_garden", path: ".ssh/" + odd) }, .holdsSecrets)
+        XCTAssertEqual(try reader.searchFiles(folder: "fld_garden", words: "key").found, [])
+        // An ordinary file whose name begins so is read, listed and found.
+        try write("plain words\n", "notes/" + odd)
+        try write("top words\n", odd)
+        XCTAssertEqual(try reader.readFile(folder: "fld_garden", path: "notes/" + odd).text, "plain words\n")
+        XCTAssertEqual(try reader.readFile(folder: "fld_garden", path: odd).text, "top words\n")
+        XCTAssertEqual(try reader.listFiles(folder: "fld_garden", path: "notes").entries.map(\.name), [odd])
+        XCTAssertEqual(try reader.searchFiles(folder: "fld_garden", words: "plain words").found.map(\.path),
+                       ["notes/" + odd])
+        // A whole path and a way up stay what they are with such a name behind them.
+        XCTAssertEqual(refusal { try reader.readFile(folder: "fld_garden", path: "/" + odd) }, .leavesTheFolder)
+        XCTAssertEqual(refusal { try reader.readFile(folder: "fld_garden", path: "../" + odd) }, .leavesTheFolder)
+        XCTAssertEqual(refusal { try reader.readFile(folder: "fld_garden", path: "notes/../" + odd) }, .leavesTheFolder)
+    }
+
     func testWhatAppsKeepInAHomesLibraryIsSecretAlsoWhenTheHomeFolderWasLent() {
         XCTAssertTrue(Secrets.holdsSecrets("/Users/ann/Library/Application Support/Marcel/sign-in"))
         XCTAssertTrue(Secrets.holdsSecrets("/Users/ann/Library"))

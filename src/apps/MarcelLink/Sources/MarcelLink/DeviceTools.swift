@@ -190,9 +190,14 @@ public enum DeviceTools {
         arguments[name]?.stringValue ?? ""
     }
 
-    private static func whole(_ arguments: [String: Value], _ name: String) -> Int? {
-        if let whole = arguments[name]?.intValue { return whole }
-        return arguments[name]?.doubleValue.map { Int($0) }
+    private static func whole(_ arguments: [String: Value], _ name: String) -> Int? { whole(arguments[name]) }
+
+    /// A number from the server as a whole number: the nearest one, and the largest or smallest there is for one
+    /// that fits none. Nil for what is no number. Whatever the server sends, nothing here stops the app.
+    static func whole(_ value: Value?) -> Int? {
+        if let whole = value?.intValue { return whole }
+        guard let number = value?.doubleValue, !number.isNaN else { return nil }
+        return Int(exactly: number.rounded()) ?? (number < 0 ? Int.min : Int.max)
     }
 
     private static func schema(_ properties: [String: String], required: [String]) -> Value {

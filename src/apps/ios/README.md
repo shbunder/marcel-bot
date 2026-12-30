@@ -297,7 +297,8 @@ and the welcome screen says that Marcel's server could not be told. The app
 also goes back there by itself when the backend no longer knows the phone's token.
 
 **Where the phone is (LOC-1).** Marcel can ask the phone where it is, when a question needs it ("the weather
-here"). The turn ends with that question; the app asks iOS (the first time, iOS asks the member's permission), and
+here"), while the member has "Say where this phone is" turned on (see below). The turn ends with that question; the
+app asks iOS, and
 sends the answer as the next turn, so the member sees one reply. The answer is the town, the position to about a
 kilometre and the time zone. It does not include the street. The app does not store the position or follow it in the
 background. Without permission, or without a position within 10 seconds, the answer says so. `PhoneLocator` asks iOS;
@@ -317,8 +318,9 @@ or the server itself asks, without a conversation.
   never under 1000.
 - When iOS does not allow it, or no position comes, the answer is one sentence that says so.
 
-The older way above, inside a conversation, does not look at this switch: there iOS still asks the first time
-Marcel asks.
+The older way above, inside a conversation, follows the same switch (`BehindThePlaceSwitch`). While it is off the
+phone is not asked at all, so iOS shows no question, and Marcel hears that its owner has it turned off and where to
+turn it on, so it can say so.
 
 `PlaceSwitch` keeps the switch, `PhoneLocator.place()` asks iOS, and `../MarcelLink` keeps the link.
 

@@ -123,6 +123,8 @@ final class LentFolderStoreTests: XCTestCase {
         XCTAssertNil(LentFolderStore.whole("/Users/ann/Documents/Garden plans"))
         XCTAssertNil(LentFolderStore.whole("/Volumes/Backup/Photos"))
         XCTAssertNil(LentFolderStore.whole("/Users/Shared/Garden"))
+        // A name that begins with an accent is a name: the folder is not taken for a whole home.
+        XCTAssertNil(LentFolderStore.whole("/Users/ann/\u{0301}k"))
     }
 
     func testAsLentItSaysWhatAFolderOnThisMacIs() throws {
