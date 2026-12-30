@@ -100,6 +100,7 @@ def test_a_phone_that_pairs_is_told_who_it_belongs_to(marcel: AppDriver) -> None
         'token': answer['token'],
         'member': {'id': 'cas', 'name': 'Cas', 'role': 'member'},
         'assistant': {'name': 'Marcel', 'tone': 'plain', 'avatar': None},
+        'device': {'id': answer['device']['id'], 'name': 'iPhone', 'kind': 'iphone'},
     }
     # A conversation of its own: Ann and Ben have each been heard once already.
     assert marcel.say_with(answer['token'], 'Hello') == 'Heard 1. Last: Hello'

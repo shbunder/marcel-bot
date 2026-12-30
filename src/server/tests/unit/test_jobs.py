@@ -381,17 +381,6 @@ def test_what_the_phone_is_to_be_told_is_kept_until_it_is_told_whatever_else_cha
     assert {job.instruction for job in again.of('ann')} == {'Daily.'}
 
 
-def test_a_job_list_kept_before_it_said_what_the_phone_is_to_be_told_is_still_read(members: Path) -> None:
-    (members / 'ann').mkdir()
-    old = {'jobs': [], 'outcomes': [{'id': 'run-1', 'instruction': 'Old.', 'text': 'Done.'}]}
-    (members / 'ann' / 'jobs.json').write_text(json.dumps(old))
-
-    jobs = jobs_in(members)
-
-    assert jobs.outcomes('ann') == [Outcome('run-1', 'Old.', 'Done.')]
-    assert jobs.phone_waits('ann') == {}
-
-
 def test_a_member_with_only_something_to_tell_still_counts(members: Path) -> None:
     jobs = jobs_in(members)
     once = jobs.add('ann', 'Once.', datetime(2026, 12, 15, 10, 0), 'once')
@@ -400,17 +389,6 @@ def test_a_member_with_only_something_to_tell_still_counts(members: Path) -> Non
     assert jobs.of('ann') == []
     assert jobs.members() == ['ann']
     assert jobs.due_of('ann') == []
-
-
-def test_a_job_list_kept_before_jobs_had_outcomes_is_still_read(members: Path) -> None:
-    (members / 'ann').mkdir()
-    old = [{'id': 'job-abc123', 'instruction': 'Old.', 'at': '2026-12-16T08:00', 'repeat': 'weekly'}]
-    (members / 'ann' / 'jobs.json').write_text(json.dumps(old))
-
-    jobs = jobs_in(members)
-
-    assert jobs.of('ann') == [Job('job-abc123', 'Old.', datetime(2026, 12, 16, 8, 0), 'weekly')]
-    assert jobs.outcomes('ann') == []
 
 
 @pytest.mark.parametrize(

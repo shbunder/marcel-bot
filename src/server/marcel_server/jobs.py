@@ -191,9 +191,6 @@ class Jobs:
             return [], [], {}
         try:
             read = json.loads(kept.read_text())
-            # Kept as a bare list of jobs before JOB-2.
-            if isinstance(read, list):
-                read = {'jobs': read, 'outcomes': []}
             jobs = [
                 Job(
                     id=job['id'],
@@ -205,8 +202,7 @@ class Jobs:
                 for job in read['jobs']
             ]
             outcomes = [Outcome(told['id'], told['instruction'], told['text']) for told in read['outcomes']]
-            # Not kept before MAR-73.
-            phone = dict(read.get('phone', {}))
+            phone = dict(read['phone'])
         except (OSError, ValueError, KeyError, TypeError) as error:
             whose = 'the family' if member_id == FAMILY else member_id
             raise UnreadableJobsError(f"{whose}'s jobs cannot be read") from error

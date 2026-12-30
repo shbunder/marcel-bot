@@ -45,8 +45,8 @@ from marcel_server.summaries import writes_its_own
 from marcel_server.turns import Turn
 
 FAMILY = (
-    Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-app-token')),), None),
-    Member('ben', 'Ben', 'member', (Phone('1', hash_token('ben-app-token')),), Decimal('2.50')),
+    Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-app-token'), device='dev_ann1'),), None),
+    Member('ben', 'Ben', 'member', (Phone('1', hash_token('ben-app-token'), device='dev_ben1'),), Decimal('2.50')),
 )
 
 
@@ -552,6 +552,8 @@ def start_marcel(
             tasks_told=Path(tempfile.mkdtemp()) / 'tasks-told.json',
             look_at_tasks_every=None,
             get_the_app=settings.get_the_app,
+            public_url=settings.public_url,
+            devices_seen=family.path.with_name('devices-seen.json'),
             cut_off_shown_within=CUT_OFF_SHOWN_WITHIN,
             # A test looks itself, with `look_at_the_cut_offs`.
             look_at_cut_offs_every=None,

@@ -466,7 +466,8 @@ def test_the_command_writes_the_members_folder_in_the_familys_time_zone_and_says
     (ann / 'work').mkdir(parents=True)
     (ann / 'work' / 'plan.txt').write_text('buy bread')
     (data / 'family.json').write_text(
-        '[{"id": "ann", "name": "Ann", "role": "owner", "token_sha256": "x", "connections_token": "y"}]'
+        '[{"id": "ann", "name": "Ann", "role": "owner", "phones": [], "connections_token": "y", '
+        '"assistant": {"name": "Marcel", "tone": "plain", "avatar": null}}]'
     )
 
     async def kept() -> None:
@@ -510,7 +511,8 @@ def test_the_command_refuses_a_folder_in_the_data_folder(tmp_path: Path, monkeyp
     data = tmp_path / 'data'
     data.mkdir()
     (data / 'family.json').write_text(
-        '[{"id": "ann", "name": "Ann", "role": "owner", "token_sha256": "x", "connections_token": "y"}]'
+        '[{"id": "ann", "name": "Ann", "role": "owner", "phones": [], "connections_token": "y", '
+        '"assistant": {"name": "Marcel", "tone": "plain", "avatar": null}}]'
     )
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data))
 

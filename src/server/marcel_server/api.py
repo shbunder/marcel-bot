@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Annotated, Any, NotRequired, TypedDict
+from urllib.parse import parse_qs
 
 from ag_ui.core import AssistantMessage, RunAgentInput, TextInputContent, ToolMessage, UserMessage
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
@@ -20,7 +21,7 @@ from pydantic_ai.messages import ToolCallPart
 from pydantic_ai.models import Model
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from marcel_server import attachments, history, pairing_page
 from marcel_server.agent import MarcelAgent, MemberDeps
@@ -41,8 +42,9 @@ from marcel_server.conversations import page_of as conversations_page
 from marcel_server.cut_off import LOOK_EVERY as CUT_OFFS_EVERY
 from marcel_server.cut_off import SHOWN_WITHIN, CutOffTurns
 from marcel_server.cut_off import Said as Typed
+from marcel_server.devices import INTERVAL, LASTS, Approved, Seen, SignInRequests, TooManyWaitError, WrongCodes
 from marcel_server.errors import PlainAdapter, TookTooLongError, questions_answered, questions_said_yes
-from marcel_server.family import FamilyFile, Member, hash_token
+from marcel_server.family import FamilyFile, Kind, Member, Phone, device_named, hash_token
 from marcel_server.files import folder_of
 from marcel_server.introduction import introduce, words
 from marcel_server.job_runs import JobRuns, owes_an_answer, running_every
@@ -85,9 +87,22 @@ async def _in_their_language(request: Request, error: Exception) -> Response:
     return JSONResponse({'detail': detail}, status_code=error.status_code, headers=error.headers)
 
 
+class _DeviceNamed(BaseModel):
+    """What a device says of itself when it signs in. Checked by `device_named`."""
+
+    name: str = Field(max_length=200)
+    kind: str = Field(max_length=20)
+
+
 class _PairingRequest(BaseModel):
     # Anyone on the internet can send this. A real code is 43 characters.
     code: str = Field(max_length=200)
+    # An app from before devices had a name sends none: it is an iPhone.
+    device: _DeviceNamed = _DeviceNamed(name='iPhone', kind='iphone')
+
+
+class _SignInAnswer(BaseModel):
+    approve: bool
 
 
 class _AssistantShown(TypedDict):
@@ -158,6 +173,11 @@ class Answering:
     # told, and how often what could not be told is tried again; None: not on its own (BE-7).
     cut_off_shown_within: float = field(default=SHOWN_WITHIN, kw_only=True)
     look_at_cut_offs_every: float | None = field(default=CUT_OFFS_EVERY, kw_only=True)
+    # The address the server is reached at from outside (MARCEL_PUBLIC_URL): what a new device's code to scan
+    # holds. Empty: the address the new device itself asked at.
+    public_url: str = field(default='', kw_only=True)
+    # The file that keeps when each device last asked something. None: not kept past a restart.
+    devices_seen: Path | None = field(default=None, kw_only=True)
 
 
 def create_app(
@@ -230,8 +250,10 @@ def create_app(
     # No generated API pages: this address is reachable from the internet through the tunnel.
     app = FastAPI(openapi_url=None, lifespan=lifespan, max_body_size=LARGEST_BODY)
     app.add_exception_handler(StarletteHTTPException, _in_their_language)
+    app.add_exception_handler(_OAuthError, _in_oauths_words)
     app.add_middleware(_SignInBeforeBody, family=family)
     app.include_router(_without_a_token(family, proofs, answering.get_the_app))
+    _know_the_devices(app, family, answering, cut_off.push.addresses)
     app.include_router(_own_assistant(family))
     app.include_router(_introduction(family, conversations, main_turns, services[0] if services else None))
     # Reachable from outside, so a test can wait for a turn the app no longer follows, run due jobs, or
@@ -243,7 +265,6 @@ def create_app(
     app.state.cut_off = cut_off
     app.include_router(_conversation(answering, family, conversations, main_turns, cut_off, services))
     app.include_router(_stopping(family, main_turns))
-    app.include_router(_this_phone(family, cut_off.push.addresses))
     app.include_router(_changes_stream(family, live))
     side = _SideChatDoor(family, conversations, cut_off)
     app.include_router(_side_chats(conversations, side))
@@ -251,6 +272,17 @@ def create_app(
     app.include_router(_connection_screens(family, services[0] if services else None))
     app.include_router(_inbox(family, conversations))
     return app
+
+
+def _know_the_devices(app: FastAPI, family: FamilyFile, answering: Answering, addresses: PushAddresses) -> None:
+    """Signing a next device in, the list of a member's devices, and signing one out (docs/contract.md)."""
+    seen = Seen(answering.devices_seen, family.now)
+    app.add_middleware(_NotesWhoAsked, seen=seen, family=family)
+    requests = SignInRequests(family.now)
+    app.include_router(_new_device(family, requests, answering))
+    app.include_router(_signing_in(family, requests, WrongCodes(family.now)))
+    app.include_router(_devices(family, addresses, seen))
+    app.include_router(_this_phone(family, addresses, seen))
 
 
 _NO_SERVICE = Said(
@@ -266,8 +298,35 @@ def _member_for(family: FamilyFile, credentials: HTTPAuthorizationCredentials | 
     return member
 
 
-_NO_TOKEN_NEEDED = frozenset({'/pair', '/health', '/.well-known/jwks.json'})
-"""The addresses of `_without_a_token`."""
+_NO_TOKEN_NEEDED = frozenset(
+    {'/pair', '/health', '/.well-known/jwks.json', '/sign-in', '/device_authorization', '/token'}
+)
+"""The addresses of `_without_a_token` and `_new_device`."""
+
+
+class _NotesWhoAsked:
+    """Notes when each device last asked something, for the list of devices: a request with an app token that was
+    answered, so the token was a known one. Not a redirect: that is given to anyone."""
+
+    def __init__(self, app: ASGIApp, seen: Seen, family: FamilyFile) -> None:
+        self._app = app
+        self._seen = seen
+        self._family = family
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] != 'http' or scope['path'] in _NO_TOKEN_NEEDED:
+            await self._app(scope, receive, send)
+            return
+
+        async def noting(message: Message) -> None:
+            if message['type'] == 'http.response.start' and message['status'] < 300:
+                credentials = await _bearer(Request(scope))
+                # Still known: a device that just signed itself out was answered too, and is to be forgotten.
+                if credentials is not None and self._family.phone(credentials.credentials) is not None:
+                    self._seen.now(hash_token(credentials.credentials))
+            await send(message)
+
+        await self._app(scope, receive, noting)
 
 
 class _SignInBeforeBody:
@@ -467,17 +526,226 @@ def _without_a_token(family: FamilyFile, proofs: Proofs, get_the_app: str) -> AP
     @door.post('/pair')
     async def pair(request: _PairingRequest) -> dict[str, object]:
         """A new phone hands in its one-time code and gets the app token it will use from then on."""
-        paired = family.pair(request.code)
+        name, kind = _device_named(request.device.name, request.device.kind, status=422)
+        paired = family.pair(request.code, name=name, kind=kind)
         if paired is None:
             raise HTTPException(status_code=404, detail='unknown, used or expired pairing code')
         member, app_token = paired
-        return {
-            'token': app_token,
-            'member': {'id': member.id, 'name': member.name, 'role': member.role},
-            'assistant': _assistant(member),
-        }
+        return {'token': app_token, **_signed_in(member)}
 
     return door
+
+
+def _device_named(name: object, kind: object, *, status: int) -> tuple[str, Kind]:
+    try:
+        return device_named(name, kind)
+    except ValueError as wrong:
+        raise HTTPException(status_code=status, detail=str(wrong)) from None
+
+
+def _signed_in(member: Member) -> dict[str, object]:
+    """What a device is told when it is let in: whose it is, their assistant, and what it is known by itself. It
+    is the member's newest device."""
+    return {
+        'member': {'id': member.id, 'name': member.name, 'role': member.role},
+        'assistant': _assistant(member),
+        'device': _device(member.phones[-1]),
+    }
+
+
+def _device(phone: Phone) -> dict[str, object]:
+    return {'id': phone.device, 'name': phone.name, 'kind': phone.kind}
+
+
+_LARGEST_FORM = 4096
+"""The most bytes a new device's form may be. Anyone on the internet can send one."""
+
+_DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
+_CLIENT = 'marcel-app'
+
+
+async def _form(request: Request) -> dict[str, str]:
+    """A form as a new device sends it, its fields by name. One larger than any real one is refused, unread when it
+    says its size; one that names another app than Marcel's is refused in OAuth's words."""
+    length = request.headers.get('content-length', '0')
+    body = b''
+    if not length.isdigit() or int(length) <= _LARGEST_FORM:
+        async for piece in request.stream():
+            body += piece
+            if len(body) > _LARGEST_FORM:
+                break
+        else:
+            fields = {name: values[0] for name, values in parse_qs(body.decode(errors='replace')).items()}
+            if fields.get('client_id') != _CLIENT:
+                raise _OAuthError('invalid_client')
+            return fields
+    raise HTTPException(status_code=413, detail='a form for signing in is at most 4096 bytes')
+
+
+class _OAuthError(Exception):
+    """A refusal to a new device, which reads OAuth's form: `{"error": "<code>"}` with 400 (RFC 6749, 5.2)."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+async def _in_oauths_words(_: Request, error: Exception) -> Response:
+    assert isinstance(error, _OAuthError)
+    return JSONResponse({'error': error.code}, status_code=400, headers={'Cache-Control': 'no-store'})
+
+
+def _new_device(family: FamilyFile, requests: SignInRequests, answering: Answering) -> APIRouter:
+    """What a device that is not signed in yet asks, to be let in by one of the member's that is (docs/contract.md,
+    "Signing in"): OAuth's device flow, RFC 8628."""
+    door = APIRouter()
+
+    @door.post('/device_authorization')
+    async def ask_to_sign_in(request: Request) -> Response:
+        """A new device asks for a code to show."""
+        fields = await _form(request)
+        try:
+            name, kind = device_named(fields.get('device_name'), fields.get('device_kind'))
+            device_code, user_code = requests.ask(name, kind)
+        except ValueError:
+            raise _OAuthError('invalid_request') from None
+        except TooManyWaitError:
+            raise _OAuthError('slow_down') from None
+        address = (answering.public_url or str(request.base_url)).removesuffix('/') + '/sign-in'
+        return JSONResponse(
+            {
+                'device_code': device_code,
+                'user_code': user_code,
+                'verification_uri': address,
+                'verification_uri_complete': f'{address}?user_code={user_code}',
+                'expires_in': int(LASTS.total_seconds()),
+                'interval': INTERVAL,
+            },
+            headers={'Cache-Control': 'no-store'},
+        )
+
+    @door.get('/sign-in')
+    async def code_scanned_outside_the_app(language: _InTheirLanguage) -> HTMLResponse:
+        """What a member sees who scans a new device's code with the camera: it is to be scanned inside the app."""
+        return HTMLResponse(pairing_page.sign_in_page(answering.get_the_app, language), headers=pairing_page.HEADERS)
+
+    @door.post('/token')
+    async def collect_the_token(request: Request) -> Response:
+        """The new device asks whether a member let it in yet. The yes brings its app token, once."""
+        fields = await _form(request)
+        if fields.get('grant_type') != _DEVICE_GRANT:
+            raise _OAuthError('unsupported_grant_type')
+        answer = requests.collect(fields.get('device_code', ''))
+        signed_in = (
+            family.sign_in(answer.member_id, name=answer.name, kind=answer.kind, let_in_by=answer.let_in_by)
+            if isinstance(answer, Approved)
+            else None
+        )
+        if signed_in is None:
+            # The device the yes was given on was signed out before the new one came back: it was let in by nobody.
+            raise _OAuthError(answer if isinstance(answer, str) else 'access_denied')
+        member, app_token = signed_in
+        return JSONResponse(
+            {'access_token': app_token, 'token_type': 'Bearer', **_signed_in(member)},
+            headers={'Cache-Control': 'no-store'},
+        )
+
+    return door
+
+
+_TOO_MANY_WRONG_CODES = Said(
+    'Too many wrong codes from this device. Try again in ten minutes.',
+    'Te veel verkeerde codes vanaf dit apparaat. Probeer het over tien minuten opnieuw.',
+)
+_NO_SUCH_CODE = Said(
+    'No device is waiting with that code. Look at the code on the new device again; it works for ten minutes.',
+    'Er wacht geen apparaat met die code. Kijk nog eens naar de code op het nieuwe apparaat; ze werkt tien minuten.',
+)
+
+
+def _signing_in(family: FamilyFile, requests: SignInRequests, wrong: WrongCodes) -> APIRouter:
+    """What a signed-in device asks to let a new device of the same member in: steps 3 and 4 of signing in."""
+    door = APIRouter()
+
+    def asking(credentials: HTTPAuthorizationCredentials | None) -> tuple[Member, str]:
+        member = _member_for(family, credentials)
+        device = _phone(credentials)
+        if wrong.closed_to(device):
+            raise HTTPException(status_code=429, detail=_TOO_MANY_WRONG_CODES)
+        return member, device
+
+    def no_such_code(device: str) -> HTTPException:
+        wrong.one_more(device)
+        return HTTPException(status_code=404, detail=_NO_SUCH_CODE)
+
+    @door.get('/sign-in-requests/{user_code}')
+    async def who_asks(user_code: str, credentials: _Credentials) -> dict[str, object]:
+        """The device that shows this code, for the member to recognise before they say yes."""
+        _, device = asking(credentials)
+        waiting = requests.waiting(user_code)
+        if waiting is None:
+            raise no_such_code(device)
+        return {
+            'device': {'name': waiting.name, 'kind': waiting.kind},
+            'asked_at': waiting.asked_at.isoformat(),
+        }
+
+    @door.post('/sign-in-requests/{user_code}', status_code=204)
+    async def answer(user_code: str, said: _SignInAnswer, credentials: _Credentials) -> Response:
+        """The member says yes or no. After a yes the new device is theirs, as soon as it asks again."""
+        member, device = asking(credentials)
+        if not requests.answer(user_code, member.id, device, approve=said.approve):
+            raise no_such_code(device)
+        return Response(status_code=204)
+
+    return door
+
+
+_NO_SUCH_DEVICE = Said('You have no such device.', 'Zo een apparaat heb je niet.')
+
+
+def _devices(family: FamilyFile, addresses: PushAddresses, seen: Seen) -> APIRouter:
+    """A member's own devices: the list, and signing one of them out (docs/contract.md, "Devices")."""
+    door = APIRouter()
+
+    @door.get('/devices')
+    async def listed(credentials: _Credentials) -> dict[str, list[dict[str, object]]]:
+        member = _member_for(family, credentials)
+        asks = _phone(credentials)
+        # The device that asks is seen now, in its own list too.
+        seen.now(asks)
+        return {
+            'devices': [
+                {
+                    **_device(phone),
+                    # A device is on while its link is open, and offers what it said over it. No device has one yet.
+                    'on': False,
+                    'seen_at': _seen_at(seen, phone),
+                    'this_one': phone.token_sha256 == asks,
+                    'offers': [],
+                }
+                for phone in member.phones
+            ]
+        }
+
+    @door.delete('/devices/{device}', status_code=204)
+    async def sign_out(device: str, credentials: _Credentials) -> Response:
+        """Its app token stops, and it is told nothing any more. The member's other devices stay."""
+        member = _member_for(family, credentials)
+        gone = family.sign_out(member.id, device)
+        if gone is None:
+            raise HTTPException(status_code=404, detail=_NO_SUCH_DEVICE)
+        addresses.forget_phone(gone.token_sha256)
+        seen.forget(gone.token_sha256)
+        return Response(status_code=204)
+
+    return door
+
+
+def _seen_at(seen: Seen, phone: Phone) -> str | None:
+    """When the device last asked something; before it asked anything, when it signed in."""
+    at = seen.at(phone.token_sha256) or phone.paired
+    return None if at is None else at.replace(microsecond=0).isoformat()
 
 
 def _own_assistant(family: FamilyFile) -> APIRouter:
@@ -1040,7 +1308,7 @@ def _conversation(
     return door
 
 
-def _this_phone(family: FamilyFile, addresses: PushAddresses) -> APIRouter:
+def _this_phone(family: FamilyFile, addresses: PushAddresses, seen: Seen) -> APIRouter:
     door = APIRouter()
 
     @door.delete('/phone', status_code=204)
@@ -1050,6 +1318,7 @@ def _this_phone(family: FamilyFile, addresses: PushAddresses) -> APIRouter:
         _member_for(family, credentials)
         phone = _phone(credentials)
         addresses.forget_phone(phone)
+        seen.forget(phone)
         family.disconnect(phone)
         return Response(status_code=204)
 

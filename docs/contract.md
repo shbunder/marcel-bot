@@ -34,12 +34,26 @@ Every next device is let in by a device that is signed in already. This is OAuth
 
 A code works once. Ten wrong codes from one device in ten minutes close steps 3 and 4 to it for ten minutes.
 
+What else holds:
+
+- `verification_uri` is `<address>/sign-in`. `GET /sign-in` (open) is a page for whoever scans the code with the
+  camera: it says to scan it inside the app.
+- A yes counts only while the device that gave it is still signed in. Otherwise the new device gets `access_denied`.
+- Other errors of steps 1 and 5, all `400` in the same form: `invalid_client` (`client_id` is not `marcel-app`),
+  `invalid_request` (no good `device_name` or `device_kind`), `unsupported_grant_type`. A `device_code` that is
+  unknown or used gets `expired_token`. `slow_down` also answers step 1 while 100 codes wait. A form of more than
+  4096 bytes gets `413`.
+- Steps 3 and 4 answer `404` for a code that is unknown, older than ten minutes or answered already, and `429` while
+  they are closed to the device.
+- The server forgets waiting codes when it starts again: the new device gets `expired_token` and asks again.
+- A time is in whole seconds, such as `2026-12-30T05:35:17+00:00`.
+
 ## Devices
 
 | Request | Answer |
 |---|---|
 | `GET /devices` | `{"devices": [{"id", "name", "kind", "on", "seen_at", "this_one", "offers": ["list_files", "list_folders"]}]}`, the member's own. `offers`: the names of the tools of the device's last `tools/list`, sorted, also while it is off |
-| `DELETE /devices/{id}` | Signs it out: its token stops and its link closes. `204` |
+| `DELETE /devices/{id}` | Signs it out: its token stops and its link closes. `204`; `404` for a device that is not the member's own |
 
 ## The link: what a device can do
 

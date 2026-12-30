@@ -362,14 +362,6 @@ def test_forgetting_a_phone_forgets_its_address_whatever_it_was_and_no_other(tmp
     assert _address_of(addresses, 'ann', 't2') == PushAddress(ANNS_IPAD, sandbox=False)
 
 
-def test_a_push_address_kept_before_phones_were_kept_one_by_one_still_reaches_the_phone(tmp_path: Path) -> None:
-    path = tmp_path / 'push.json'
-    path.write_text(json.dumps({'ann': {'address': ANNS_PHONE, 'sandbox': True, 'token_sha256': 't1'}}))
-
-    assert PushAddresses(path).of(_member('ann', token_sha256='t1')) == {'t1': SANDBOX}
-    assert PushAddresses(path).of(_member('bob', token_sha256='t1')) == {}
-
-
 def test_a_push_apple_took_for_one_phone_of_two_counts_as_told(tmp_path: Path) -> None:
     sent: list[str] = []
 
