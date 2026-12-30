@@ -290,6 +290,42 @@ final class ProjectsModelTests: XCTestCase {
         XCTAssertEqual(model.projects.first?.waiting, [])
     }
 
+    /// A Cancel failed and said why. Then the Mac came on and the work was done: the project no longer has that line,
+    /// and the sentence about it goes with it.
+    func testTheReasonOfAFailedCancelGoesWhenTheLineItIsAboutIsGone() async {
+        client.projects_ = [garden]
+        await model.reload()
+        client.fails = .outOfReach
+        await model.takeAway(garden.waiting[0], in: garden)
+        XCTAssertNotNil(model.cancelProblem("prj_garden"))
+        client.fails = nil
+
+        // Another change of the project keeps it: the line still waits.
+        var renamed = garden
+        renamed.name = "Garden 2027"
+        client.projects_ = [renamed]
+        await model.changed("prj_garden")
+        XCTAssertNotNil(model.cancelProblem("prj_garden"))
+
+        // The work was done: nothing waits, and nothing is said about a line that is not there.
+        var done = renamed
+        done.waiting = []
+        client.projects_ = [done]
+        await model.changed("prj_garden")
+        XCTAssertNil(model.cancelProblem("prj_garden"))
+
+        // The same when the whole list is loaded again.
+        client.projects_ = [garden]
+        await model.reload()
+        client.fails = .outOfReach
+        await model.takeAway(garden.waiting[0], in: garden)
+        XCTAssertNotNil(model.cancelProblem("prj_garden"))
+        client.fails = nil
+        client.projects_ = [done]
+        await model.reload()
+        XCTAssertNil(model.cancelProblem("prj_garden"))
+    }
+
     /// The cancel was lost on its way, but the work was done meanwhile: the server has nothing waiting. The project
     /// is asked for again, and nothing that no longer waits is put back.
     func testACancelThatFailsAsksForTheProjectAgainAndPutsNothingBackThatNoLongerWaits() async {

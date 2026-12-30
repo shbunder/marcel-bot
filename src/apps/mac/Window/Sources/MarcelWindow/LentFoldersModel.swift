@@ -64,28 +64,41 @@ public final class LentFoldersModel {
         return token == nil ? pretended : link.state
     }
 
+    /// What came of lending a folder, for whoever asked: the page "Lent folders", or the form that makes a project.
+    public enum Outcome: Equatable, Sendable {
+        /// Lent, under this id.
+        case lent(String)
+        /// A whole home folder or a whole disk: the page asks first (`asking`).
+        case asks
+        /// Not lent, and why, in one sentence.
+        case refused(String)
+    }
+
     /// The member chose a folder in the system's folder window. A whole home folder or a whole disk is not lent yet:
     /// the page asks first.
-    public func lend(_ chosen: URL) {
+    @discardableResult
+    public func lend(_ chosen: URL) -> Outcome {
         asking = nil
         do {
             if let whole = try store.whole(chosen) {
                 asking = Asking(folder: chosen, whole: whole)
                 problem = nil
-                return
+                return .asks
             }
         } catch {
-            problem = ((error as? LendRefused) ?? .notAllowed).sentence
-            return
+            let why = ((error as? LendRefused) ?? .notAllowed).sentence
+            problem = why
+            return .refused(why)
         }
-        reallyLend(chosen)
+        return reallyLend(chosen)
     }
 
     /// The member said yes to lending all of it.
-    public func lendAll(_ asked: Asking) {
-        guard asking == asked else { return }
+    @discardableResult
+    public func lendAll(_ asked: Asking) -> Outcome {
+        guard asking == asked else { return .asks }
         asking = nil
-        reallyLend(asked.folder)
+        return reallyLend(asked.folder)
     }
 
     /// The member closed the question: nothing is lent.
@@ -93,25 +106,24 @@ public final class LentFoldersModel {
         asking = nil
     }
 
-    private func reallyLend(_ chosen: URL) {
+    private func reallyLend(_ chosen: URL) -> Outcome {
+        defer { show() }
         do {
-            justLent = try store.lend(chosen).id
+            let lent = try store.lend(chosen)
             problem = nil
+            return .lent(lent.id)
         } catch {
-            problem = ((error as? LendRefused) ?? .notAllowed).sentence
+            let why = ((error as? LendRefused) ?? .notAllowed).sentence
+            problem = why
+            return .refused(why)
         }
-        show()
     }
 
-    /// The folder that was lent last, for whoever asked for it: the page that makes a project ticks it.
-    public private(set) var justLent: String?
-
-    /// That folder was taken note of.
-    public func tookNote() { justLent = nil }
-
     /// The system's folder window gave no folder, and not because the member closed it.
-    public func couldNotChoose() {
+    @discardableResult
+    public func couldNotChoose() -> Outcome {
         problem = LendRefused.notAllowed.sentence
+        return .refused(LendRefused.notAllowed.sentence)
     }
 
     /// From now on nothing in the folder is given, also not to a request that is under way.

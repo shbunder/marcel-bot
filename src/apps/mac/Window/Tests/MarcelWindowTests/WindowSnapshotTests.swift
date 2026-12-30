@@ -153,6 +153,24 @@ final class WindowSnapshotTests: XCTestCase {
                         size: MarcelWindow.smallest, variants: [.light], before: making)
     }
 
+    /// A folder chosen in the form was refused: the form says why, under its folders.
+    func testMakingAProjectWithAFolderThatWasRefused() async throws {
+        let phone = await signedIn(projects: true)
+        let form = try XCTUnwrap(MarcelWindow.newProject(for: phone.member))
+        let lent: [LentFolderStore.Lent] = [
+            .init(id: "fld_garden", name: "Garden plans", path: "/Users/sam/Documents/Garden plans", isThere: true),
+        ]
+        let said = NewProjectPage.take(.refused(LendRefused.holdsSecrets.sentence), form: form, lent: lent,
+                                       home: "/Users/sam")
+        let page = OnASheet {
+            NewProjectForm(model: form, folderProblem: said, chooseFolder: {}, made: { _ in })
+                .padding(28)
+                .frame(width: 520, alignment: .leading)
+        }
+        Snapshot.assert(page.environment(\.avatarsDrawnStill, true), named: "NewProjectFolderRefused",
+                        size: CGSize(width: 576, height: 640))
+    }
+
     func testANewProjectStartsWithAnAnimalNoOtherBotOfTheMemberHasAndThisMacsFolders() async throws {
         let phone = await signedIn(projects: true)
         let member = try XCTUnwrap(phone.member)
@@ -253,4 +271,14 @@ struct NeverAnswers: SignInService {
 
     func ask(at server: URL, device: ThisDevice) async throws -> SignInCode { Self.code }
     func collect(_ code: SignInCode, at server: URL) async throws -> SignInWait { .pending }
+}
+
+/// A page alone, on the window's own background, in light and in dark.
+private struct OnASheet<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        content.background(WindowLook.sheet(scheme))
+    }
 }

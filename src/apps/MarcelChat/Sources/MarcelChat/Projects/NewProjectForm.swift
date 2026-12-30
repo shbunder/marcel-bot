@@ -8,6 +8,8 @@ import SwiftUI
 /// animal is chosen.
 public struct NewProjectForm: View {
     @Bindable var model: NewProjectModel
+    /// Why the folder chosen here was not lent; said under the folders.
+    var folderProblem: String?
     /// Opens the system's folder window, to lend a folder that is not lent yet. Nil where no folder can be chosen.
     var chooseFolder: (() -> Void)?
     /// Told the project once it is made.
@@ -17,8 +19,10 @@ public struct NewProjectForm: View {
     @FocusState private var inName: Bool
     @Environment(\.colorScheme) private var scheme
 
-    public init(model: NewProjectModel, chooseFolder: (() -> Void)? = nil, made: @escaping (Project) -> Void) {
+    public init(model: NewProjectModel, folderProblem: String? = nil, chooseFolder: (() -> Void)? = nil,
+                made: @escaping (Project) -> Void) {
         self.model = model
+        self.folderProblem = folderProblem
         self.chooseFolder = chooseFolder
         self.made = made
     }
@@ -101,6 +105,7 @@ public struct NewProjectForm: View {
                     FolderTick(folder: folder, isOn: model.chosen.contains(folder.id)) { model.toggle(folder.id) }
                 }
             }
+            if let folderProblem { WarningBox(text: folderProblem) }
             Text(Self.aboutFolders)
                 .font(.subheadline)
                 .foregroundStyle(Neutral.quiet(scheme).color)

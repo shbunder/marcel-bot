@@ -91,8 +91,9 @@ The plus in the strip opens one form, with no list beside it:
   sidekicks has, with a name of its own. "Another animal" opens the fifteen. The name follows the animal until you
   type one. The sidekick talks the way your Marcel does.
 - **Folders from this Mac**: the ones you lent, to tick. "Choose another folder…" opens macOS's folder window; the
-  folder you choose there is lent by that, and ticked. The sidekick reads only the folders you tick, and cannot
-  change anything in them. A project can also have none.
+  folder you choose there is lent by that, and ticked. A folder you lent on "Lent folders" is in the list without a
+  tick. A folder that cannot be lent says why, under the list. The sidekick reads only the folders you tick, and
+  cannot change anything in them. A project can also have none.
 - **Make the project** is the one button with a colour. It needs a name. Return goes to the name while there is
   none.
 
@@ -192,10 +193,10 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 54 tests: what the window shows and remembers, what it lends, what
-it reads about itself, and twenty-eight pictures of the window in light and dark (not signed in, waiting with its
-code, a conversation, the lent folders, the devices, letting a device in, a project, making a project, many
-projects, a part folded away, the smallest size).
+`make -C src/apps/mac test` runs the window's 58 tests: what the window shows and remembers, what it lends, what
+it reads about itself, and thirty pictures of the window in light and dark (not signed in, waiting with its
+code, a conversation, the lent folders, the devices, letting a device in, a project, making a project, a folder
+the form refused, many projects, a part folded away, the smallest size).
 Then it runs the 86 tests of `../MarcelLink`: what a lent folder gives and refuses, and the link itself.
 
 The pictures are in `Window/Tests/MarcelWindowTests/__Snapshots__` and match one macOS version, the one in
