@@ -1,0 +1,16 @@
+{
+  "name": "Garden",
+  "goal": "A new terrace before summer",
+  "sidekick": {
+    "name": "Moss",
+    "animal": "frog",
+    "tone": "warm"
+  },
+  "folders": [
+    {
+      "device": "dev_mac1",
+      "folder": "fld_garden",
+      "name": "Garden plans"
+    }
+  ]
+}

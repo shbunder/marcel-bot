@@ -1,0 +1,8 @@
+{
+  "device_code": "example-device-code",
+  "user_code": "WDJB-MJHT",
+  "verification_uri": "https://marcel.example.org/sign-in",
+  "verification_uri_complete": "https://marcel.example.org/sign-in?user_code=WDJB-MJHT",
+  "expires_in": 600,
+  "interval": 3
+}

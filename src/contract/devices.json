@@ -1,0 +1,26 @@
+{
+  "devices": [
+    {
+      "id": "dev_mac1",
+      "name": "Ann's MacBook",
+      "kind": "mac",
+      "on": false,
+      "seen_at": "2027-01-04T08:10:00+01:00",
+      "this_one": false,
+      "offers": [
+        "folders"
+      ]
+    },
+    {
+      "id": "dev_phone1",
+      "name": "Ann's iPhone",
+      "kind": "iphone",
+      "on": true,
+      "seen_at": "2027-01-04T09:30:00+01:00",
+      "this_one": true,
+      "offers": [
+        "place"
+      ]
+    }
+  ]
+}

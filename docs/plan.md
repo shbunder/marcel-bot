@@ -1,0 +1,31 @@
+# The first version
+
+**It is finished when this works, with the test edition:** the server runs on one computer. An iPhone and a Mac sign in
+as the same person. On the Mac you make a project with a sidekick and lend it a folder. On the iPhone you ask the
+sidekick about a file in that folder and get the answer. With the Mac off you can still talk with the sidekick, and
+your question about the file is answered by itself once the Mac is back.
+
+## Steps
+
+| | Server | Apps | Done |
+|---|---|---|---|
+| 1 | Carried over from the earlier Marcel into `src/server/`: conversation, members, costs, copies | Carried over into `src/apps/`: the shared packages and the iPhone app. They build and pass their tests | |
+| 2 | `make install-server`, on Linux and on a Mac, for either edition | The Mac app's window and `make install-mac-app`, for either edition | |
+| 3 | Devices: signing in with a code, the list, signing one out | Signing in on the iPhone and the Mac, and approving a new device | |
+| 4 | The link to a device, and the tools a device offers | The Mac lends folders, read only. The iPhone gives its place | |
+| 5 | Projects with a sidekick, and work that waits for a device | Projects and the talk with a sidekick, on both | |
+
+Not in the first version: changing files on a Mac, tasks, flows, workers, GitHub, routines, the family's costs page, the web.
+
+## Installing
+
+`make install-server` and `make install-mac-app` are two separate steps, on the same computer or on two. With
+`EDITION=test` they install the test Marcel. The steps are the same; only the values in `src/editions/` differ.
+What is installed is the branch you are on.
+
+- The server runs as a service of your own user, without Docker: systemd on Linux, launchd on a Mac. It starts again
+  after a restart of the computer.
+- Installing again puts the new version in place and keeps the data. When it does not start, the version before comes back.
+- For the real edition only: from another branch than `main` the command asks first, it always makes a copy of the data,
+  and it asks again when the way the data is kept has changed.
+- `make uninstall-server` and `make uninstall-mac-app` take away the program and leave the data.

@@ -1,0 +1,13 @@
+.DS_Store
+.env*
+*.local
+secrets.env
+__pycache__/
+.venv/
+.build/
+.coverage
+.pytest_cache/
+.ruff_cache/
+mutants/
+xcuserdata/
+DerivedData/

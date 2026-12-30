@@ -1,0 +1,17 @@
+# Marcel
+
+One personal assistant for a family, on a computer of its own. You talk with Marcel on your iPhone or your Mac.
+A bigger subject becomes a project, and each project has a sidekick: a second animal that knows that project only.
+
+- **The server** runs on a computer you choose, Linux or Mac. It keeps every conversation, project and note.
+- **The apps** for iPhone and Mac connect to it. On each of them you are the same person.
+- **Each device adds what it can do.** The Mac lends the folders you choose, the iPhone its place.
+  When a device is off you can still talk; only the work that needs it waits.
+
+This is being built. What works today is in [docs/plan.md](docs/plan.md).
+
+| Read | For |
+|---|---|
+| [docs/plan.md](docs/plan.md) | The first version, in steps, and what is done |
+| [docs/contract.md](docs/contract.md) | What the server and the apps say to each other |
+| [src/editions/](src/editions/) | The settings that make an install the real Marcel or the test one |

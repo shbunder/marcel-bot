@@ -1,0 +1,30 @@
+{
+  "projects": [
+    {
+      "id": "prj_garden",
+      "name": "Garden",
+      "goal": "A new terrace before summer",
+      "sidekick": {
+        "name": "Moss",
+        "animal": "frog",
+        "tone": "warm"
+      },
+      "folders": [
+        {
+          "device": "dev_mac1",
+          "folder": "fld_garden",
+          "name": "Garden plans",
+          "on": false
+        }
+      ],
+      "waiting": [
+        {
+          "id": "wait_1",
+          "device": "dev_mac1",
+          "what": "Read the price of the stones in quote.txt",
+          "since": "2027-01-04T09:31:00+01:00"
+        }
+      ]
+    }
+  ]
+}
