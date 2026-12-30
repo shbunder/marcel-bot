@@ -170,11 +170,17 @@ final class FakePairingService: PairingService, @unchecked Sendable {
         self.assistant = assistant
     }
 
-    var asked: [PairingLink] { lock.withLock { links } }
+    /// The id the server gives the device; nil for a server that does not say.
+    var device: String?
+    private var said: [ThisDevice] = []
 
-    func answer(for link: PairingLink) async throws -> PairingAnswer {
-        lock.withLock { links.append(link) }
+    var asked: [PairingLink] { lock.withLock { links } }
+    /// What each device that paired said of itself.
+    var devices: [ThisDevice] { lock.withLock { said } }
+
+    func answer(for link: PairingLink, device: ThisDevice) async throws -> PairingAnswer {
+        lock.withLock { links.append(link); said.append(device) }
         if refuse { throw Refused() }
-        return PairingAnswer(token: answer, assistant: assistant)
+        return PairingAnswer(token: answer, assistant: assistant, device: self.device)
     }
 }

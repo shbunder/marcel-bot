@@ -599,7 +599,7 @@ private final class PhoneService: PairingService, @unchecked Sendable {
     /// The member the next pairing is for; nil as from an older backend.
     var member: String?
     init(assistant: Assistant?) { self.assistant = assistant }
-    func answer(for link: PairingLink) async throws -> PairingAnswer {
+    func answer(for link: PairingLink, device: ThisDevice) async throws -> PairingAnswer {
         PairingAnswer(token: "t", assistant: assistant, member: member)
     }
 }

@@ -7,16 +7,20 @@ public protocol DisconnectTelling: Sendable {
     func disconnect(token: String) async -> Bool
 }
 
-/// The real one: `DELETE <backend>/phone` with the phone's app token.
+/// The real one: `DELETE <backend>/devices/<this device>` with the device's own app token (docs/contract.md,
+/// "Devices"). A device that was never told its id, one paired before devices had one, asks the list which it is.
 public struct BackendDisconnect: DisconnectTelling {
     /// Seconds to wait for a server out of reach before saying it was not told.
     public static let patience: TimeInterval = 10
 
     public let address: URL
+    /// What the server knows this device by, when the sign-in said so.
+    public let device: String?
     let session: URLSession
 
-    public init(address: URL, session: URLSession = BackendDisconnect.session()) {
+    public init(address: URL, device: String? = nil, session: URLSession = BackendDisconnect.session()) {
         self.address = address
+        self.device = device
         self.session = session
     }
 
@@ -28,15 +32,32 @@ public struct BackendDisconnect: DisconnectTelling {
     }
 
     public func disconnect(token: String) async -> Bool {
-        var request = URLRequest(url: address.appending(path: "phone"))
-        request.sayLanguage()
-        request.httpMethod = "DELETE"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        guard let (_, response) = try? await session.data(for: request) else { return false }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        // 401: the server no longer knows this token, which is what disconnecting asks of it.
-        return (200..<300).contains(status) || status == 401
+        let devices = BackendDevices(address: address, tokens: OneToken(token), session: session)
+        do {
+            guard let id = try await thisDevice(devices) else { return false }
+            try await devices.signOut(id)
+            return true
+        } catch DevicesError.signedOut {
+            // The server no longer knows this token, which is what disconnecting asks of it.
+            return true
+        } catch {
+            return false
+        }
     }
+
+    private func thisDevice(_ devices: BackendDevices) async throws -> String? {
+        if let device { return device }
+        return try await devices.devices().first(where: \.thisOne)?.id
+    }
+}
+
+/// The token a device had, for the last thing it asks with it.
+private struct OneToken: TokenSource {
+    let value: String
+
+    init(_ value: String) { self.value = value }
+
+    func token() throws -> String? { value }
 }
 
 extension Pairing {

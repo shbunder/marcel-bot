@@ -105,7 +105,7 @@ final class AssistantNameTests: XCTestCase {
 /// `POST /pair`, answering with an assistant or, like an older backend, without one.
 private struct Service: PairingService {
     var assistant: Assistant?
-    func answer(for link: PairingLink) async throws -> PairingAnswer {
+    func answer(for link: PairingLink, device: ThisDevice) async throws -> PairingAnswer {
         PairingAnswer(token: "app-token", assistant: assistant)
     }
 }

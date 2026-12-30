@@ -10,12 +10,17 @@ public struct PairedBackend: Codable, Equatable, Sendable {
     public var assistant: Assistant?
     /// The member's id at the home server. Nil for an older backend, or a pairing kept before this was recorded.
     public var member: String?
+    /// What the server knows this device by (`dev_…`). Nil for a phone paired before devices had an id: the list of
+    /// devices then says which one this is.
+    public var device: String?
 
-    public init(address: URL, pairedAt: Date? = nil, assistant: Assistant? = nil, member: String? = nil) {
+    public init(address: URL, pairedAt: Date? = nil, assistant: Assistant? = nil, member: String? = nil,
+                device: String? = nil) {
         self.address = address
         self.pairedAt = pairedAt
         self.assistant = assistant
         self.member = member
+        self.device = device
     }
 
     /// Whose unsent messages this pairing may see: this member at this home server (MAR-205).

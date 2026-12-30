@@ -36,7 +36,7 @@ final class AssistantNameTests: XCTestCase {
         server.on("POST /pair", .status(200, Self.pairedAsJuno))
 
         let answer = try await BackendPairingService(session: server.session)
-            .answer(for: try PairingLink("https://marcel.example.org/pair#code"))
+            .answer(for: try PairingLink("https://marcel.example.org/pair#code"), device: .plain)
 
         XCTAssertEqual(answer.token, "t")
         XCTAssertEqual(answer.assistant, Assistant(name: "Juno", tone: "warm"))

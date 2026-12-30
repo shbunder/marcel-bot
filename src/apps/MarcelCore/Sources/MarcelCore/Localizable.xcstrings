@@ -107,6 +107,16 @@
         }
       }
     },
+    "An address on another computer must begin with https://.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een adres op een andere computer moet met https:// beginnen."
+          }
+        }
+      }
+    },
     "Marcel could not be reached. Check that this phone is online, then try again.": {
       "localizations": {
         "nl": {
@@ -167,6 +177,16 @@
         }
       }
     },
+    "Nobody answered in time. Ask for a new code.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niemand heeft op tijd geantwoord. Vraag een nieuwe code."
+          }
+        }
+      }
+    },
     "PDF document": {
       "localizations": {
         "nl": {
@@ -197,6 +217,16 @@
         }
       }
     },
+    "That is not the address of a server. It looks like https://marcel.example.org.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat is geen adres van een server. Het ziet eruit als https://marcel.example.org."
+          }
+        }
+      }
+    },
     "The connection broke and %@'s answer was lost.": {
       "localizations": {
         "nl": {
@@ -213,6 +243,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "De sleutelhanger van de telefoon wilde de aanmelding niet bewaren (fout %@). Start de app opnieuw en koppel nog eens."
+          }
+        }
+      }
+    },
+    "The server could not be reached. Check the address and that this device is online.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De server is niet bereikbaar. Kijk het adres na en of dit apparaat online is."
+          }
+        }
+      }
+    },
+    "The server could not sign this device in (error %@). Try again later.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De server kon dit apparaat niet aanmelden (fout %@). Probeer het later opnieuw."
+          }
+        }
+      }
+    },
+    "The server has too many devices waiting just now. Try again in a few minutes.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er wachten nu te veel apparaten bij de server. Probeer het over enkele minuten opnieuw."
+          }
+        }
+      }
+    },
+    "This device was not let in.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit apparaat is niet toegelaten."
           }
         }
       }
