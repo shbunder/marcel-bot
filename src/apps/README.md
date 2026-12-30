@@ -6,7 +6,7 @@ The iPhone app, the Mac app, and the Swift packages they share. You need a Mac w
 |---|---|
 | `PixelKit/` | The design kit: colours, fonts and components. Marcel's look on every device |
 | `AvatarKit/` | The avatars, drawn and moved by code |
-| `MarcelCore/` | What an app knows about the server: pairing, the conversation, where the sign-in is kept |
+| `MarcelCore/` | What an app knows about the server: signing in, the member's devices, the conversation, where the sign-in is kept |
 | `MarcelChat/` | The conversation, as both apps show it, and the screens behind the avatar |
 | `MarcelWidget/` | What the iPhone's home-screen widget draws |
 | `ios/` | The iPhone app, with its widget and its place in the share sheet. See [ios/README.md](ios/README.md) |
@@ -14,8 +14,8 @@ The iPhone app, the Mac app, and the Swift packages they share. You need a Mac w
 | `scripts/edition.py` | Gives each build the names of its edition, from `src/editions/` |
 
 `make install-mac-app EDITION=test` puts the test Marcel's Mac app in Applications
-([mac/README.md](mac/README.md), "Installing"). Putting the app on an iPhone is not built yet: `make
-install-iphone-app` stops and says so.
+([mac/README.md](mac/README.md), "Installing"). `make install-iphone-app EDITION=test` puts the iPhone app on an
+iPhone this Mac can reach ([ios/README.md](ios/README.md), "On an iPhone").
 
 ## Checking
 

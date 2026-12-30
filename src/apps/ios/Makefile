@@ -55,7 +55,7 @@ SNAPSHOT_PACKAGES := PixelKit AvatarKit MarcelWelcome MarcelWidget
 # The packages with a class `InDutchTests`, run in Dutch by `make test-dutch`.
 DUTCH_PACKAGES := MarcelCore MarcelChat MarcelWelcome
 
-.PHONY: check app app-family app-test run run-demo screenshot reset test test-scripts test-dutch strings journeys boot \
+.PHONY: check app app-family app-test install-iphone run run-demo screenshot reset test test-scripts test-dutch strings journeys boot \
   start-simulator require-simulator stop \
   clean $(addprefix test-,$(PACKAGES)) $(addprefix dutch-,$(DUTCH_PACKAGES)) \
   $(addprefix record-,$(SNAPSHOT_PACKAGES))
@@ -163,7 +163,11 @@ test-scripts:
 	@echo "== scripts"
 	@cd ../scripts && python3 -m unittest --quiet test_edition
 	@cd scripts && python3 -m unittest --quiet test_hands test_journeys test_makefile test_simulator test_strings \
-	  test_editions
+	  test_editions test_iphone
+
+# Put the app on an iPhone this Mac can reach (scripts/iphone.py). Started by `make install-iphone-app`.
+install-iphone:
+	@python3 scripts/iphone.py $(EDITION)
 
 # The twenty-three fixed journeys through the app, each against a stand-in server of its own, in a simulator of its own
 # ("Marcel Bot Journeys" unless MARCEL_SIMULATOR names another). `JOURNEYS="comes-back 5"` runs some. See

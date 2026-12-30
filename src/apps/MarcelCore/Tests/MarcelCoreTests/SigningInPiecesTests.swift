@@ -154,6 +154,21 @@ final class FileTokenStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.token())
     }
 
+    /// The sign-in is never in what a log or an error would show of the store.
+    func testTheSignInIsNotInWhatTheStoreSaysOfItselfOrInItsErrors() throws {
+        try store.save("app_secret_token")
+        XCTAssertFalse(String(describing: store).contains("app_secret_token"))
+        XCTAssertFalse(String(reflecting: store).contains("app_secret_token"))
+        // A place that cannot be written: a file where its folder should be.
+        let blocked = folder.appendingPathComponent("blocked")
+        try Data().write(to: blocked)
+        let other = FileTokenStore(file: blocked.appendingPathComponent("sign-in"))
+        XCTAssertThrowsError(try other.save("another_secret_token")) {
+            XCTAssertFalse(String(describing: $0).contains("another_secret_token"))
+            XCTAssertFalse($0.localizedDescription.contains("another_secret_token"))
+        }
+    }
+
     func testItsOwnFolderIsTheAppsOwn() throws {
         let own = try FileTokenStore.inTheAppsOwnFolder()
         XCTAssertEqual(own.file.lastPathComponent, "sign-in")

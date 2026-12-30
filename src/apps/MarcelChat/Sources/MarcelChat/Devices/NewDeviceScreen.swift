@@ -54,7 +54,7 @@ public struct NewDeviceContent: View {
         ScreenHeader(title: String(localized: "Sign in with another device", bundle: .module),
                      subtitle: String(localized: "A device where you are signed in lets this one in.", bundle: .module),
                      back: back)
-        EntryField(label: String(localized: "Server address", bundle: .module), text: $model.address,
+        EntryField(label: String(localized: "Address of the server", bundle: .module), text: $model.address,
                    help: String(localized: "Where Marcel runs at home.", bundle: .module), isLink: true)
         if let problem = model.problem { WarningBox(text: problem) }
         WideButton(title: String(localized: "Show the code", bundle: .module), isMain: true,

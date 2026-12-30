@@ -314,7 +314,7 @@ final class InDutchTests: LargeTextTests {
         assertDutch(texts.filter { text in !names.contains { text.contains($0) } || text.contains(" ") && !names.contains(text) }
             .filter { !names.contains($0) }, "signing in and the devices")
         XCTAssertTrue(texts.contains("Aanmelden met een ander apparaat"), "\(texts)")
-        XCTAssertTrue(texts.contains("Zeg alleen ja voor een apparaat dat voor je ligt."), "\(texts)")
+        XCTAssertTrue(texts.contains { $0.contains("Zeg alleen ja voor een apparaat dat voor je ligt.") }, "\(texts)")
         XCTAssertTrue(texts.contains { $0.contains("Een code heeft acht letters.") }, "\(texts)")
     }
 }

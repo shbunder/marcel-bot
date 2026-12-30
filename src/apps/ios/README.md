@@ -29,6 +29,7 @@ scripts/simulator.py  finds the simulator to use, or makes it
 scripts/hands.py      taps, types and reads the screen in the simulator (docs/testing-the-app.md)
 scripts/strings.py    checks that every text the app shows has Dutch ("Languages")
 scripts/journeys.py   the twenty-three fixed journeys through the app, on top of hands.py (docs/testing-the-app.md)
+scripts/iphone.py     puts the app on an iPhone: `make install-iphone-app` (see "On an iPhone")
 ```
 
 Each folder with a `Package.swift` is a Swift package with its own tests. The app target has no tests of its
@@ -128,7 +129,7 @@ Everything that tells them apart is in the edition's settings file, `src/edition
 | `MARCEL_LINK_SCHEME` | The start of the links that open this app, as in `<scheme>://conversation` |
 | `MARCEL_APP_ICON` | Which icon: the PNGs called `Icon-<this>…` in `Marcel/App/AppIcon/`. The other edition's are left out of the app |
 | `MARCEL_APPLE_TEAM` | The Apple developer team that signs the app for a real iPhone. Change it to your own |
-| `MARCEL_SERVER_ADDRESS` | The server the app looks for first. The iPhone app does not use it yet |
+| `MARCEL_SERVER_ADDRESS` | The server the app looks for first: what the address field starts with when a phone signs in with a code |
 
 Two more names follow from the app's id, so the two editions share nothing: the App Group the app and its extensions
 keep things in is `group.<id>`, and the place in the Keychain for the sign-in is `<id>.app-token`. So installing,
@@ -142,7 +143,32 @@ own, `.build/xcode-family` and `.build/xcode-test`.
 
 Because the settings arrive with the build, pressing Run in Xcode does not work: build with `make`.
 
-Both editions ask whether they may show notifications. There is no way yet to put either on a real iPhone from here.
+Both editions ask whether they may show notifications.
+
+### On an iPhone
+
+From the top folder, with the iPhone connected:
+
+```sh
+make install-iphone-app EDITION=test
+```
+
+It builds the edition's app from the branch you are on and installs it. Run it again to update: the app is replaced,
+its sign-in and conversation stay.
+
+- **The iPhone.** By cable, or over the home network once it has been connected by cable and trusted. Keep it
+  unlocked until the command is done. When there is no iPhone, it cannot be reached, it is locked, or Developer Mode
+  is off (Settings, Privacy & Security, Developer Mode), the command stops and says what to do.
+- **Signing.** Xcode signs the app with the team in `MARCEL_APPLE_TEAM` (`src/editions/`). Xcode must be signed in to
+  that Apple account (Xcode, Settings, Accounts). The first time, Xcode registers the app's id under that team.
+- **Only this edition.** A build whose id is not the edition's own is refused before it reaches the phone, so the two
+  Marcels never touch each other.
+- **The real Marcel asks first** when you are on another branch than `main`. With nobody to answer, it installs
+  nothing.
+- **The first start.** iOS may ask you to trust the developer: Settings, General, VPN & Device Management.
+
+The command was tried with stand-ins for the iPhone, Apple and Xcode (`scripts/test_iphone.py`), and the app builds
+for an iPhone. It has not been run against a real iPhone from this repository yet.
 
 ### In the simulator
 
@@ -329,6 +355,31 @@ for a stopped connection (the design's "Not now" list).
 
 After pairing, the app asks for Face ID or the phone's passcode when it opens, and again after five minutes
 away. A phone without a passcode is never locked.
+
+### Signing in, and your devices
+
+A phone signs in in one of two ways (docs/contract.md, "Signing in"):
+
+- **With the pairing link** the person who runs Marcel at home made: scan it, paste it or type it on the welcome
+  screen. This is how a member's first device signs in.
+- **With another device**, for a member who uses Marcel already: "Sign in with another device" on the welcome screen.
+  The phone asks for the server's address, filled in with the one the app was built for, and then shows a code, as a
+  picture and as eight letters. On a device that is signed in, the member opens Devices, chooses "Let a new device
+  in" and scans or types the code. The phone waits and is signed in as soon as they said yes. A no, or ten minutes
+  without an answer, ends it with one sentence and "Ask for a new code".
+
+"Your Marcel", behind the avatar, has a row **Devices**:
+
+- The member's devices, this one marked, with when each was last seen. "Sign out" beside another device ends its
+  sign-in at once.
+- **Let a new device in**: scan the new device's code with the camera, or type it. From a scanned code only the eight
+  letters are taken; the address in it is never opened. The phone then shows "Is this you?" with the name the new
+  device gave itself and its code, and says to say yes only to a device in front of you, because a device chooses its
+  own name. A wrong code, or too many of them, shows the server's own sentence.
+
+The screens are in `../MarcelChat` (`Devices/`), with the Mac's window using the same ones; what they do is in
+`../MarcelCore` (`SignIn.swift`, `Devices.swift`, `NewDeviceModel.swift`, `DevicesModel.swift`). A phone tells the
+server its name when it signs in: the name it has in its own settings.
 
 ## Languages
 

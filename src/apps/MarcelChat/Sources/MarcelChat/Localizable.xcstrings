@@ -245,6 +245,16 @@
         }
       }
     },
+    "Address of the server": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres van de server"
+          }
+        }
+      }
+    },
     "Ask %@ without opening the app first.": {
       "localizations": {
         "nl": {
@@ -1396,16 +1406,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Naar het gesprek gestuurd"
-          }
-        }
-      }
-    },
-    "Server address": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adres van de server"
           }
         }
       }
