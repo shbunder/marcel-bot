@@ -15,7 +15,8 @@
         "dark"
       ],
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "language",
@@ -30,7 +31,8 @@
         "nl"
       ],
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "quiet_hours",
@@ -41,7 +43,8 @@
       "kind": "time",
       "choices": null,
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "marcel.name",
@@ -52,7 +55,8 @@
       "kind": "text",
       "choices": null,
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "marcel.tone",
@@ -67,7 +71,8 @@
         "playful"
       ],
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "marcel.model",
@@ -84,7 +89,8 @@
       "risks": [
         "money"
       ],
-      "fixed": false
+      "fixed": false,
+      "about": null
     }
   ]
 }
