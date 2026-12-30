@@ -70,6 +70,7 @@ from marcel_server.settings_text import MistakesError, SavedInBetweenError
 from marcel_server.side_chats import LONGEST_NOTE, SideChats, WaitingForAnAnswerError
 from marcel_server.sidekick import Met, Sidekicks, deps_for
 from marcel_server.stopped import keep_what_was_written
+from marcel_server.summaries import named
 from marcel_server.task_watch import LOOK_EVERY, TaskWatch
 from marcel_server.turns import SEEN_WITHIN, Turns, Unheard, cannot_be_stopped
 from marcel_server.view_changes import Change
@@ -1550,7 +1551,6 @@ def _conversation(
         member = member_for(credentials)
         language = _language(request)
         await _take_in(request, conversations, member, language)
-        store = conversations.for_the_model(member.id)
         # What the member's stop fires (MAR-259), and the turn's time limit. A turn belongs to the server and
         # outlives the connection, so nothing else ends one that is stuck. And while it runs, the member cannot
         # send another message. Not the library's own time limit: that would hold a helper's task to it (MAR-278).
@@ -1558,6 +1558,8 @@ def _conversation(
         clock = WorkClock(answering.max_seconds_per_turn, stopping.cancel)
         # Which model answers is asked now: a change of the accounts holds from the next message.
         answers = answering.models.answers(member.id, 'conversation')
+        # Kept the way the provider of that model is sent a long conversation (summaries.py).
+        store = conversations.for_the_model(member.id, named(answers.model))
         response = await PlainAdapter.where(answering.jobs.zone, language).dispatch_request(
             request,
             agent=answering.agent,
@@ -1807,11 +1809,12 @@ def _side_chat_turns(
         member, record = await found(credentials, side_chat_id)
         language = _language(request)
         await _take_in(request, conversations, member, language)
-        store = conversations.for_the_model(member.id)
         stopping = CancellationToken()
         clock = WorkClock(answering.max_seconds_per_turn, stopping.cancel)
         # What the member chose for Marcel holds in a side chat too.
         answers = answering.models.answers(member.id, 'side chat')
+        # Kept the way the provider of that model is sent a long conversation (summaries.py).
+        store = conversations.for_the_model(member.id, named(answers.model))
         response = await PlainAdapter.where(answering.jobs.zone, language).dispatch_request(
             request,
             agent=answering.agent,
@@ -2033,11 +2036,12 @@ def _project_turns(door: _ProjectDoor) -> APIRouter:
         if not only_words:
             raise HTTPException(status_code=422, detail=_ONLY_WORDS)
         language = _language(request)
-        store = conversations.for_the_model(member.id)
         stopping = CancellationToken()
         clock = WorkClock(answering.max_seconds_per_turn, stopping.cancel)
         # What the sidekick is set to, within the member's account and levels.
         answers = answering.models.answers(member.id, 'project', project.sidekick.model)
+        # Kept the way the provider of that model is sent a long conversation (summaries.py).
+        store = conversations.for_the_model(member.id, named(answers.model))
         deps = replace(
             deps_for(member, project, language=language),
             yes_began=lambda question: sent_before.begun(member.id, project_id, {question}),

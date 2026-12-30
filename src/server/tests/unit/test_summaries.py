@@ -257,23 +257,6 @@ async def test_a_conversation_is_summarised_once_it_passes_65_percent_of_its_mod
     assert len(model.summaries) == summaries
 
 
-def test_claudes_conversations_are_still_summarised_by_anthropic() -> None:
-    claude = build_agent(
-        Settings(model='anthropic:claude-opus-5-5'),
-        memory_store=InMemoryMemoryStore(),
-        toolsets=[],
-    )
-    other = build_agent(GPT_5, memory_store=InMemoryMemoryStore(), toolsets=[])
-
-    summarising = {'AnthropicCompaction', 'TieredCompaction', 'CompactionThreshold'}
-    assert _kinds(claude) & summarising == {'AnthropicCompaction'}
-    assert _kinds(other) & summarising == {'TieredCompaction', 'CompactionThreshold'}
-
-
-def _kinds(agent: MarcelAgent) -> set[str]:
-    return {type(capability).__name__ for capability in agent.root_capability.capabilities}
-
-
 async def test_after_a_summary_the_notes_the_hour_and_the_assistants_name_are_still_sent() -> None:
     store = InMemoryMemoryStore({'ann/memory/MEMORY.md': 'Ann is allergic to peanuts.\n'})
     told: list[str] = []
@@ -726,11 +709,21 @@ async def test_the_store_s_own_steps_are_handed_on_unchanged(conversations: Memb
     assert await store.read_record('side-1') is None
 
 
-def test_claudes_conversation_is_kept_as_one_copy(tmp_path: Path) -> None:
+async def test_claudes_conversation_is_kept_as_one_copy(tmp_path: Path) -> None:
     # One copy unless told otherwise.
     conversations = MemberConversations(tmp_path)
+    store = conversations.for_the_model('ann')
 
-    assert conversations.for_the_model('ann') is conversations.of('ann')
+    await store.save(Conversation(conversation_id='ann', messages=_exchanges(2, sent_last=10)), scope='ann')
+    kept = await store.load('ann', scope='ann')
+    assert kept is not None
+    kept.messages.append(ModelRequest(parts=[UserPromptPart('one more')]))
+    await store.save(kept, scope='ann')
+
+    assert [record.conversation_id for record in await conversations.of('ann').read_records()] == ['ann']
+    whole = await conversations.of('ann').load('ann', scope='ann')
+    assert whole is not None
+    assert len(whole.messages) == 5
 
 
 def test_the_apps_turns_continue_from_the_summary_and_the_app_shows_every_message() -> None:
@@ -975,17 +968,6 @@ async def test_the_summary_is_told_the_day_and_the_date_of_each_message() -> Non
     assert (sent[-1].instructions or '').startswith(INSTRUCTIONS.strip())
     assert 'Sent on' not in _texts(sent)
     assert 'Sent on' not in _texts(result.conversation.messages)
-
-
-@pytest.mark.parametrize(
-    'model_name', ['openrouter:anthropic/claude-sonnet-4-5', 'bedrock:anthropic.claude-sonnet-4-5']
-)
-def test_claude_reached_through_another_service_gets_marcels_own_summaries(model_name: str) -> None:
-    # Anthropic's own summary works only on Anthropic's own service.
-    agent = build_agent(Settings(model=model_name), memory_store=InMemoryMemoryStore(), toolsets=[])
-
-    assert 'AnthropicCompaction' not in _kinds(agent)
-    assert 'TieredCompaction' in _kinds(agent)
 
 
 # MODEL-1f: old tool results are left out first; a summary is written only when that is not enough.

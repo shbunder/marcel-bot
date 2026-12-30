@@ -43,6 +43,10 @@ version starts, and it asks again when the way the data is kept has changed (the
   normal and the deep one, and `MARCEL_JOB_MODEL` the quick one, when it is of the same provider. The start says in the
   log which model each level has. A conversation, a job and a helper's task use the normal one, a look on the web the
   quick one; when a model cannot answer, the next one down does. No key is ever written to the log.
+- **A long conversation** is summarised for the model, and every message stays to read. Anthropic writes the summary
+  for the Claude models it does that for (Opus and Sonnet from 4.6, Haiku 5.5); for every other model Marcel writes
+  it, with the model that answers. A member who moves to another provider and back keeps the conversation: the
+  summary moves along as words.
 - **Other devices** reach the server at the address they are given. On another computer than the server that address
   must be https: put what gives you https in front of the port. To listen on more than this computer, set
   `MARCEL_HOST=0.0.0.0` in the secrets file; to make pairing links with your own address, `MARCEL_PUBLIC_URL=https://...`.

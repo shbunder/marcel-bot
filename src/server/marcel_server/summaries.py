@@ -7,19 +7,31 @@ the conversation's own model. The model is then sent the summary and the message
 from the copy of the conversation the store keeps for the model (`conversations.TwoCopies`). A new
 summary updates the last one, section by section; it is never a summary of a summary.
 
-Claude stays on Anthropic's own compaction until the real-model checks (MODEL-1e).
+Who summarises is chosen for each run, by the model that answers it (`by_who_answers`): Anthropic, with its own
+compaction, for the Claude models it does that for; Marcel, as above, for every other model. A member can move to
+an account at another provider and back, so one conversation can hold summaries of both kinds: the store hands a
+summary of Anthropic on as Marcel's own (`conversations.as_marcels_own`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from genai_prices import data_snapshot
-from pydantic_ai.capabilities import AbstractCapability, CompactionRequest, CompactionResult, CompactionThreshold
+from pydantic_ai.capabilities import (
+    AbstractCapability,
+    CombinedCapability,
+    CompactionRequest,
+    CompactionResult,
+    CompactionThreshold,
+    DynamicCapability,
+)
 from pydantic_ai.messages import ModelMessage, ModelRequest, SystemPromptPart, TextPart
-from pydantic_ai.models import parse_model_id
+from pydantic_ai.models import Model, parse_model_id
+from pydantic_ai.models.anthropic import AnthropicCompaction
+from pydantic_ai.settings import ModelSettings
 from pydantic_ai.tools import RunContext
 from pydantic_ai_harness import ClearToolResults, SummarizingCompaction, TieredCompaction
 
@@ -107,9 +119,38 @@ when the member took it back, or when newer words replace it: then write the new
 """Added to the library's own words for an update, which ask to remove stale details (MAR-352)."""
 
 
+ANTHROPIC_SUMMARISES = (
+    'claude-fable-5',
+    'claude-mythos-5',
+    'claude-opus-4-6',
+    'claude-opus-4-7',
+    'claude-opus-4-8',
+    'claude-opus-5',
+    'claude-sonnet-4-6',
+    'claude-sonnet-5',
+    'claude-haiku-5-5',
+)
+"""How the names begin of the Claude models that Anthropic summarises a long conversation for (its compaction, by
+its reference of 10 December 2026). Claude Haiku 4.5 and older models are not among them: asked for it, Anthropic
+would refuse the message."""
+
+STAND_INS = ('function', 'test')
+"""What the model library's scripted models call their provider."""
+
+
 def writes_its_own(model: str) -> bool:
-    """Whether Marcel summarises this model's conversations itself: every provider's but Anthropic's own."""
-    return not model.startswith('anthropic:')
+    """Whether Marcel summarises this model's conversations itself: every model's but a Claude at Anthropic that
+    Anthropic summarises for. A Claude it does not know yet gets Marcel's own, which every model can work with."""
+    provider, _, name = model.partition(':')
+    return not (provider == 'anthropic' and name.startswith(ANTHROPIC_SUMMARISES))
+
+
+def named(model: object) -> str | None:
+    """The model as the model library names it, with its provider. None for a scripted stand-in, and for no model:
+    then the server's own settings say which model's place it stands in."""
+    if not isinstance(model, Model) or model.system in STAND_INS:
+        return None
+    return f'{model.system}:{model.model_name}'
 
 
 def window_of(model: str) -> int | None:
@@ -174,7 +215,8 @@ def last_sent(messages: Sequence[ModelMessage]) -> datetime | None:
 
 
 def own_summaries(window: int | None, timezone: str) -> list[AbstractCapability[Any]]:
-    """What makes Marcel summarise a conversation, in this order. `window`: the main model's, None when not known.
+    """What makes Marcel summarise a conversation, in this order. `window`: that of the model that answers, None when
+    not known.
     `timezone`: where the family lives, for the days the summary is told."""
     # The library's default, incremental, updates the previous summary in place, section by section.
     summarising = DatedSummaries(
@@ -197,3 +239,31 @@ def own_summaries(window: int | None, timezone: str) -> list[AbstractCapability[
             context_window=measured_against,
         ),
     ]
+
+
+class WhereAnthropicSummarises(AnthropicCompaction[Any]):
+    """Anthropic's own summaries, asked for only of a model that has them. Under a fallback each model is asked by
+    itself: the next level down of an account can be an older Claude."""
+
+    def get_model_settings(self) -> Callable[[RunContext[Any]], ModelSettings]:
+        asked = super().get_model_settings()
+
+        def resolve(ctx: RunContext[Any]) -> ModelSettings:
+            answering = named(ctx.model)
+            return ModelSettings() if answering is not None and writes_its_own(answering) else asked(ctx)
+
+        return resolve
+
+
+def by_who_answers(model: str, timezone: str, token_threshold: int) -> AbstractCapability[Any]:
+    """Who summarises a long conversation, chosen when a run begins by the model that answers it: Anthropic for a
+    Claude it summarises for, Marcel itself for every other. `model`: the server's own, whose place a scripted
+    stand-in takes. `token_threshold`: past this many tokens Anthropic summarises."""
+
+    def for_this_run(ctx: RunContext[Any]) -> AbstractCapability[Any]:
+        answering = named(ctx.model) or model
+        if not writes_its_own(answering):
+            return WhereAnthropicSummarises(token_threshold=token_threshold)
+        return CombinedCapability(own_summaries(window_of(answering), timezone))
+
+    return DynamicCapability(for_this_run)

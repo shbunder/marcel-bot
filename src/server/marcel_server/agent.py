@@ -37,7 +37,6 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 from pydantic_ai.models import ModelRequestContext
-from pydantic_ai.models.anthropic import AnthropicCompaction
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import AbstractToolset, ExternalToolset, FunctionToolset
 from pydantic_ai.ui.ag_ui._interrupt import INTERRUPT_ID_PREFIX
@@ -64,7 +63,7 @@ from marcel_server.jobs import FAMILY, JobRefusedError, Jobs, job_line
 from marcel_server.no_key import say_which_key_is_missing
 from marcel_server.outside import OUTSIDE_CONTENT, read_outside_this_turn
 from marcel_server.replaced_notes import ShowWhatWasTakenOut
-from marcel_server.summaries import own_summaries, window_of, writes_its_own
+from marcel_server.summaries import by_who_answers
 from marcel_server.web import WEB_TOOLS, UseTheWeb
 from marcel_server.which_model import AsGiven, WhichModel
 from marcel_server.words import ENGLISH, Language
@@ -867,11 +866,9 @@ class Kept:
 
 
 def summaries_for(settings: Settings) -> list[AbstractCapability[Any]]:
-    """Claude's conversations are summarised by Anthropic until the real-model checks (MODEL-1e); every
-    other provider's by Marcel itself (MODEL-1b)."""
-    if not writes_its_own(settings.model):
-        return [AnthropicCompaction(token_threshold=settings.compaction_token_threshold)]
-    return own_summaries(window_of(settings.model), settings.timezone)
+    """A long conversation is summarised by the provider of the model that answers the message: by Anthropic for a
+    Claude it does that for, by Marcel itself for every other model (MODEL-1b). Chosen for each run."""
+    return [by_who_answers(settings.model, settings.timezone, settings.compaction_token_threshold)]
 
 
 def family_clock(timezone: str) -> Callable[[], datetime]:

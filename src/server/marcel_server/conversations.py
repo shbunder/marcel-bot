@@ -21,10 +21,11 @@ from pydantic_ai.conversation_store import (
     ConversationRecord,
     ConversationStore,
 )
-from pydantic_ai.messages import CompactionPart, ModelMessage, ModelRequest, ToolReturnPart
+from pydantic_ai.messages import CompactionPart, ModelMessage, ModelRequest, ModelResponse, ToolReturnPart
 from pydantic_ai_harness.conversation_store import SqliteConversationStore
 
 from marcel_server.files import folder_of
+from marcel_server.summaries import writes_its_own
 from marcel_server.view_changes import ViewChanges
 
 logger = logging.getLogger(__name__)
@@ -112,12 +113,18 @@ class MemberConversations:
             store = self._stores[member_id] = SqliteConversationStore(database=folder / CONVERSATION)
         return store
 
-    def for_the_model(self, member_id: str) -> ConversationStore:
+    def for_the_model(self, member_id: str, answered_by: str | None = None) -> ConversationStore:
         """The member's store for what continues a conversation of theirs: a turn, a job's outcome, a side
-        chat's note, a side chat's turn. With Marcel's own summaries it keeps two copies (MODEL-1b); without,
-        it is `of`. What only reads, such as the app's history, the search and the export, uses `of`."""
-        store = self.of(member_id)
-        return TwoCopies(store) if self._two_copies else store
+        chat's note, a side chat's turn. What only reads, such as the app's history, the search and the export,
+        uses `of`.
+
+        `answered_by`: the model that answers the turn this is for, as the model library names it. With a model
+        Marcel summarises for itself, the store keeps two copies (MODEL-1b), and a summary Anthropic made before
+        is handed on as Marcel's own. With a Claude that Anthropic summarises for, it keeps a copy only where one
+        is kept already: after a time at another provider. None, for what no model answers and for a scripted
+        stand-in: as the server's own model."""
+        own = self._two_copies if answered_by is None else writes_its_own(answered_by)
+        return TwoCopies(self.of(member_id), always=own, as_marcels_own=own)
 
     def members(self) -> list[str]:
         """The members who have a conversation kept."""
@@ -137,28 +144,44 @@ class TwoCopies(ConversationStore):
     Everything but `load` and `save` is the member's own store.
     """
 
-    def __init__(self, store: ConversationStore) -> None:
+    def __init__(self, store: ConversationStore, *, always: bool = True, as_marcels_own: bool = False) -> None:
+        """`always`: keep the copy for every conversation. Without it only where one is kept already, and every
+        other conversation is read and saved by the member's own store, as if this were not there.
+        `as_marcels_own`: hand a summary Anthropic made on as Marcel's own (`as_marcels_own`)."""
         self._store = store
+        self._always = always
+        self._as_marcels_own = as_marcels_own
+
+    async def _has_a_copy(self, conversation_id: str) -> bool:
+        return await self.read_record(conversation_id + MODELS_COPY) is not None
 
     async def load(
         self, conversation_id: str, *, limit: int | None = None, scope: str | None = None
     ) -> Conversation | None:
         """The whole conversation, its messages those of the model's copy, caught up with what was added
         past it. The whole conversation's when there is no copy, or a copy not of this conversation."""
+        if not self._always and not await self._has_a_copy(conversation_id):
+            return await self._store.load(conversation_id, limit=limit, scope=scope)
         whole = await super().load(conversation_id, limit=limit, scope=scope)
         if whole is None or limit is not None:
             # A window is of the whole conversation, as the member's own store gives it.
             return whole
         copy = await super().load(conversation_id + MODELS_COPY, scope=_copy_scope(scope))
         caught_up = None if copy is None else _caught_up(copy.messages, whole.messages)
-        if caught_up is None:
+        messages = whole.messages if caught_up is None else caught_up
+        if self._as_marcels_own:
+            messages = as_marcels_own(messages)
+        if messages is whole.messages:
             return whole
-        return replace(whole, messages=caught_up, new_message_index=len(caught_up))
+        return replace(whole, messages=messages, new_message_index=len(messages))
 
     async def save(
         self, conversation: Conversation | AgentRunResult[Any], *, scope: str | None = None
     ) -> list[ConversationEntry]:
         """What was added after the model's copy, added to the whole conversation; then the copy replaced."""
+        kept = conversation.conversation if isinstance(conversation, AgentRunResult) else conversation
+        if not self._always and not await self._has_a_copy(kept.conversation_id):
+            return await self._store.save(conversation, scope=scope)
         if isinstance(conversation, AgentRunResult):
             went_on_with, conversation = conversation.all_messages(), conversation.conversation
         else:
@@ -289,6 +312,44 @@ def _caught_up(copy: list[ModelMessage], whole: list[ModelMessage]) -> list[Mode
     if not copy or copy[-1] not in whole:
         return None
     return [*copy, *whole[whole.index(copy[-1]) + 1 :]]
+
+
+def as_marcels_own(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """What a model that Marcel summarises for is handed of a conversation that Anthropic summarised before: the
+    member moved to another provider, or chose a Claude that Anthropic does not summarise for.
+
+    Anthropic's summary is a block of its own in one of Claude's replies. Anthropic leaves out what stands before
+    it; another provider is not sent the block at all, and is sent every message before it again. So its text is
+    handed on the way Marcel's own summary is, which every provider is sent as words, with only what came after
+    it. A block without text that can be read is left out, and every message stays: once they pass the share of
+    the model's window, Marcel writes its own summary from them. The same list when there is no such block."""
+    at = next((at for at in range(len(messages) - 1, -1, -1) if _anthropics_summaries(messages[at])), None)
+    if at is None:
+        return messages
+    reply = messages[at]
+    # Only a reply holds one.
+    assert isinstance(reply, ModelResponse)  # pragma: no mutate
+    words, kept = _taken_apart(reply)
+    if words is None:
+        return [*messages[:at], *kept, *messages[at + 1 :]]
+    summary = ModelRequest(parts=[CompactionPart(content=words)], timestamp=reply.timestamp)
+    return [summary, *kept, *messages[at + 1 :]]
+
+
+def _taken_apart(reply: ModelResponse) -> tuple[str | None, list[ModelMessage]]:
+    """The words of the last summary a provider wrote into this reply, None when it has none that can be read, and
+    the reply without its summaries: no message when nothing else was in it."""
+    summaries = _anthropics_summaries(reply)
+    rest = [part for part in reply.parts if part not in summaries]
+    words = [part.content for part in summaries if part.content]
+    return (words[-1] if words else None), ([replace(reply, parts=rest)] if rest else [])
+
+
+def _anthropics_summaries(message: ModelMessage) -> list[CompactionPart]:
+    """The summaries a provider wrote into this reply: only a provider's own stand in a reply and name it."""
+    if not isinstance(message, ModelResponse):
+        return []
+    return [part for part in message.parts if isinstance(part, CompactionPart) and part.provider_name is not None]
 
 
 def _copy_scope(scope: str | None) -> str | None:
