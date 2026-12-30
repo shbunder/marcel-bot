@@ -110,6 +110,35 @@ talk with its sidekick and what waits in it, for good. And what stays: the folde
 still lent. After "Delete the project" the project is out of the strip and the window shows Marcel. A delete that
 did not work leaves the project and says why, above the button.
 
+## Settings
+
+Under Marcel's place, "Settings" shows your own settings (docs/contract.md, "Settings": the file `mine`). A
+project's settings stand on its own page, under what waits: its name, what it is for, and its sidekick's name,
+tone and AI. Changing a project is done there.
+
+Each setting has the server's own line above it, as in the file it comes from, and is changed right there:
+
+- **A choice** (the look, the language, the tone, which AI): the choices side by side, the chosen one dark. A value
+  that is none of the choices, such as an exact model, stands first as it is.
+- **Words, a number or times**: a field. "Save" appears once it differs from what is saved; Return saves too.
+- **Yes or no**: a switch. **Some of a list**: the choices, each on or off.
+- **One that only shows how things are** has no control. One whose value this version of the app cannot read says
+  so, and stays in the list.
+
+What was changed stands first, under "Changed", each with "Back to normal". Under a setting stands what needs
+saying about it: a mistake, in the server's words; and what a wrong value can do (cost money, show something to
+somebody else, send something), when the server says it can.
+
+**Saved by somebody else meanwhile.** Then nothing is sent again by itself. What you gave stays in the field, what
+is there now stands beside it, and two buttons each say what becomes of both values: save yours over theirs, or
+leave theirs and drop yours.
+
+**The look** (`look`: `device`, `light` or `dark`) is the one setting the app itself follows. It is remembered on
+the device, so the app starts in it, and forgotten when the device signs out.
+
+A name, a tone and an AI have one value, whichever door changed them: saved here, Marcel's show in the
+conversation and a sidekick's on its project at once, and what is saved on another device shows here by itself.
+
 ## Lent folders
 
 A Mac that is signed in can lend folders to its member's Marcel. "Lent folders" in the list shows them.
@@ -202,10 +231,11 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 60 tests: what the window shows and remembers, what it lends, what
-it reads about itself, and thirty-two pictures of the window in light and dark (not signed in, waiting with its
+`make -C src/apps/mac test` runs the window's 62 tests: what the window shows and remembers, what it lends, what
+it reads about itself, and thirty-six pictures of the window in light and dark (not signed in, waiting with its
 code, a conversation, the lent folders, the devices, letting a device in, a project, making a project, a folder
-the form refused, a delete that failed, many projects, a part folded away, the smallest size).
+the form refused, a delete that failed, the settings, what can stand under a setting, many projects, a part
+folded away, the smallest size).
 Then it runs the 86 tests of `../MarcelLink`: what a lent folder gives and refuses, and the link itself.
 
 The pictures are in `Window/Tests/MarcelWindowTests/__Snapshots__` and match one macOS version, the one in
@@ -223,7 +253,7 @@ Start it with `open -n -W "<the app>" --args <switches>`, or run the program ins
 | `-MarcelServerAddress <address>` | The address field starts with this server, not the edition's |
 | `-MarcelShowCode YES` | A Mac that is not signed in asks for its code at once, and prints `code: <the code>` |
 | `-MarcelLend <folder>` | Once signed in, lends this folder as if it was chosen in the folder window, and prints `lent: <its id> <its name>`, then `link: on` when Marcel can reach the Mac. Only a folder the app may read already: one in `~/Library/Containers/<the app's id>/Data/tmp/` |
-| `-MarcelPage <page>` | Once signed in, opens a page: `thisMac`, `lentFolders` or `devices` |
+| `-MarcelPage <page>` | Once signed in, opens a page: `thisMac`, `lentFolders`, `devices` or `settings` |
 | `-MarcelDemo YES` | A made-up conversation and made-up devices, with no server. Nothing is stored |
 | `-AppleInterfaceStyle Dark` | macOS's own switch: the window in dark |
 

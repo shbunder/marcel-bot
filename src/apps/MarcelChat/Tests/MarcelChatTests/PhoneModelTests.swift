@@ -243,6 +243,24 @@ final class PhoneModelTests: XCTestCase {
         XCTAssertNil(self.phone().member, "nor after a restart")
     }
 
+    /// The look a member chose is theirs. A device that is signed out follows the device again, and does not start
+    /// in that look for whoever signs in next.
+    func testASignedOutPhoneNoLongerRemembersTheMembersLook() async throws {
+        var remembered: String? = "dark"
+        let pairing = Pairing(service: PhoneService(assistant: .marcel), tokens: tokens, backends: backends)
+        let phone = PhoneModel(pairing: pairing, unsent: unsent, transport: { [transport] _ in transport! },
+                               connections: { [connections] _ in connections! }, assistant: { [client] _ in client! },
+                               sideUnsent: sideUnsent, disconnecting: { _ in HandServer() },
+                               look: SettingsModel.LookMemory(read: { remembered }, write: { remembered = $0 }))
+        try await phone.pair(link)
+        XCTAssertEqual(phone.member?.settings.look, "dark", "as it was at the last start")
+
+        phone.forget()
+
+        XCTAssertEqual(remembered, "device")
+        XCTAssertNil(SettingsModel.scheme(phone.member?.settings.look))
+    }
+
     // MARK: Disconnect tells the home server (MAR-261)
 
     func testDisconnectingTellsTheServerWithTheTokenThePhoneHad() async throws {

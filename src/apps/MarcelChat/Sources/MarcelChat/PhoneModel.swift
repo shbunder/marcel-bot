@@ -128,6 +128,8 @@ public final class PhoneModel {
         member?.sides.forget()
         member?.projects.forget()
         sideUnsent.forgetAll()
+        // The look was the member's own choice: whoever signs in next starts as the device is.
+        lookMemory.write("device") // not shown: a value of the contract
         pairing.forget()
         member = nil
     }

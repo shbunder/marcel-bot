@@ -403,6 +403,37 @@ the member works on, with a sidekick of its own that reads the folders a Mac len
 The screens are in `../MarcelChat` (`Projects/`); what they do is in `../MarcelCore` (`Projects.swift`) and
 `ProjectsModel`.
 
+### Settings
+
+"Your Marcel" has a row "Settings" (docs/contract.md, "Settings"). It shows your own settings, the file `mine`,
+and under them a row for each project, which opens that project's settings: its name, what it is for, and its
+sidekick's name, tone and AI.
+
+Each setting has the server's own line above it, as in the file it comes from, and is changed right there:
+
+- **A choice** (the look, the language, the tone, which AI): the choices side by side, the chosen one dark. A value
+  that is none of the choices, such as an exact model, stands first as it is.
+- **Words, a number or times**: a field. "Save" appears once it differs from what is saved; Return saves too.
+- **Yes or no**: a switch. **Some of a list**: the choices, each on or off.
+- **One that only shows how things are** has no control. One whose value this version of the app cannot read says
+  so, and stays in the list.
+
+What was changed stands first, under "Changed", each with "Back to normal". Under a setting stands what needs
+saying about it: a mistake, in the server's words; and what a wrong value can do (cost money, show something to
+somebody else, send something), when the server says it can.
+
+**Saved by somebody else meanwhile.** Then nothing is sent again by itself. What you gave stays in the field, what
+is there now stands beside it, and two buttons each say what becomes of both values: save yours over theirs, or
+leave theirs and drop yours.
+
+**The look** (`look`: `device`, `light` or `dark`) is the one setting the app itself follows. It is remembered on
+the device, so the app starts in it, and forgotten when the device signs out.
+
+A name, a tone and an AI have one value, whichever door changed them: Marcel's tone saved here is the one "Your
+Marcel" shows under Behaviour, and the other way round.
+
+The file as text, and the family's settings, are not on the iPhone yet.
+
 ### Signing in, and your devices
 
 A phone signs in in one of two ways (docs/contract.md, "Signing in"):
