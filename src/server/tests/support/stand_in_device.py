@@ -5,7 +5,7 @@ this computer, read only; an `iphone` says where it is, which is made up.
 
 From the command line, against a server that runs:
 
-    uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7521 --token <app token> \\
+    uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7521 --token=<app token> \\
         --kind mac --folder ~/some/folder
 
 It opens the link again after 1, 2, 4 and at most 30 seconds, and stops for good when it is signed out (401 or
@@ -248,13 +248,21 @@ async def keep_linked(device: StandInDevice, server: str, token: str, say: Calla
         wait = min(wait * 2, 30)
 
 
-def main(arguments: list[str] | None = None) -> None:
+def read_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
+    """What the command line gave. A token may begin with a dash: give it in one word with its option, as
+    `--token=<app token>`, or it is taken for an option itself."""
     parser = argparse.ArgumentParser(description='A stand-in for a device: keeps the link and offers its tools.')
     parser.add_argument('--server', required=True, help='where the server is, such as http://127.0.0.1:7521')
-    parser.add_argument('--token', required=True, help='the app token the device got when it signed in')
+    parser.add_argument(
+        '--token', required=True, help='the app token the device got when it signed in; write it as --token=<token>'
+    )
     parser.add_argument('--kind', choices=['mac', 'iphone'], default='mac')
     parser.add_argument('--folder', action='append', default=[], type=Path, help='a folder to lend; may be repeated')
-    given = parser.parse_args(arguments)
+    return parser.parse_args(arguments)
+
+
+def main(arguments: list[str] | None = None) -> None:
+    given = read_arguments(arguments)
     device = StandInDevice(given.kind, {folder.name: folder.expanduser() for folder in given.folder})
     asyncio.run(keep_linked(device, given.server, given.token, print))
 

@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import secrets
+import shlex
 import time
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -26,6 +28,7 @@ from tests.support.app_driver import (
     turn_body,
 )
 from tests.support.stand_in_backend import HELD, PHONE_SAID, PUSHED, HeldBack, _came_of, add_mac, main, start
+from tests.support import stand_in_device
 from tests.support.stand_in_device import StandInDevice
 
 
@@ -512,9 +515,36 @@ def test_a_mac_is_let_in_from_the_command_line_once_a_phone_is_paired(
     assert mac['name'] == 'MacBook'
     assert f'Its id: {mac["id"]}\n' in said
     assert (
-        f'  uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7470 --token {token} '
+        f'  uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7470 --token={token} '
         '--kind mac --folder <a folder>\n'
     ) in said
+
+
+def test_the_line_it_prints_starts_the_stand_in_device_also_when_the_token_begins_with_a_dash(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A token is random letters, digits, `-` and `_`: about one in sixty-four begins with a dash. As a word of its
+    own after `--token` the stand-in device took that for an option and stopped, so the Mac never came on."""
+    app, link = start(tmp_path, port=7466)
+
+    with TestClient(app) as client:
+        client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE})
+        monkeypatch.setattr(secrets, 'token_urlsafe', lambda: '-Zq_x7-a-made-up-token-that-begins-with-a-dash')
+        main(['--folder', str(tmp_path), '--add-mac', 'MacBook', '--port', '7470'])
+        monkeypatch.undo()
+        said = capsys.readouterr().out
+        token = said.split('Its app token: ')[1].splitlines()[0]
+        devices = client.get('/devices', headers={'Authorization': f'Bearer {token}'}).json()['devices']
+
+    assert token.startswith('-')
+    assert [device['name'] for device in devices if device['kind'] == 'mac'] == ['MacBook']
+    # The printed line, read the way the stand-in device reads its own arguments.
+    line = said.split('uv run python -m tests.support.stand_in_device ')[1].splitlines()[0]
+    given = stand_in_device.read_arguments(shlex.split(line.replace('<a folder>', 'Garden')))
+    assert given.token == token
+    assert given.server == 'http://127.0.0.1:7470'
+    assert given.kind == 'mac'
+    assert given.folder == [Path('Garden')]
 
 
 def test_reading_that_waited_and_waits_again_is_said_in_one_line() -> None:
