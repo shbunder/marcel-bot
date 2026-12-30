@@ -2502,6 +2502,16 @@
         }
       }
     },
+    "That did not work. Your words are still here. Other words may help.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat is niet gelukt. Je woorden staan er nog. Andere woorden helpen misschien."
+          }
+        }
+      }
+    },
     "That didn't work. Your message is kept on this phone, so you can try again.": {
       "localizations": {
         "nl": {
