@@ -308,6 +308,19 @@ final class BackendTransportTests: XCTestCase {
         XCTAssertEqual(server.requests.count, 1, "never sent again by itself")
     }
 
+    /// A yes or a no to a question that is no longer open: 409 with the server's sentence. The same to the app as an
+    /// answer it had before: the conversation says what was answered, and nothing is sent again.
+    func testAnAnswerMarcelNoLongerWaitsForIsRefusedTheSameWay() async throws {
+        server.on("POST /agent", .json(409, #"""
+            {"detail": "Marcel no longer waits for this answer. Load the conversation to see what was answered."}
+            """#))
+
+        let error = await failure(of: transport.answer("int-call_mail_1", yes: false))
+
+        XCTAssertEqual(error as? TransportError, .busy)
+        XCTAssertEqual(server.requests.map { "\($0.method) \($0.path)" }, ["POST /agent"])
+    }
+
     func testAnAnswerWhoseConnectionBrokeIsFollowedAgainNotSentAgain() async throws {
         answerTurns(with: "plain-reply.sse", breaks: true)
         answerCatchUp(with: "plain-reply.sse")
