@@ -12,8 +12,9 @@ from and a number, such as `"1a2b3c4d-2"`. An app needs only `status`.
 ## Signing in
 
 The first device of a member signs in with the pairing link the server's owner made (`POST /pair`, open). The body also
-has `device`: `{"name": "Ann's iPhone", "kind": "iphone"}`; `kind` is `iphone` or `mac`. The answer also has `device`
-with its `id`.
+has `device`: `{"name": "Ann's iPhone", "kind": "iphone"}`; `kind` is `iphone` or `mac`. Without `device`: `422`, and the
+code is not used up. The answer also has `device` with its `id`. A device signs itself out with
+`DELETE /devices/{id}` and its own id; there is no other request for it.
 
 Every next device is let in by a device that is signed in already. This is OAuth's device flow (RFC 8628):
 
