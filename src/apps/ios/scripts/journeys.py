@@ -2209,25 +2209,32 @@ TONE_SAYS = "How your assistant talks to you: plain, warm or playful"
 
 
 def settings_tone(t: Tester) -> None:
-    """Step 7: a setting changed in "Settings" is saved on the server, and shows where the same value is shown by
-    another door: "Your Marcel"."""
+    """Step 7: a setting is found by its words, changed, and saved on the server; it shows where the same value is
+    shown by another door, "Your Marcel"; and what was changed then stands on the page by itself."""
     t.paired()
     t.open_your_marcel()
     t.see("Behaviour, Plain")
     t.tap("Settings")
-    # The member's own file, read from the server: each setting under the server's own line.
+    # Quiet: a setting that was not changed and can do no harm is not on the page. It is there when looked for.
+    t.see("Find a setting")
+    t.not_see(TONE_SAYS)
+    t.tap("Find a setting")
+    t.type("talks")
+    # Found in the member's own file, read from the server: under the server's own line.
     t.see(TONE_SAYS)
-    t.not_see("Back to normal")  # nothing was changed yet
-    t.tap(f"{TONE_SAYS}: Playful")  # the choice in the app's own word, under the server's line
-    # Saved: it now stands with what was changed, with its way back.
+    t.tap(f"{TONE_SAYS}: Playful")  # the choice in the app's own word
+    # Saved: it has its way back now.
     t.see("Back to normal: “Plain”")
+    t.tap("Empty the field")
+    # What was changed stands on the page by itself.
+    t.see(TONE_SAYS)
     t.tap("Back")
     # A tone has one value, whichever door changed it.
     t.see("Behaviour, Playful")
-    # And back to normal, from the settings.
+    # And back to normal, from the settings: it is off the page again.
     t.tap("Settings")
     t.tap("Back to normal: “Plain”")
-    t.gone("Back to normal: “Plain”")
+    t.gone(TONE_SAYS)
     t.tap("Back")
     t.see("Behaviour, Plain")
 
@@ -2456,12 +2463,13 @@ JOURNEYS = [
         "conversation has no stopped reply", stop_in_a_side_chat,
     ),
     Journey(
-        "settings-tone", "A setting is changed under Settings, and shows where the same value is shown elsewhere",
+        "settings-tone", "A setting is found, changed under Settings, and shows where the same value is shown elsewhere",
         "Paired, in the conversation",
-        'Avatar, Settings, tap "Playful" under the line about how the assistant talks, Back; Settings, '
-        '"Back to normal", Back',
-        'The server\'s own line above the setting; after the tap "Back to normal: “Plain”" under it, and "Your '
-        'Marcel" says "Behaviour, Playful"; after "Back to normal" it says "Behaviour, Plain" again', settings_tone,
+        'Avatar, Settings, type "talks" in "Find a setting", tap "Playful" under the line it found, empty the field, '
+        'Back; Settings, "Back to normal", Back',
+        'The setting is not on the page before; found, it stands under the server\'s own line; after the tap "Back to '
+        'normal: “Plain”" under it, on the page by itself, and "Your Marcel" says "Behaviour, Playful"; after "Back '
+        'to normal" it is off the page and "Your Marcel" says "Behaviour, Plain" again', settings_tone,
     ),
 ]
 
