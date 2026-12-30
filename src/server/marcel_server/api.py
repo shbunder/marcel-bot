@@ -247,7 +247,8 @@ def create_app(
     # The phones' open connections (MAR-164). Ended when the server stops, so the stop does not wait for them.
     links = Links(answering.devices_offers)
     project_runs = _project_runs(answering, family, conversations, cut_off, links)
-    live = Live(conversations, family, projects=ProjectStates(project_runs.projects, conversations, links.on))
+    states = ProjectStates(project_runs.projects, conversations, links.on)
+    live = Live(conversations, family, projects=states, settings=answering.own.version)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
@@ -1002,8 +1003,7 @@ def _settings(family: FamilyFile, own: OwnSettings) -> APIRouter:
         except MistakesError as wrong:
             mistakes = [mistake.shown(language) for mistake in wrong.mistakes]
             return JSONResponse({'mistakes': mistakes}, status_code=422)
-        # Read again: the name and the tone are the assistant's, in the family file.
-        return JSONResponse(own.shown(_again(family, member), language))
+        return JSONResponse(own.shown(member.id, language))
 
     @door.get('/settings')
     async def files(credentials: _Credentials) -> dict[str, list[str]]:
@@ -1012,17 +1012,17 @@ def _settings(family: FamilyFile, own: OwnSettings) -> APIRouter:
 
     @door.get('/settings/{file:path}')
     async def read(file: str, credentials: _Credentials, language: _InTheirLanguage) -> dict[str, object]:
-        return own.shown(mine(file, credentials), language)
+        return own.shown(mine(file, credentials).id, language)
 
     @door.patch('/settings/{file:path}')
     async def change(file: str, sent: _Changes, credentials: _Credentials, language: _InTheirLanguage) -> Response:
         member = mine(file, credentials)
-        return saved(member, language, lambda: own.change(member, sent.version, sent.changes))
+        return saved(member, language, lambda: own.change(member.id, sent.version, sent.changes))
 
     @door.put('/settings/{file:path}')
     async def typed(file: str, sent: _Typed, credentials: _Credentials, language: _InTheirLanguage) -> Response:
         member = mine(file, credentials)
-        return saved(member, language, lambda: own.typed(member, sent.version, sent.text))
+        return saved(member, language, lambda: own.typed(member.id, sent.version, sent.text))
 
     return door
 
@@ -1031,11 +1031,6 @@ _SAVED_IN_BETWEEN = Said(
     'Somebody saved these settings in between. Read them again.',
     'Iemand heeft deze instellingen intussen opgeslagen. Lees ze opnieuw.',
 )
-
-
-def _again(family: FamilyFile, member: Member) -> Member:
-    """The member as the family file has them now."""
-    return next(now for now in family.members() if now.id == member.id)
 
 
 def _introduction(

@@ -1,5 +1,6 @@
 """The settings a member keeps for themselves, the file `mine` (docs/contract.md, "Settings")."""
 
+import asyncio
 import json
 import stat
 from collections.abc import Iterator
@@ -12,10 +13,11 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from marcel_server.config import Settings
+from marcel_server.live import Live
 from marcel_server.own_settings import SETTINGS, OwnSettings, Setting, wanted_with
 from marcel_server.push import ANSWERED, PushAddress
 from marcel_server.settings_text import MistakesError
-from tests.support.app_driver import AppDriver, start_marcel
+from tests.support.app_driver import FAMILY, AppDriver, start_marcel
 from tests.support.contract import example
 from tests.unit.test_push import _apple
 
@@ -172,7 +174,9 @@ def test_the_file_is_the_members_alone_and_keeps_only_what_differs(marcel: AppDr
     [kept] = marcel.own._members_dir.glob('*/settings.json')
     assert kept.parent.name == 'ann'
     assert stat.S_IMODE(kept.stat().st_mode) == 0o600
-    assert json.loads(kept.read_text()) == {'version': 2, 'values': {'look': 'dark'}}
+    # The name is the assistant's, in the family file, and its change is counted there.
+    assert json.loads(kept.read_text()) == {'saves': 0, 'values': {'look': 'dark'}}
+    assert mine(marcel)['version'] == 2
     assert not list(kept.parent.glob('*.new'))
 
 
@@ -612,3 +616,225 @@ def test_a_fixed_setting_cannot_be_changed_and_may_be_left_out_of_the_text() -> 
 
     assert wanted_with(settings, now, {}, whole=True) == {'look': 'device', 'has_key': True}
     assert settings[1].shown(True, 'en')['fixed'] is True
+
+
+# MARK: The version, by every door
+
+
+def ann(marcel: AppDriver) -> Any:
+    return next(member for member in marcel.family.members() if member.id == 'ann')
+
+
+@pytest.mark.parametrize('door', ['the app', 'the command'])
+def test_a_name_changed_by_another_door_is_not_undone_by_a_text_read_before(marcel: AppDriver, door: str) -> None:
+    read = mine(marcel)
+
+    if door == 'the app':
+        assert marcel.client.patch('/assistant', json={'name': 'Juno'}, headers=ANN).status_code == 200
+    else:
+        marcel.family.change('ann', assistant_name='Juno')
+
+    assert typed(marcel, read['text'], version=read['version']).status_code == 409
+    assert change(marcel, {'look': 'dark'}, version=read['version']).status_code == 409
+    assert values(marcel)['marcel.name'] == 'Juno'
+    assert mine(marcel)['version'] == read['version'] + 1
+
+
+def test_the_version_goes_up_with_every_change_of_a_value_by_whichever_door(marcel: AppDriver) -> None:
+    versions = [mine(marcel)['version']]
+
+    def after(change: Any) -> None:
+        change()
+        versions.append(mine(marcel)['version'])
+
+    after(lambda: changed(marcel, {'look': 'dark'}))
+    after(lambda: changed(marcel, {'marcel.name': 'Pip'}))
+    after(lambda: changed(marcel, {'marcel.tone': 'warm', 'language': 'en'}))
+    after(lambda: marcel.client.patch('/assistant', json={'tone': 'playful'}, headers=ANN))
+    after(lambda: marcel.family.change('ann', tone='plain'))
+    after(lambda: marcel.family.change('ann', assistant_name='Otto'))
+    # Saved as it stood: a save all the same.
+    after(lambda: changed(marcel, {}))
+    assert versions == [1, 2, 3, 4, 5, 6, 7, 8]
+
+    # None of these changes a value of the file.
+    after(lambda: marcel.client.patch('/assistant', json={'avatar': 'frog'}, headers=ANN))
+    after(lambda: marcel.client.patch('/assistant', json={'name': 'Otto', 'tone': 'plain'}, headers=ANN))
+    after(lambda: marcel.family.change('ann', role='owner'))
+    after(lambda: marcel.family.change('ben', assistant_name='Rex'))
+    after(lambda: changed(marcel, {'look': 'light'}, BEN))
+    assert versions[8:] == [8, 8, 8, 8, 8]
+    assert ann(marcel).assistant.changes == 5
+    assert mine(marcel, BEN)['version'] == 3
+
+
+def test_the_count_of_an_assistants_changes_is_kept_in_the_family_file_and_is_no_part_of_the_assistant(
+    marcel: AppDriver,
+) -> None:
+    before = ann(marcel).assistant
+    marcel.family.change_assistant('ann', name='Pip')
+    marcel.family.change_assistant('ann', name='Marcel')
+
+    [kept] = [record for record in json.loads(marcel.family.path.read_text()) if record['id'] == 'ann']
+    assert kept['assistant']['changes'] == 2
+    assert ann(marcel).assistant.changes == 2
+    assert ann(marcel).assistant == before
+
+
+@pytest.mark.parametrize('count', [-1, '2', 1.5, True, None])
+def test_a_count_in_the_family_file_that_is_no_count_stops_the_read(marcel: AppDriver, count: object) -> None:
+    records = json.loads(marcel.family.path.read_text())
+    records[0]['assistant']['changes'] = count
+    marcel.family.path.write_text(json.dumps(records))
+
+    with pytest.raises(ValueError, match=r"'assistant.changes' is not a count"):
+        marcel.family.members()
+
+
+def test_a_family_file_from_before_the_count_reads_as_never_changed(marcel: AppDriver) -> None:
+    records = json.loads(marcel.family.path.read_text())
+    del records[0]['assistant']['changes']
+    marcel.family.path.write_text(json.dumps(records))
+
+    assert ann(marcel).assistant.changes == 0
+    assert mine(marcel)['version'] == 1
+
+
+# MARK: Hearing of a change
+
+
+def test_the_stream_tells_of_the_settings_when_it_opens_and_at_every_change_by_every_door(marcel: AppDriver) -> None:
+    live = Live(marcel.conversations, marcel.family, settings=marcel.own.version, tick=0)
+
+    def settings(version: int) -> str:
+        return f'event: settings_changed\ndata: {{"file": "mine", "version": {version}}}\n\n'
+
+    async def heard() -> list[str]:
+        told = live.stream(FAMILY[0], 'ann-app-token')
+        pieces = [await anext(told)]
+        marcel.own.change('ann', 1, {'look': 'dark'})
+        pieces.append(await anext(told))
+        marcel.own.typed('ann', 2, WHOLE)
+        pieces.append(await anext(told))
+        marcel.family.change_assistant('ann', name='Pip')
+        pieces.append(await anext(told))
+        marcel.family.change('ann', tone='warm')
+        pieces.append(await anext(told))
+        # Somebody else's settings are told to them alone.
+        marcel.own.change('ben', 1, {'look': 'dark'})
+        marcel.own.change('ann', 5, {'look': 'device'})
+        pieces.append(await anext(told))
+        live.close()
+        return [*pieces, *[more async for more in told]]
+
+    assert asyncio.run(asyncio.wait_for(heard(), 60)) == [
+        'event: changed\ndata: {"number": 0}\n\n' + settings(1),
+        settings(2),
+        settings(3),
+        settings(4),
+        settings(5),
+        settings(6),
+    ]
+
+
+def test_a_stream_without_settings_and_a_member_who_is_gone_are_told_of_none(marcel: AppDriver) -> None:
+    assert marcel.own.version('nobody') is None
+    assert Live(marcel.conversations, marcel.family)._of_settings('ann', []) == []
+    assert Live(marcel.conversations, marcel.family, settings=marcel.own.version)._of_settings('nobody', []) == []
+    told = [1]
+    assert Live(marcel.conversations, marcel.family, settings=marcel.own.version)._of_settings('ann', told) == []
+
+
+# MARK: What a mistake quotes
+
+HALF = '\ud800'
+
+
+def sent(marcel: AppDriver, method: str, body: str) -> Any:
+    """A request as its bytes: half a character can only be sent written out, as JSON does it."""
+    headers = ANN | {'Content-Type': 'application/json'}
+    return marcel.client.request(method, '/settings/mine', content=body.encode(), headers=headers)
+
+
+def test_half_a_character_in_what_was_sent_is_a_mistake_like_any_other(marcel: AppDriver) -> None:
+    key = sent(marcel, 'PATCH', '{"version": 1, "changes": {"lo\\ud800ok": 1}}')
+    value = sent(marcel, 'PATCH', '{"version": 1, "changes": {"look": "da\\ud800rk"}}')
+    typed_key = sent(
+        marcel, 'PUT', json.dumps({'version': 1, 'text': '{"lo\\ud800ok": 1, "marcel": {"model": "auto"}}'})
+    )
+    typed_value = sent(
+        marcel, 'PUT', json.dumps({'version': 1, 'text': '{"look": "da\\ud800rk", "marcel": {"model": "auto"}}'})
+    )
+    twice = sent(marcel, 'PUT', json.dumps({'version': 1, 'text': '{"\\ud800": 1, "\\ud800": 2}'}))
+    others = {'marcel.name': HALF, 'quiet_hours': HALF, 'marcel.model': f'anthropic:{HALF}', 'language': [HALF]}
+    rest = sent(marcel, 'PATCH', json.dumps({'version': 1, 'changes': others}))
+
+    assert mistakes(key) == [(0, None, '"lo?ok" is not a setting of this file. Did you mean "look"?')]
+    assert mistakes(value) == [(0, 'look', '"da?rk" is not a choice for "look". Did you mean "dark"?')]
+    assert mistakes(typed_key) == [(1, None, '"lo?ok" is not a setting of this file. Did you mean "look"?')]
+    assert mistakes(typed_value) == [(1, 'look', '"da?rk" is not a choice for "look". Did you mean "dark"?')]
+    assert mistakes(twice) == [(1, None, '"?" is here twice.')]
+    assert [key for _, key, _ in mistakes(rest)] == ['marcel.name', 'quiet_hours', 'marcel.model', 'language']
+    assert mine(marcel)['version'] == 1
+
+
+def test_a_mistake_quotes_only_the_beginning_of_what_was_sent(marcel: AppDriver) -> None:
+    long = 'x' * 16_000
+
+    answer = change(marcel, {long: 1, 'look': long, 'language': [long]})
+
+    assert len(answer.content) < 600
+    assert mistakes(answer) == [
+        (0, None, f'"{"x" * 40}…" is not a setting of this file.'),
+        (0, 'look', f'"{"x" * 39}… is not a choice for "look".'),
+        (0, 'language', f'["{"x" * 38}… is not a choice for "language".'),
+    ]
+    typed_long = typed(marcel, f'{{"{long}": 1, "{long}": 2}}')
+    assert mistakes(typed_long) == [(1, None, f'"{"x" * 39}… is here twice.')]
+
+
+def test_what_is_close_to_a_long_name_is_not_looked_for(marcel: AppDriver) -> None:
+    almost = 'look' + ' ' * 40
+
+    assert mistakes(change(marcel, {almost: 1})) == [(0, None, f'"look{" " * 36}…" is not a setting of this file.')]
+
+
+def test_an_answer_holds_at_most_twenty_mistakes_and_the_last_says_how_many_more(marcel: AppDriver) -> None:
+    twenty = change(marcel, {f'nothing{number}': 1 for number in range(20)})
+    many = change(marcel, {f'nothing{number}': 1 for number in range(100)})
+    typed_many = typed(marcel, '{\n' + ',\n'.join(f'  "nothing{number}": 1' for number in range(5000)) + '\n}')
+
+    assert len(mistakes(twenty)) == 20
+    assert mistakes(twenty)[-1] == (0, None, '"nothing19" is not a setting of this file.')
+    assert len(mistakes(many)) == 20
+    assert mistakes(many)[18] == (0, None, '"nothing18" is not a setting of this file.')
+    assert mistakes(many)[-1] == (0, None, 'And 81 more mistakes.')
+    assert len(mistakes(typed_many)) == 20
+    # The setting that is missing comes first, without a line; then the lines in their order.
+    assert mistakes(typed_many)[1] == (2, None, '"nothing0" is not a setting of this file.')
+    assert mistakes(typed_many)[-1] == (0, None, 'And 4982 more mistakes.')
+    assert len(typed_many.content) < 3000
+    dutch = marcel.client.patch(
+        '/settings/mine', json={'version': 1, 'changes': {f'n{number}': 1 for number in range(21)}}, headers=ANN | DUTCH
+    )
+    assert mistakes(dutch)[-1] == (0, None, 'En nog 2 fouten.')
+
+
+def test_a_setting_written_with_a_dot_and_in_its_group_is_there_twice(marcel: AppDriver) -> None:
+    dotted_first = '{\n  "marcel.name": "Aa",\n  "marcel": {\n    "name": "Bb",\n    "model": "auto"\n  }\n}'
+    group_first = '{\n  "marcel": {\n    "name": "Bb",\n    "model": "auto"\n  },\n  "marcel.name": "Aa"\n}'
+
+    assert mistakes(typed(marcel, dotted_first)) == [(4, None, '"marcel.name" is here twice.')]
+    assert mistakes(typed(marcel, group_first)) == [(6, None, '"marcel.name" is here twice.')]
+    assert values(marcel)['marcel.name'] == 'Marcel'
+    # Written once with a dot is fine.
+    assert typed(marcel, '{"marcel.name": "Aa", "marcel.model": "auto"}').status_code == 200
+    assert values(marcel)['marcel.name'] == 'Aa'
+
+
+def test_a_byte_order_mark_at_the_start_of_the_text_is_no_part_of_it(marcel: AppDriver) -> None:
+    assert typed(marcel, '\ufeff' + WHOLE).status_code == 200
+    assert values(marcel)['look'] == 'light'
+    # Only at the start, and only one.
+    assert mistakes(typed(marcel, '\ufeff\ufeff' + WHOLE)) == [(1, None, 'This cannot be read: \ufeff{')]
+    assert mistakes(typed(marcel, '{\n\ufeff}'))[0][0] == 2

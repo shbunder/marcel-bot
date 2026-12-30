@@ -1,6 +1,7 @@
 """DATA-4: a member's data to take along, made on request as plain files."""
 
 import asyncio
+import json
 import os
 import re
 import shutil
@@ -264,6 +265,7 @@ def test_the_folder_holds_the_conversation_the_side_chats_and_a_copy_of_the_memb
     (ann / 'conversation.sqlite-journal').write_bytes(b'')
     (ann / 'work' / '.draft.txt').write_text('a draft')
     (ann / 'memory' / 'conversation.sqlite.txt').write_text('my own')
+    marcel.own.change('ann', 1, {'look': 'dark'})
 
     folder = take_along(marcel, 'ann', tmp_path / 'ann-to-take-along')
 
@@ -274,6 +276,7 @@ def test_the_folder_holds_the_conversation_the_side_chats_and_a_copy_of_the_memb
         'memory',
         'memory/MEMORY.md',
         'memory/conversation.sqlite.txt',
+        'settings.json',
         'side-chats',
         'side-chats/01 Which dentist.md',
         'work',
@@ -282,6 +285,7 @@ def test_the_folder_holds_the_conversation_the_side_chats_and_a_copy_of_the_memb
     ]
     assert (folder / 'work' / 'plan.txt').read_text() == 'buy bread'
     assert (folder / 'memory' / 'MEMORY.md').read_text() == '- Ann likes Brouilly.\n'
+    assert json.loads((folder / 'settings.json').read_text()) == {'saves': 1, 'values': {'look': 'dark'}}
     assert untimed((folder / 'conversation.md').read_text()) == (
         "# Ann's conversation with Marcel\n"
         '\n'

@@ -90,7 +90,7 @@ class StandInDevice:
     async def where_am_i(self) -> dict[str, Any]:
         """Where the phone is now."""
         await self._called('where_am_i')
-        return {'latitude': 50.85, 'longitude': 4.35, 'accuracy_m': 20, 'at': _at(datetime.now(UTC))}
+        return {'latitude': 50.85, 'longitude': 4.35, 'accuracy_m': 1000, 'at': _at(datetime.now(UTC))}
 
     async def list_folders(self) -> dict[str, Any]:
         """The folders the member lent."""

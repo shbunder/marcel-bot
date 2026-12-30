@@ -33,6 +33,14 @@ A_COMMA_OR_BRACKET = Said('A comma or ]', 'een komma of ]')
 A_COMMA_OR_BRACE = Said('A comma or }', 'een komma of }')
 THE_FIRST_BRACE = Said('The { the file begins with', 'de { waarmee het bestand begint')
 
+LONGEST_QUOTE = 40
+"""The most characters of what was typed that a mistake quotes."""
+
+MOST_MISTAKES = 20
+"""The most mistakes one answer holds; the last one then says how many more there are."""
+
+_MORE = Said('And {count} more mistakes.', 'En nog {count} fouten.')
+
 LARGEST_TEXT = 200_000
 """The most characters a typed file may be."""
 
@@ -58,14 +66,26 @@ class MistakesError(Exception):
     """What was typed or sent cannot be saved. Nothing is changed."""
 
     def __init__(self, mistakes: Sequence[Mistake]) -> None:
+        if len(mistakes) > MOST_MISTAKES:
+            more = len(mistakes) - (MOST_MISTAKES - 1)
+            mistakes = [*mistakes[: MOST_MISTAKES - 1], Mistake(0, _MORE.format(count=more))]
         super().__init__('; '.join(mistake.says.en for mistake in mistakes))
         self.mistakes = list(mistakes)
+
+
+def shortly(text: str) -> str:
+    """What was typed, as a mistake may quote it: its beginning, and nothing an answer cannot hold. This is the
+    one place a mistake takes words of the member from, so no answer is far larger than what was sent, and half a
+    character (a lone surrogate) cannot break it."""
+    whole = text.encode(errors='replace').decode()
+    return whole if len(whole) <= LONGEST_QUOTE else f'{whole[:LONGEST_QUOTE]}…'
 
 
 def _mistake(line: int, says: Said, what: str | Said = '') -> MistakesError:
     """One mistake on this line. `what` is filled in: a word of the file, or a name in both languages."""
     if isinstance(what, Said):
         return MistakesError([Mistake(line, Said(says.en.format(what=what.en), says.nl.format(what=what.nl)))])
+    what = shortly(what)
     return MistakesError([Mistake(line, Said(says.en.replace('{what}', what), says.nl.replace('{what}', what)))])
 
 
@@ -253,7 +273,8 @@ def read(text: str, groups: Sequence[str] = ()) -> dict[str, tuple[object, int]]
     of settings; an object under any other name is a value. Raises MistakesError when it cannot be read."""
     if len(text) > LARGEST_TEXT:
         raise _mistake(1, _TOO_LONG)
-    reader = _Reader(_tokens(text))
+    # Some editors begin a file with a byte order mark; it is no part of the text.
+    reader = _Reader(_tokens(text.removeprefix('\ufeff')))
     reader.expect('{', THE_FIRST_BRACE)
     top = reader.object_(1)
     end = reader.next()
@@ -268,8 +289,10 @@ def _flat(
     found: dict[str, tuple[object, int]] = {}
     for name, (value, line) in entries.items():
         key = f'{under}{name}'
-        if key in groups and isinstance(value, _Entries):
-            found |= _flat(value, f'{key}.', groups)
-        else:
-            found[key] = (_bare(value), line)
+        inner = _flat(value, f'{key}.', groups) if key in groups and isinstance(value, _Entries) else None
+        for name, (kept, at) in ({key: (_bare(value), line)} if inner is None else inner).items():
+            if name in found:
+                # Written with a dot and inside its group as well: the second one is the mistake.
+                raise _mistake(max(at, found[name][1]), _TWICE, json.dumps(name, ensure_ascii=False))
+            found[name] = (kept, at)
     return found

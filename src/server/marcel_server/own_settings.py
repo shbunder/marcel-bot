@@ -17,7 +17,7 @@ from pathlib import Path
 from marcel_server import settings_text
 from marcel_server.family import Assistant, FamilyFile, Member
 from marcel_server.projects import ProjectRefusedError, model_from
-from marcel_server.settings_text import Mistake, MistakesError
+from marcel_server.settings_text import LONGEST_QUOTE, Mistake, MistakesError, shortly
 from marcel_server.words import DUTCH, ENGLISH, Language, Said
 
 FILE = 'settings.json'
@@ -72,7 +72,7 @@ def _one_of(choices: Sequence[str]) -> Callable[[str, object], object]:
         if isinstance(value, str) and value in choices:
             return value
         raise _WrongError(
-            _not_this(_NO_CHOICE.format(value=json.dumps(value, ensure_ascii=False), key=key), value, choices)
+            _not_this(_NO_CHOICE.format(value=shortly(json.dumps(value, ensure_ascii=False)), key=key), value, choices)
         )
 
     return chosen
@@ -80,7 +80,8 @@ def _one_of(choices: Sequence[str]) -> Callable[[str, object], object]:
 
 def _not_this(says: Said, value: object, known: Sequence[str], alike: float = 0.6) -> Said:
     """The sentence, with the nearest of what is known when there is one."""
-    close = difflib.get_close_matches(value, known, n=1, cutoff=alike) if isinstance(value, str) else []
+    short = isinstance(value, str) and len(value) <= LONGEST_QUOTE
+    close = difflib.get_close_matches(value, known, n=1, cutoff=alike) if isinstance(value, str) and short else []
     if not close:
         return says
     meant = _DID_YOU_MEAN.format(close=close[0])
@@ -233,7 +234,7 @@ def _taken(by_key: Mapping[str, Setting], key: str, value: object) -> object:
     """The value as this setting keeps it. None: its normal one."""
     setting = by_key.get(key)
     if setting is None:
-        raise _WrongError(_not_this(_NO_SETTING.format(key=key), key, list(by_key), alike=0.8))
+        raise _WrongError(_not_this(_NO_SETTING.format(key=shortly(key)), key, list(by_key), alike=0.8))
     if setting.fixed:
         raise _WrongError(_FIXED.format(key=key), key)
     try:
@@ -263,51 +264,67 @@ class OwnSettings:
         self._timezone = timezone
 
     def _kept(self, member_id: str) -> tuple[int, dict[str, object]]:
+        """How often the member's file was saved, and what it holds."""
         path = self._members_dir / member_id / FILE
         if not path.exists():
-            return 1, {}
+            return 0, {}
         kept = json.loads(path.read_text())
-        return kept['version'], kept['values']
+        return kept['saves'], kept['values']
 
-    def _values(self, member: Member) -> tuple[int, dict[str, object]]:
-        version, kept = self._kept(member.id)
+    def _now(self, member_id: str) -> tuple[Member, int, dict[str, object]]:
+        """The member as the family file has them now, how often their file was saved, and every value."""
+        member = next(member for member in self._family.members() if member.id == member_id)
+        saves, kept = self._kept(member_id)
         values = {setting.key: kept.get(setting.key, setting.normal) for setting in SETTINGS}
-        return version, {**values, 'marcel.name': member.assistant.name, 'marcel.tone': member.assistant.tone}
+        values |= {'marcel.name': member.assistant.name, 'marcel.tone': member.assistant.tone}
+        return member, saves, values
 
-    def shown(self, member: Member, language: Language) -> dict[str, object]:
-        version, values = self._values(member)
-        return shown(SETTINGS, values, version, language)
+    def version(self, member_id: str) -> int | None:
+        """The version of the member's file: 1 at first, and higher with every save and with every change of the
+        assistant's name or tone, by whichever door: those are values of this file too. None for a member who is
+        gone."""
+        if all(member.id != member_id for member in self._family.members()):
+            return None
+        member, saves, _ = self._now(member_id)
+        return 1 + saves + member.assistant.changes
 
-    def change(self, member: Member, version: int, changes: Mapping[str, object]) -> None:
+    def shown(self, member_id: str, language: Language) -> dict[str, object]:
+        member, saves, values = self._now(member_id)
+        return shown(SETTINGS, values, 1 + saves + member.assistant.changes, language)
+
+    def change(self, member_id: str, version: int, changes: Mapping[str, object]) -> None:
         """Change the settings named and leave the others. None puts one back to normal."""
-        self._save(member, version, {key: (value, 0) for key, value in changes.items()}, whole=False)
+        self._save(member_id, version, {key: (value, 0) for key, value in changes.items()}, whole=False)
 
-    def typed(self, member: Member, version: int, text: str) -> None:
+    def typed(self, member_id: str, version: int, text: str) -> None:
         """Take the whole file as the member typed it."""
         # Read after the version is looked at: a text of an older version may be wrong only because it is old.
-        self._save(member, version, lambda: settings_text.read(text, _GROUPS), whole=True)
+        self._save(member_id, version, lambda: settings_text.read(text, _GROUPS), whole=True)
 
     def _save(
         self,
-        member: Member,
+        member_id: str,
         version: int,
         given: Mapping[str, tuple[object, int]] | Callable[[], Mapping[str, tuple[object, int]]],
         *,
         whole: bool,
     ) -> None:
         # Nothing here waits, so two devices that save at one moment come one after the other.
-        kept_version, now = self._values(member)
-        if version != kept_version:
+        member, saves, now = self._now(member_id)
+        if version != 1 + saves + member.assistant.changes:
             raise SavedInBetweenError
         wanted = wanted_with(SETTINGS, now, given() if callable(given) else given, whole=whole)
-        if any(wanted[key] != now[key] for key in _OF_THE_ASSISTANT):
-            self._family.change_assistant(member.id, name=str(wanted['marcel.name']), tone=str(wanted['marcel.tone']))
+        renamed = any(wanted[key] != now[key] for key in _OF_THE_ASSISTANT)
+        if renamed:
+            # Counted beside the assistant, as a change by any other door is.
+            self._family.change_assistant(member_id, name=str(wanted['marcel.name']), tone=str(wanted['marcel.tone']))
         own = {
             each.key: wanted[each.key]
             for each in SETTINGS
             if each.key not in _OF_THE_ASSISTANT and wanted[each.key] != each.normal
         }
-        self._write(member.id, {'version': version + 1, 'values': own})
+        # One higher after every save: the change of the assistant was that one already.
+        self._write(member_id, {'saves': saves if renamed else saves + 1, 'values': own})
 
     def _write(self, member_id: str, kept: dict[str, object]) -> None:
         folder = self._members_dir / member_id

@@ -2,7 +2,7 @@
 
 Makes a new folder with the member's conversation as Markdown, as their app shows it, each side
 chat as Markdown in `side-chats/`, each project's conversation in `projects/`, and a copy of
-everything else in their folder: their notes, their files, their jobs and what their projects are.
+everything else in their folder: their notes, their files, their jobs, their settings and what their projects are.
 Made only when asked and never kept up to date: a copy that falls behind is worse than none
 (owner, 2026-12-15). Nothing is written into the data folder.
 """
