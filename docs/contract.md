@@ -14,6 +14,8 @@ with its `id`.
 
 Every next device is let in by a device that is signed in already. This is OAuth's device flow (RFC 8628):
 
+0. The new device needs the server's address. It has one field for it, filled with the edition's `MARCEL_SERVER_ADDRESS`.
+   An address on another computer must begin with `https://`; the app says so in one sentence when it does not.
 1. The new device asks `POST /device_authorization` (open, a form) with `client_id=marcel-app`, `device_name` and
    `device_kind`. It gets `device_code` (secret), `user_code` (like `WDJB-MJHT`), `verification_uri_complete`,
    `expires_in` (600) and `interval` (3). The server builds the address from its own public one.
@@ -40,7 +42,8 @@ A code works once. Ten wrong codes from one device in ten minutes close steps 3 
 
 A signed-in device opens a WebSocket at `/devices/link`, with the same `Authorization` header as every request. Over it the **device is an MCP server and Marcel's server is the
 client**: each text frame is one JSON-RPC message of MCP. So a device names its tools itself, and a new kind of
-device needs no new contract. The device opens the link again after 1, 2, 4 and at most 30 seconds. A second link of the
+device needs no new contract. Which version of MCP they speak is settled by MCP's own `initialize`; neither side
+fixes one. The device opens the link again after 1, 2, 4 and at most 30 seconds. A second link of the
 same device closes the first. A device is `on` while its link is open.
 
 - **Still there?** The server sends a WebSocket ping frame every 20 seconds. Without a pong within 20 seconds it closes the
@@ -56,6 +59,9 @@ same device closes the first. A device is `on` while its link is open.
 | `read_file` | Mac | `folder`, `path`, `from_line` (1), `lines` (at most 2000) | `{"text", "from_line", "lines", "more"}` |
 | `search_files` | Mac | `folder`, `words`, `path` (default `""`) | `{"found": [{"path", "line", "text"}], "more"}`, at most 100 |
 | `where_am_i` | iPhone | none | `{"latitude", "longitude", "accuracy_m", "at"}`. Only while the app is open |
+
+`more` is `true` when there is more than was given. `read_file` goes on with `from_line`; for the other two the server asks
+again with a narrower `path` or other words.
 
 A path is inside its folder and uses `/`. **The device refuses** a path that leaves the folder, also through a link in
 the folder, and a file that holds secrets (`.env*`, private keys, `.ssh`, `.git/config`). The server takes what a file
