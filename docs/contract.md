@@ -146,20 +146,26 @@ A project is `{"id", "name", "goal", "sidekick", "folders": [{"device", "folder"
 - **Folders.** A folder names a device of the member that is a `mac`, else `422`. The server does not know which
   folders a Mac lends while it is off, so it does not check `folder`. `on` says whether that device's link is
   open. `PATCH` with `folders` replaces the whole list; what waited for a device that is no longer in it is dropped.
+- **A Mac that is signed out** never comes back under the same id. However it was signed out, its folders are taken
+  out of the member's projects, and what waited for it is dropped, with one line in the conversation for each.
 - **The sidekick** reads only the folders of its own project, with `list_files`, `read_file` and `search_files`.
   It does not get the member's memory, mail, files on the server, the web, jobs or main conversation. What it
   spends counts in the member's daily limit.
 - **Its model.** `model` is kept as given. Until the family's AI accounts exist (see "Which AI"), every sidekick
   runs on the server's one model.
 - **Not for a project in the first version:** side chats, photos and files in a message, and a notification when
-  an answer ends unseen.
+  an answer ends unseen. A message with a photo or a file answers `422` with one sentence.
+- **Showing it.** An app asks for a project's conversation only while it shows it: the server takes a device that
+  was given an answer as one that showed it.
 
 **When the device is off** the sidekick still answers. What needs the folder is kept in `waiting`, with `what` in
 one sentence: the sidekick's own words for it, or, when it gave none, the member's message, cut to 200 characters.
-At most 10 things wait in a project. Once the device's link is open again the server does that work and adds the
-answer to the project's conversation, once. When the device goes off again during that work, it waits again, with
-the same `since`. When the work fails for another reason, one line in the conversation says so and it waits no
-longer. Everything open for longer than 7 days is dropped, and the conversation says so. When waiting work was
+At most 10 things wait in a project. After the member's stop the server keeps nothing itself; what the sidekick
+kept before the stop stays. Once the device's link is open again the server does that work and adds the
+answer to the project's conversation, once. When a device goes off during that work, it waits again, for the
+device that was off, with the same `since`. It is tried three times at most. After the third, or when the work
+fails for another reason, one line in the conversation says so and it waits no longer. While the member is at
+their daily limit the work keeps waiting, and is done once they can spend again; that is no try. Everything open for longer than 7 days is dropped, and the conversation says so. When waiting work was
 done, the member's devices get a notification, but not a device that is showing that conversation.
 
 **Hearing of changes.** `GET /conversation/changes`, the one stream a device keeps open, also tells of projects,
