@@ -244,13 +244,18 @@ class TwoCopies(ConversationStore):
         The model library leaves it out once the run changed a message it was handed that was not kept yet. It
         does so itself in a turn in which a summary is written: it notes the size of what is left on the
         member's message. What a turn is handed of what is kept now has to stand at the start of the
-        conversation, message for message. Where it does not, the conversation was changed meanwhile or a turn
-        was sent again, which the app never does: where it starts is then not known, and guessing could cut
-        messages from the whole conversation."""
-        handed = await self._handed_to_a_turn(whole, scope)
-        if conversation.messages[: len(handed)] != handed:
+        conversation, part for part: the library hands two kept requests in a row back as one, as after a job's
+        note. Where it does not, the conversation was changed meanwhile or a turn was sent again, which the app
+        never does: where it starts is then not known, and guessing could cut messages from the whole
+        conversation."""
+        handed = _parts_of(await self._handed_to_a_turn(whole, scope))
+        start = held = 0
+        while held < len(handed) and start < len(conversation.messages):
+            held += len(conversation.messages[start].parts)
+            start += 1
+        if _parts_of(conversation.messages[:start]) != handed:
             raise ConversationConflict(conversation.conversation_id, message=_SENT_AGAIN)
-        return len(handed)
+        return start
 
     async def _replace_the_copy(self, conversation_id: str, messages: list[ModelMessage], scope: str | None) -> None:
         copy_id = conversation_id + MODELS_COPY
@@ -309,6 +314,11 @@ class TwoCopies(ConversationStore):
 
 
 _SENT_AGAIN = 'A message the conversation already holds was sent again. Send it as a new message.'
+
+
+def _parts_of(messages: Sequence[ModelMessage]) -> list[tuple[bool, object]]:
+    """Every part of these messages in its order, each with whether a request holds it."""
+    return [(isinstance(message, ModelRequest), part) for message in messages for part in message.parts]
 
 
 def _not_kept_yet(kept: list[ModelMessage], added: Sequence[ModelMessage]) -> list[ModelMessage]:

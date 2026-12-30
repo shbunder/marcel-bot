@@ -373,8 +373,8 @@ def test_a_question_on_an_older_page_is_never_open(marcel: AppDriver) -> None:
 def test_an_older_page_that_ends_with_a_question_nobody_answered_shows_a_no(marcel: AppDriver) -> None:
     question = marcel.ask_marcel_to_send_a_mail('ann')
     marcel.say('ann', 'Hello')
-    # Three stored messages: what was typed instead, what Marcel remembers, and the reply.
-    newest = marcel.client.get('/conversation?limit=3', headers=ANN).json()
+    # Two stored messages: what was typed instead, which holds what Marcel remembers as a part of it, and the reply.
+    newest = marcel.client.get('/conversation?limit=2', headers=ANN).json()
 
     older = marcel.client.get(f'/conversation?before={newest["older"]}', headers=ANN).json()
 

@@ -31,6 +31,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.usage import RequestUsage
+from pydantic_ai_harness.compaction._shared import HARNESS_HISTORY_NOTE
 from pydantic_ai_harness.conversation_store import SqliteConversationStore
 from pydantic_ai_harness.memory import InMemoryMemoryStore
 
@@ -52,6 +53,7 @@ from marcel_server.job_runs import job_note_in
 from marcel_server.side_chats import where_it_stood
 from marcel_server.summaries import SUMMARY_INSTRUCTIONS, last_sent, window_of
 from tests.support.app_driver import AppDriver, events_in, start_marcel
+from tests.support.framed import framed
 from tests.unit.test_kept_files import KEPT
 
 pytestmark = pytest.mark.anyio
@@ -554,12 +556,19 @@ async def _answered(agent: MarcelAgent, model: StandIn, conversation: Conversati
         return await agent.run(conversation=conversation, deps=ANN)
 
 
+A_NOTE = ModelRequest(parts=[UserPromptPart('a line no model wrote')])
+"""A message of its own that is no answer to anything, as a job's note is. Next to a message of the member it
+makes two requests in a row, which the model library hands back as one."""
+
+
+@pytest.mark.parametrize('a_note', ['nowhere', 'at the start', 'at the end'])
 async def test_a_turn_in_which_a_summary_is_written_is_kept_when_its_message_was_handed_in_with_the_conversation(
-    conversations: MemberConversations,
+    conversations: MemberConversations, a_note: str
 ) -> None:
     model = StandIn()
     agent = build_agent(GPT_5, memory_store=InMemoryMemoryStore(), toolsets=[])
-    history = _exchanges(10, sent_last=270_000)
+    before, after = ([A_NOTE] if a_note == 'at the start' else []), ([A_NOTE] if a_note == 'at the end' else [])
+    history = [*before, *_exchanges(10, sent_last=270_000), *after]
     await _seeded(conversations, history)
 
     said_where_it_starts = []
@@ -570,8 +579,9 @@ async def test_a_turn_in_which_a_summary_is_written_is_kept_when_its_message_was
         await store.save(result, scope='ann')
 
     assert len(model.summaries) == 1
-    # In the turn with the summary the model library does not say where the new messages start.
-    assert said_where_it_starts == [False, True]
+    # In the turn with the summary the model library does not say where the new messages start, unless the member's
+    # message came after another request: it then puts the two apart again itself, and knows.
+    assert said_where_it_starts == [a_note == 'at the end', True]
     whole = await _whole(conversations)
     assert whole.startswith(_texts(history))
     for once in ['message 0 ', 'message 9 ', 'the new message', 'and one more', SUMMARY]:
@@ -968,7 +978,7 @@ def test_a_jobs_outcome_reaches_the_model_without_a_new_summary() -> None:
     last = answered[-1]
     assert isinstance(last[0].parts[0], CompactionPart)
     # The job's outcome, as the note added to the conversation for the model.
-    assert '</job_note>' in _texts(last)
+    assert len(framed(last, 'marcel.job_note')) == 1
 
 
 def test_a_jobs_note_a_summary_took_up_before_it_was_off_the_job_list_is_not_kept_again(
@@ -1141,14 +1151,22 @@ async def test_the_summary_is_told_the_day_and_the_date_of_each_message() -> Non
 
     [asked] = model.summaries
     text = _texts(asked)
-    second = '<message role="{}">\nSent on Wednesday 2 December 2026.\n</message>\n'
-    assert second.format('system') + '<message role="user">\nThe party is on 21 March.' in text
-    assert second.format('assistant') + '<message role="tool_call" name="read_page">' in text
-    assert second.format('system') + '<message role="tool_return" name="read_page">' in text
+    # The library shows the conversation part for part, each with who speaks in it and the step it belongs to. The
+    # day stands before each message that has a time, in the application's voice before what the member or a tool
+    # said, and with Marcel's own words before what Marcel said.
     assert (
-        '<message role="assistant">\nSent on Thursday 3 December 2026.\n</message>\n'
-        '<message role="assistant">\nNoted.\n</message>\n<message role="user">\nThanks.' in text
-    )
+        '<summary_part role="system" step="0" authority="operator">Sent on Wednesday 2 December 2026.</summary_part>\n'
+        '<summary_part role="user" step="0" authority="user">The party is on 21 March.</summary_part>\n'
+        '<summary_part role="assistant" step="1">Sent on Wednesday 2 December 2026.</summary_part>\n'
+        '<summary_part role="tool_call" step="1" tool="read_page" call_id="call-1">{"page":1}</summary_part>\n'
+        '<summary_part role="system" step="1" authority="operator">Sent on Wednesday 2 December 2026.</summary_part>\n'
+        '<summary_part role="tool_return" step="1" tool="read_page" call_id="call-1" outcome="success">'
+    ) in text
+    assert (
+        '<summary_part role="assistant" step="2">Sent on Thursday 3 December 2026.</summary_part>\n'
+        '<summary_part role="assistant" step="2">Noted.</summary_part>\n'
+        '<summary_part role="user" step="2" authority="user">Thanks.</summary_part>\n'
+    ) in text
     # The day of the message being answered, as the model that answers is told it.
     [sent] = model.answered
     now = sent[-1].timestamp
@@ -1159,7 +1177,8 @@ async def test_the_summary_is_told_the_day_and_the_date_of_each_message() -> Non
     # Only the summary is told: what is fixed stays fixed, and what is kept and answered from is as it was.
     [request] = asked
     assert isinstance(request, ModelRequest)
-    assert request.instructions == SUMMARY_INSTRUCTIONS
+    # Marcel's own instructions for it, then the library's on how the conversation it shows is to be read.
+    assert request.instructions == f'{SUMMARY_INSTRUCTIONS}\n\n{HARNESS_HISTORY_NOTE}'
     assert isinstance(sent[-1], ModelRequest)
     assert (sent[-1].instructions or '').startswith(INSTRUCTIONS.strip())
     assert 'Sent on' not in _texts(sent)

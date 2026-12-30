@@ -19,6 +19,7 @@ from marcel_server.cut_off import CUT_OFF, RUNNING, cut_off_in
 from marcel_server.history import for_the_app, with_waiting_cut_offs
 from tests.support import app_driver
 from tests.support.app_driver import PATIENCE, AppDriver, events_in, start_marcel, turn_body
+from tests.support.framed import framed, told_of
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
 PHONE = 'a1' * 32
@@ -125,10 +126,17 @@ def test_a_reply_cut_off_by_a_restart_is_told_once_in_the_conversation_and_on_th
             assert lines(restarted) == [line]
             assert kept(tmp_path) == []
 
-            restarted.say('ann', 'Was it done?')
-            sent = str(restarted.model.sent[-1][1])
-            assert '<cut_off>' in sent
-            assert line in sent
+            # The model is sent the line with the message after it, and with every message after that.
+            for text in ['Was it done?', 'And now?']:
+                restarted.say('ann', text)
+                assert framed(restarted.model.sent[-1][1], 'marcel.cut_off') == [
+                    f'<pyai:data kind="marcel.cut_off">{line}</pyai:data>'
+                ]
+            assert told_of(restarted.model.sent[-1][1], 'marcel.cut_off') == [
+                '<system>The accompanying <pyai:data kind="marcel.cut_off"> was shown to the person. What you did for '
+                'their message is not in this conversation, and the message itself may not be either. Before you do '
+                'such a thing again, find out whether it was done.</system>'
+            ]
             assert lines(restarted) == [line]
 
         before.close()
@@ -168,10 +176,16 @@ def test_a_conversation_with_the_introduction_and_a_cut_off_line_is_read_back_wh
         assert restarted.client.post('/assistant/introduction', headers=ANN).status_code == 204
         assert loaded(restarted) == so_far
 
-        restarted.say('ann', 'Was it done?')
-        sent = str(restarted.model.sent[-1][1])
-        assert '<introduction>' in sent
-        assert '<cut_off>' in sent
+        for text in ['Was it done?', 'And now?']:
+            restarted.say('ann', text)
+            sent = restarted.model.sent[-1][1]
+            assert framed(sent, 'marcel.introduction') == [
+                # Two lines, so the library gives the frame's tags lines of their own.
+                f'<pyai:data kind="marcel.introduction">\n{first["content"]}\n</pyai:data>'
+            ]
+            assert framed(sent, 'marcel.cut_off') == [
+                f'<pyai:data kind="marcel.cut_off">{line["content"]["text"]}</pyai:data>'
+            ]
         assert loaded(restarted)['messages'][:4] == so_far['messages']
 
 

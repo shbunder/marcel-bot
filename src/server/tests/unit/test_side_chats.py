@@ -28,6 +28,7 @@ from tests.support.app_driver import (
     start_marcel,
     turn_body,
 )
+from tests.support.framed import framed
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
 BEN = {'Authorization': 'Bearer ben-app-token'}
@@ -482,7 +483,10 @@ def test_a_side_chat_has_the_same_instructions_tools_and_memory_as_the_main_conv
     assert side_instructions == main_instructions
     # What the side chat wrote to memory (the stand-in model writes "a") is what the main
     # conversation is now given as memory.
-    assert '<memory>\n### MEMORY.md\n\na\n</memory>' in _texts(main_sent[-1])
+    as_it_is_now = '<pyai:data kind="memory.state" key="memory">\n### MEMORY.md\n\na\n</pyai:data>'
+    assert framed([main_sent[-1]], 'memory.state') == [as_it_is_now]
+    marcel.say('ann', 'Main once more')
+    assert framed(marcel.model.sent[-1][1], 'memory.state')[-1] == as_it_is_now
     _, first_main_sent = marcel.model.sent[0]
     assert 'MEMORY.md' not in _texts(first_main_sent[-1])
 
@@ -538,8 +542,12 @@ def test_a_side_chat_sees_the_last_two_messages_of_the_main_conversation(marcel:
     assert 'The person: Plans for Friday' in seen
     assert 'You: Heard 2. Last: Plans for Friday' in seen
     assert 'An early message' not in seen
-    assert '<main_conversation>' in seen
     assert 'This is a side chat' in seen
+    [given] = framed(sent, 'marcel.main_conversation')
+    assert 'The person: Plans for Friday' in given
+    # With every message of the side chat after it, too.
+    marcel.say_on_the_side('ann', side, 'And before that?')
+    assert framed(marcel.model.sent[-1][1], 'marcel.main_conversation') == [given]
 
 
 def test_the_last_two_messages_are_what_was_said_not_the_tool_steps_between(marcel: AppDriver) -> None:
@@ -660,12 +668,13 @@ def test_the_main_conversation_sees_the_note_from_then_on(marcel: AppDriver) -> 
     assert marcel.say('ann', 'When is the plumber here?') == 'Heard 2. Last: When is the plumber here?'
     _, sent = marcel.model.sent[-1]
     seen = _seen_by_the_model(sent)
-    assert '<side_chat_note title=\\"Plumber?\\">' in seen
     assert 'The plumber comes on Tuesday.' in seen
+    note = '<pyai:data kind="marcel.side_chat_note" title="Plumber?">The plumber comes on Tuesday.</pyai:data>'
+    assert framed(sent, 'marcel.side_chat_note') == [note]
 
     marcel.say('ann', 'And later?')
     _, later = marcel.model.sent[-1]
-    assert 'The plumber comes on Tuesday.' in _seen_by_the_model(later)
+    assert framed(later, 'marcel.side_chat_note') == [note]
 
 
 def test_a_note_leaves_what_the_main_conversation_sent_before_byte_for_byte_unchanged(marcel: AppDriver) -> None:
