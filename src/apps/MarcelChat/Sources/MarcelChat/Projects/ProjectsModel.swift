@@ -67,7 +67,7 @@ public final class ProjectsModel {
         switch event {
         case .opened: Task { await reload() }
         case .projectChanged(let id, _): Task { await changed(id) }
-        case .changed: break
+        case .changed, .settingsChanged: break
         }
     }
 

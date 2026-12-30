@@ -265,7 +265,7 @@ final class LiveEventsTests: XCTestCase {
             #"data: {"number": 13}"#, "",
         ]
         let read = lines.compactMap { reader.read($0) }
-        XCTAssertEqual(read, [.changed(12), .projectChanged("prj_garden", 7), .changed(13)],
+        XCTAssertEqual(read, [.changed(12), .projectChanged("prj_garden", 7), .settingsChanged("mine", 5), .changed(13)],
                        "a project's number is never taken for the main conversation's, and what is new is left out")
     }
 
