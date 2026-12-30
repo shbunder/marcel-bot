@@ -1173,6 +1173,33 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(SettingsModel.groups(of: mine.settings).first?.title)
     }
 
+    /// When the server says whom a setting is about, that name stands above the group, for an account and for a
+    /// member; and the question before an account is taken away can name who uses it now.
+    func testAGroupTakesItsHeadingFromWhomTheServerSaysItIsAboutAndAnAccountKnowsWhoUsesIt() async {
+        var named = home
+        for at in named.settings.indices {
+            let key = named.settings[at].key
+            named.settings[at].about = key.hasPrefix("people.ann") ? "Ann" : key.hasPrefix("people.ben") ? "Ben" : "home"
+        }
+        client.files_ = ["mine", "family"]
+        client.put(named)
+        await model.reload()
+        await model.open("family")
+
+        XCTAssertEqual(model.groups("family", all: true).map(\.title), ["home", "Ann", "Ben"])
+        XCTAssertEqual(model.users(of: "home"), SettingsModel.Users(names: ["Ann", "Ben"], count: 2))
+        XCTAssertEqual(model.users(of: "work"), SettingsModel.Users(names: [], count: 0))
+    }
+
+    /// A server that does not say whom a setting is about yet: no heading for a member, and those who use an account
+    /// are counted, not named.
+    func testWithoutNamesFromTheServerAMemberHasNoHeadingAndUsersAreCounted() async {
+        await family()
+
+        XCTAssertEqual(model.groups("family", all: true).map(\.title), ["home", nil, nil])
+        XCTAssertEqual(model.users(of: "home"), SettingsModel.Users(names: [], count: 2))
+    }
+
     /// An account is made with its name, its provider and, when given, the models behind its levels, in one request.
     func testAnAccountIsMadeInOneRequestWithItsProviderAndTheModelsThatWereGiven() async {
         await family()

@@ -512,9 +512,12 @@ public final class SettingsModel {
             let id = isAccount || isMember ? parts[0] + "." + parts[1] : ""
             if let at = groups.firstIndex(where: { $0.id == id }) {
                 groups[at].settings.append(setting)
+                if groups[at].title == nil || isAccount, let about = setting.about { groups[at].title = about }
             } else {
-                groups.append(Group(id: id, title: isAccount ? parts[1] : nil, account: isAccount ? parts[1] : nil,
-                                    settings: [setting]))
+                // Whom the server says it is about; an account's own name until it does. A member has no heading
+                // until the server names them: an id is not a name.
+                groups.append(Group(id: id, title: setting.about ?? (isAccount ? parts[1] : nil),
+                                    account: isAccount ? parts[1] : nil, settings: [setting]))
             }
         }
         return groups
@@ -524,6 +527,20 @@ public final class SettingsModel {
     /// account first, so those stay where the file has them. `all`: also what was not changed and has no risk.
     public func groups(_ name: String, all: Bool) -> [Group] {
         Self.groups(of: (read[name]?.settings ?? []).filter { all || $0.changed || !$0.risks.isEmpty })
+    }
+
+    /// Who uses an account now, by the family's file: their names where the server gives them, and how many.
+    public struct Users: Equatable, Sendable {
+        public var names: [String]
+        public var count: Int
+    }
+
+    /// The members whose account this is, for the question before it is taken away.
+    public func users(of account: String) -> Users {
+        let theirs = (read[Self.family]?.settings ?? []).filter {
+            $0.key.hasPrefix("people.") && $0.key.hasSuffix(".account") && $0.value == .text(account) // not shown: keys
+        }
+        return Users(names: theirs.compactMap(\.about), count: theirs.count)
     }
 
     /// Why the last account was not made or not taken away, in the server's words where it said any.

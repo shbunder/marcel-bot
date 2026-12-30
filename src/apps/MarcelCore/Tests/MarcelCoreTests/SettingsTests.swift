@@ -148,6 +148,25 @@ final class BackendSettingsTests: XCTestCase {
         XCTAssertTrue(mine.settings[2].canChange)
     }
 
+    /// The family's file says whom or what a setting is about: the name of a member or of an account, for a heading.
+    /// A server that does not say it yet gives none.
+    func testWhomASettingIsAboutIsReadWhenTheServerSaysIt() async throws {
+        server.on("GET /settings/family", .json(200, #"""
+            {"version": 1, "text": "", "settings": [
+              {"key": "people.mem_1.web", "says": "Whether Marcel may search the web for Ann", "value": true,
+               "normal": true, "changed": false, "kind": "yes_no", "about": "Ann"},
+              {"key": "accounts.home.free", "says": "Whether \"home\" costs nothing", "value": false, "kind": "yes_no",
+               "about": null},
+              {"key": "people.mem_2.web", "says": "Whether Marcel may search the web for Ben", "value": true,
+               "kind": "yes_no"}
+            ]}
+            """#))
+
+        let family = try await settings.file("family")
+
+        XCTAssertEqual(family.settings.map(\.about), ["Ann", nil, nil])
+    }
+
     // MARK: Saving
 
     func testAChangeNamesItsSettingsAndTheVersionThatWasRead() async throws {
