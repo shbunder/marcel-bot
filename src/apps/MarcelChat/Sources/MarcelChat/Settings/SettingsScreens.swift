@@ -47,7 +47,7 @@ public enum SettingWords {
     /// What a value is called in a sentence: itself in quotes, or "nothing" for none.
     static func named(_ value: SettingValue) -> String {
         let words = words(value)
-        return words.isEmpty ? String(localized: "nothing", bundle: .module) : "“\(words)”"
+        return words.isEmpty ? String(localized: "nothing", bundle: .module) : String(localized: "“\(words)”", bundle: .module)
     }
 
     /// Keeping what the member gave, over what somebody else saved meanwhile: says what becomes of both.
@@ -227,8 +227,10 @@ struct SettingView: View {
             label
             Text(value)
                 .foregroundStyle(Neutral.quiet(scheme).color)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
+                .padding(.vertical, 8)
                 .frame(minHeight: ConnectionMetrics.field)
                 .background(ConnectionColors.surface(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -304,11 +306,16 @@ struct SettingView: View {
             Text(choice)
                 .font(.body.weight(isOn ? .semibold : .regular))
                 .foregroundStyle((isOn ? Neutral.background(scheme) : Neutral.text(scheme)).color)
-                .lineLimit(1)
+                // Side by side a choice stays on one line; under each other it may take more, and large text does.
+                .lineLimit(wide ? nil : 1)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
+                .padding(.vertical, 8)
                 .frame(maxWidth: wide ? .infinity : nil, minHeight: PixelMetrics.minTapTarget, alignment: wide ? .leading : .center)
-                .background((isOn ? Neutral.text(scheme) : ConnectionColors.surface(scheme)).color, in: Capsule())
-                .contentShape(Capsule())
+                .background((isOn ? Neutral.text(scheme) : ConnectionColors.surface(scheme)).color,
+                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(setting.says + ": " + choice) // not shown: two texts joined for VoiceOver

@@ -258,6 +258,8 @@ public struct EntryField: View {
             Text(label)
                 .font(.footnote)
                 .foregroundStyle(Neutral.quiet(scheme).color)
+                // A label can be a whole sentence, as a setting's is: more lines, never an ellipsis.
+                .fixedSize(horizontal: false, vertical: true)
             input
                 .autocorrectionDisabled()
                 #if os(iOS)

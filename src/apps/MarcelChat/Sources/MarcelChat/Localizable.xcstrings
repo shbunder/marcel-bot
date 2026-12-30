@@ -225,6 +225,46 @@
         }
       }
     },
+    "A wrong value here can cost money.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een verkeerde waarde hier kan geld kosten."
+          }
+        }
+      }
+    },
+    "A wrong value here can send something in your name.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een verkeerde waarde hier kan iets in jouw naam versturen."
+          }
+        }
+      }
+    },
+    "A wrong value here can show something of a member to somebody else.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een verkeerde waarde hier kan iets van een gezinslid aan iemand anders tonen."
+          }
+        }
+      }
+    },
+    "A wrong value here can show something of yours to somebody else.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een verkeerde waarde hier kan iets van jou aan iemand anders tonen."
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "nl": {
@@ -365,6 +405,16 @@
         }
       }
     },
+    "Back to normal: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terug naar normaal: %@"
+          }
+        }
+      }
+    },
     "Back to projects": {
       "localizations": {
         "nl": {
@@ -461,6 +511,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wijzigen"
+          }
+        }
+      }
+    },
+    "Changed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gewijzigd"
           }
         }
       }
@@ -948,6 +1008,16 @@
         }
       }
     },
+    "Leave it at %@. %@ is not saved.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laat het op %1$@. %2$@ wordt niet bewaard."
+          }
+        }
+      }
+    },
     "Lends folders, read only": {
       "localizations": {
         "nl": {
@@ -1224,6 +1294,16 @@
         }
       }
     },
+    "Not changed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet gewijzigd"
+          }
+        }
+      }
+    },
     "Not connected": {
       "localizations": {
         "nl": {
@@ -1250,6 +1330,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Meldingen"
+          }
+        }
+      }
+    },
+    "Of a project": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Van een project"
           }
         }
       }
@@ -1560,6 +1650,16 @@
         }
       }
     },
+    "Save %@. It replaces %@.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewaar %1$@. Dat vervangt %2$@."
+          }
+        }
+      }
+    },
     "Save the name": {
       "localizations": {
         "nl": {
@@ -1686,6 +1786,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Instellen voor het gezin"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instellingen"
           }
         }
       }
@@ -2002,6 +2112,16 @@
         }
       }
     },
+    "Take care with this one.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wees voorzichtig met deze."
+          }
+        }
+      }
+    },
     "Take photo": {
       "localizations": {
         "nl": {
@@ -2148,6 +2268,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze foto of dit bestand kon niet gelezen worden, dus het is niet toegevoegd."
+          }
+        }
+      }
+    },
+    "This version of the app cannot show this value.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze versie van de app kan deze waarde niet tonen."
           }
         }
       }
@@ -2498,6 +2628,16 @@
         }
       }
     },
+    "You gave %@. Meanwhile it was saved as %@.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jij gaf %1$@. Intussen is %2$@ bewaard."
+          }
+        }
+      }
+    },
     "You give this once, for everyone. It is kept locked at your family's Marcel at home. The AI never sees it.": {
       "localizations": {
         "nl": {
@@ -2624,6 +2764,16 @@
         }
       }
     },
+    "nothing": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "niets"
+          }
+        }
+      }
+    },
     "off now": {
       "localizations": {
         "nl": {
@@ -2670,6 +2820,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "deze Mac"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’"
           }
         }
       }
