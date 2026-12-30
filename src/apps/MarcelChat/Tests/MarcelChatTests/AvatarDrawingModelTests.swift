@@ -24,6 +24,9 @@ final class HandDrawings: AvatarDrawingsClient, @unchecked Sendable {
     private var requests: [String: String] = [:]
     private var loses = false
     private var slow: Duration = .zero
+    private var holding = false
+    private var tickets = 0
+    private var passed = 0
     let good: String
     let bad: String
 
@@ -58,6 +61,26 @@ final class HandDrawings: AvatarDrawingsClient, @unchecked Sendable {
         get { lock.withLock { slow } }
         set { lock.withLock { slow = newValue } }
     }
+    /// Every answer waits until the test lets it pass, in the order asked.
+    var holds: Bool {
+        get { lock.withLock { holding } }
+        set { lock.withLock { holding = newValue } }
+    }
+    /// Lets the next answers pass.
+    func letPass(_ answers: Int = 1) { lock.withLock { passed += answers } }
+    /// Waits until this many requests have reached the server.
+    func reached(_ requests: Int) async {
+        while lock.withLock({ tickets < requests }) { try? await Task.sleep(for: .milliseconds(2)) }
+    }
+    private func held() async {
+        let ticket = lock.withLock { () -> Int in
+            guard holding else { return 0 }
+            tickets += 1
+            return tickets
+        }
+        while lock.withLock({ ticket > passed }) { try? await Task.sleep(for: .milliseconds(2)) }
+    }
+
     /// The server made this drawing again while the app was away.
     func madeAgainMeanwhile(_ id: String, _ next: Next) {
         lock.withLock {
@@ -80,6 +103,7 @@ final class HandDrawings: AvatarDrawingsClient, @unchecked Sendable {
 
     func draw(_ words: String, request: String, from: String?) async throws -> AvatarDrawing {
         try? await Task.sleep(for: takes)
+        await held()
         return try lock.withLock {
             calls.append(Asked(what: "draw", request: request, words: words, from: from))
             if let id = requests[request], let then = drawings[id] { return then }
@@ -96,6 +120,7 @@ final class HandDrawings: AvatarDrawingsClient, @unchecked Sendable {
 
     func again(_ id: String, attempt: Int, faults: [String], picture: Data?) async throws -> AvatarDrawing {
         try? await Task.sleep(for: takes)
+        await held()
         return try lock.withLock {
             calls.append(Asked(what: "again", attempt: attempt, faults: faults, picture: picture))
             guard var drawing = drawings[id] else { throw AvatarDrawingsError.gone }
@@ -460,6 +485,145 @@ final class AvatarDrawingModelTests: XCTestCase {
         XCTAssertEqual(model.words, "")
         XCTAssertEqual(model.offered, [])
         XCTAssertNil(model.problem)
+    }
+
+    // MARK: Forgotten while a drawing is made
+
+    /// Starts a drawing from these words and forgets everything while the server is still busy with it.
+    private func forgottenWhileMade(_ words: String = "a secret mouse") async -> (AvatarDrawingModel, Task<Void, Never>) {
+        server.holds = true
+        let model = model()
+        model.words = words
+        let making = Task { await model.draw() }
+        await server.reached(1)
+        XCTAssertFalse(kept.isEmpty, "the request under way is kept")
+        model.forget()
+        XCTAssertTrue(kept.isEmpty)
+        XCTAssertFalse(model.making)
+        return (model, making)
+    }
+
+    private func assertNothingCameBack(_ model: AvatarDrawingModel, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(model.offered, [], file: file, line: line)
+        XCTAssertNil(model.problem, file: file, line: line)
+        XCTAssertFalse(model.signedOut, file: file, line: line)
+        XCTAssertFalse(model.making, file: file, line: line)
+        XCTAssertFalse(model.isWaiting, file: file, line: line)
+        XCTAssertEqual(model.words, "", file: file, line: line)
+        XCTAssertTrue(kept.isEmpty, "nothing is written on the device after it was forgotten", file: file, line: line)
+    }
+
+    /// After a sign-out the next member uses this device: the words of the one before do not come back with a
+    /// drawing that was still under way.
+    func testADrawingThatPassesAfterItWasForgottenIsNotOfferedAndNotKept() async {
+        let (model, making) = await forgottenWhileMade()
+
+        server.letPass()
+        await making.value
+
+        assertNothingCameBack(model)
+    }
+
+    func testADrawingThatFailsAfterItWasForgottenSaysNothingAndKeepsNothing() async {
+        for failure in [AvatarDrawingsError.said("Not now."), .signedOut, .outOfReach, .otherWords, .gone] {
+            kept = KeptInATest()
+            server.draws = [.fails(failure)]
+            let (model, making) = await forgottenWhileMade()
+
+            server.letPass()
+            await making.value
+
+            assertNothingCameBack(model)
+            XCTAssertEqual(server.asked.filter { $0.what == "draw" }.count, 1, "\(failure): no new request for nobody")
+            server = try? HandDrawings()
+        }
+    }
+
+    /// A drawing with a fault that comes in after it was forgotten is not sent back: that costs money for nobody.
+    func testADrawingWithAFaultIsNotMendedAfterItWasForgotten() async {
+        server.draws = [.bad, .good]
+        let (model, making) = await forgottenWhileMade()
+
+        server.letPass()
+        await making.value
+
+        XCTAssertEqual(server.asked.map(\.what), ["draw"], "no `again` is sent")
+        assertNothingCameBack(model)
+    }
+
+    func testForgottenWhileADrawingIsMendedNothingOfItComesBack() async {
+        server.holds = true
+        server.draws = [.bad, .good]
+        let model = model()
+        model.words = "a secret mouse"
+        let making = Task { await model.draw() }
+        await server.reached(1)
+        server.letPass()
+        await server.reached(2)
+        XCTAssertEqual(server.asked.map(\.what), ["draw", "again"])
+
+        model.forget()
+        server.letPass()
+        await making.value
+
+        assertNothingCameBack(model)
+    }
+
+    /// A new drawing may be asked for at once after forgetting, also while the old one is still coming in. The old
+    /// one's end changes nothing of the new one.
+    func testANewDrawingBegunMeanwhileIsNotTouchedByTheOldOne() async {
+        let (model, old) = await forgottenWhileMade()
+        model.words = "a cat"
+        XCTAssertTrue(model.canDraw, "at once, also while the old one is still coming in")
+        let new = Task { await model.draw() }
+        await server.reached(2)
+
+        // The old one's answer comes first.
+        server.letPass()
+        await old.value
+        XCTAssertTrue(model.making, "the new one is still being made")
+        XCTAssertEqual(model.offered, [])
+        XCTAssertEqual(model.words, "a cat")
+
+        server.letPass()
+        await new.value
+        XCTAssertEqual(model.offered.map(\.words), ["a cat"])
+        XCTAssertFalse(model.making)
+        let reopened = self.model()
+        XCTAssertEqual(reopened.words, "a cat")
+        XCTAssertEqual(reopened.offered.map(\.words), ["a cat"], "only the new one is kept")
+        XCTAssertFalse(reopened.isWaiting)
+    }
+
+    /// Signing out forgets every place together. A model that is still alive then, with a drawing under way, writes
+    /// nothing back and shows nothing of it.
+    func testForgettingEveryPlaceAlsoStopsAModelThatIsStillAlive() async throws {
+        let name = "avatar-drawings-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        server.holds = true
+        let model = AvatarDrawingModel(client: server, memory: .onThisDevice("marcel", defaults: defaults))
+        model.words = "a secret mouse"
+        let making = Task { await model.draw() }
+        await server.reached(1)
+        XCTAssertNotNil(defaults.object(forKey: AvatarDrawingModel.Memory.key))
+
+        AvatarDrawingModel.Memory.forgetAll(defaults: defaults)
+        XCTAssertEqual(model.words, "", "what the model shows is gone at once")
+        server.letPass()
+        await making.value
+
+        XCTAssertNil(defaults.object(forKey: AvatarDrawingModel.Memory.key), "nothing is written back")
+        XCTAssertEqual(model.offered, [])
+        XCTAssertEqual(model.words, "")
+        XCTAssertNil(model.problem)
+        XCTAssertFalse(model.making)
+
+        // It is of use again for whoever signs in next.
+        server.holds = false
+        model.words = "a cat"
+        await model.draw()
+        XCTAssertEqual(model.offered.map(\.words), ["a cat"])
     }
 
     func testWhatIsKeptThatCannotBeReadIsNothing() {
