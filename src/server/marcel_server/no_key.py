@@ -14,6 +14,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models import Model, infer_model
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from marcel_server import claude_names
 from marcel_server.words import Said
 
 # The libraries name the missing setting between backticks: "Set the `OPENAI_API_KEY` environment variable".
@@ -57,21 +58,28 @@ def sentence(key: str, secrets_file: str) -> Said:
 
 def say_which_key_is_missing(secrets_file: str) -> ResolveModelId[Any]:
     """For an agent: a model whose provider's key is missing is, when a run comes to it, a stand-in that answers
-    every request with the sentence. Every other model is left to the model library, as it was named."""
+    every request with the sentence. Every other model is left to the model library, as it was named, but for a
+    Claude it does not know by name yet (claude_names.py)."""
 
     def resolve(ctx: object, model: str) -> Model | None:
-        key, _ = key_missing_for(model)
-        if key is None:
-            return None
-        said = sentence(key, secrets_file)
-
-        def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-            raise KeyMissingError(said)
-
-        async def stream(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
-            raise KeyMissingError(said)
-            yield ''  # pragma: no cover  (never reached: this line only makes it a stream)
-
-        return FunctionModel(answer, stream_function=stream, model_name=model.partition(':')[2] or model)
+        return made(model, secrets_file)
 
     return ResolveModelId(resolve)
+
+
+def made(model: str, secrets_file: str) -> Model | None:
+    """The model of this name, where the model library is not left to make it: None is the library's."""
+    key, _ = key_missing_for(model)
+    if key is None:
+        # With its key: a Claude the library does not know by name yet is told what it is (claude_names.py).
+        return claude_names.made(model)
+    said = sentence(key, secrets_file)
+
+    def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        raise KeyMissingError(said)
+
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
+        raise KeyMissingError(said)
+        yield ''  # pragma: no cover  (never reached: this line only makes it a stream)
+
+    return FunctionModel(answer, stream_function=stream, model_name=model.partition(':')[2] or model)
