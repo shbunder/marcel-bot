@@ -12,6 +12,9 @@ public struct NewProjectForm: View {
     var chooseFolder: (() -> Void)?
     /// Told the project once it is made.
     var made: (Project) -> Void
+    /// Whether the fifteen animals are open, to choose another.
+    @State private var choosingAnimal = false
+    @FocusState private var inName: Bool
     @Environment(\.colorScheme) private var scheme
 
     public init(model: NewProjectModel, chooseFolder: (() -> Void)? = nil, made: @escaping (Project) -> Void) {
@@ -21,21 +24,18 @@ public struct NewProjectForm: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 20) {
             ScreenHeader(title: String(localized: "New project", bundle: .module),
                          subtitle: String(localized: "One thing you work on, with a sidekick of its own.", bundle: .module))
+            // What stands in an empty field says it is an example, so it is not taken for something typed.
             EntryField(label: String(localized: "Name", bundle: .module), text: $model.name,
-                       example: String(localized: "Garden", bundle: .module))
+                       example: String(localized: "For example: Garden", bundle: .module))
+                .focused($inName)
             EntryField(label: String(localized: "What it is for", bundle: .module), text: $model.goal,
-                       example: String(localized: "A new terrace before summer", bundle: .module),
+                       example: String(localized: "For example: a new terrace before summer", bundle: .module),
                        help: String(localized: "You can leave this empty.", bundle: .module))
-            part(String(localized: "Its sidekick", bundle: .module)) {
-                AvatarGrid(chosen: model.avatar) { model.choose($0) }
-                EntryField(label: String(localized: "Name of the sidekick", bundle: .module), text: $model.sidekickName)
-            }
-            if let chooseFolder {
-                part(String(localized: "Folders from this Mac", bundle: .module)) { folders(chooseFolder) }
-            }
+            part(String(localized: "Its sidekick", bundle: .module)) { sidekick }
+            if let chooseFolder { folders(chooseFolder) }
             if let problem = model.problem { WarningBox(text: problem) }
             WideButton(title: String(localized: "Make the project", bundle: .module), isMain: true,
                        isEnabled: model.canMake, isBusy: model.isMaking) {
@@ -43,28 +43,76 @@ public struct NewProjectForm: View {
             }
         }
         .memberAvatar(model.avatar)
-    }
-
-    @ViewBuilder private func folders(_ choose: @escaping () -> Void) -> some View {
-        if !model.folders.isEmpty {
-            RowCard(items: model.folders) { folder in
-                FolderTick(folder: folder, isOn: model.chosen.contains(folder.id)) { model.toggle(folder.id) }
+        // Return: to the name while there is none, else the project is made.
+        .onSubmit {
+            switch model.returnPressed() {
+            case .goesToTheName: inName = true
+            case .makes: Task { if let project = await model.make() { made(project) } }
+            case .nothing: break
             }
         }
-        Text(Self.aboutFolders)
-            .font(.subheadline)
-            .foregroundStyle(Neutral.quiet(scheme).color)
-            .fixedSize(horizontal: false, vertical: true)
-        WideButton(title: model.folders.isEmpty ? String(localized: "Choose a folder…", bundle: .module)
-                                                : String(localized: "Choose another folder…", bundle: .module),
-                   isMain: false, action: choose)
+    }
+
+    /// The sidekick on one line: its animal, its name, and the way to another animal. The fifteen open over the form
+    /// and close on a choice, so the form stays short and the folders stay in sight.
+    private var sidekick: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            AvatarStillView(look: model.avatar, box: AvatarChoice.box)
+                .frame(width: AvatarChoice.box, height: AvatarChoice.box)
+                .accessibilityLabel(model.avatar.inWords)
+            EntryField(label: String(localized: "Name of the sidekick", bundle: .module), text: $model.sidekickName)
+            Button(String(localized: "Another animal", bundle: .module)) { choosingAnimal = true }
+                .buttonStyle(.plain)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Neutral.text(scheme).color)
+                .padding(.horizontal, 14)
+                .frame(minHeight: AvatarChoice.box)
+                .popover(isPresented: $choosingAnimal, arrowEdge: .bottom) {
+                    AvatarGrid(chosen: model.avatar) { look in
+                        model.choose(look)
+                        choosingAnimal = false
+                    }
+                    .padding(20)
+                    .frame(width: 380)
+                    .memberAvatar(model.avatar)
+                }
+        }
+    }
+
+    /// This Mac's lent folders to tick. Another folder is chosen from the line of the heading, so the button that
+    /// makes the project stays near.
+    private func folders(_ choose: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Folders from this Mac", bundle: .module)
+                    .font(.headline)
+                    .foregroundStyle(Neutral.text(scheme).color)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Button(model.folders.isEmpty ? String(localized: "Choose a folder…", bundle: .module)
+                                             : String(localized: "Choose another folder…", bundle: .module),
+                       action: choose)
+                    .buttonStyle(.plain)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Neutral.text(scheme).color)
+            }
+            if !model.folders.isEmpty {
+                RowCard(items: model.folders) { folder in
+                    FolderTick(folder: folder, isOn: model.chosen.contains(folder.id)) { model.toggle(folder.id) }
+                }
+            }
+            Text(Self.aboutFolders)
+                .font(.subheadline)
+                .foregroundStyle(Neutral.quiet(scheme).color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// What ticking and choosing a folder does, and what it does not.
     static var aboutFolders: String {
         String(localized: """
-            The sidekick reads the folders you tick, and no other. A folder you choose here is lent to Marcel: it \
-            becomes readable, and nothing more. A project can also have none.
+            The sidekick reads only the folders you tick. It cannot change anything in them. A project can also have \
+            none.
             """, bundle: .module)
     }
 

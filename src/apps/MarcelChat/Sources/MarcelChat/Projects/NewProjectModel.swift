@@ -62,6 +62,20 @@ public final class NewProjectModel {
     /// A project needs a name, and is made once.
     public var canMake: Bool { !trimmedName.isEmpty && !isMaking && made == nil }
 
+    /// What Return does in the form.
+    public enum Return: Equatable, Sendable {
+        /// There is no name yet: the cursor goes to it.
+        case goesToTheName
+        case makes
+        /// The project is being made, or was made.
+        case nothing
+    }
+
+    public func returnPressed() -> Return {
+        if isMaking || made != nil { return .nothing }
+        return trimmedName.isEmpty ? .goesToTheName : .makes
+    }
+
     /// Another animal. Its ready name comes with it, unless the member typed a name of their own.
     public func choose(_ look: AvatarLook) {
         let followed = !typedAName

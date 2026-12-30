@@ -141,12 +141,16 @@ final class WindowSnapshotTests: XCTestCase {
         await member.projects.reload()
         let places = member.projects.projects.map { Place(id: $0.id, name: $0.name, avatar: $0.sidekick.assistant.look) }
         let window = model()
+        let making = {
+            window.signedIn = true
+            window.show(places)
+            window.startProject()
+        }
         Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "NewProject",
-                        size: CGSize(width: 1180, height: 1100), before: {
-                            window.signedIn = true
-                            window.show(places)
-                            window.startProject()
-                        })
+                        size: Self.size, before: making)
+        // In the smallest window the form still reaches its folders.
+        Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "NewProjectSmallest",
+                        size: MarcelWindow.smallest, variants: [.light], before: making)
     }
 
     func testANewProjectStartsWithAnAnimalNoOtherBotOfTheMemberHasAndThisMacsFolders() async throws {

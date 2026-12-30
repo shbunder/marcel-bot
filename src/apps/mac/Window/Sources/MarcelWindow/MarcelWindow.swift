@@ -61,7 +61,10 @@ public struct MarcelWindow: View {
             VStack(spacing: 0) {
                 TopBar(model: model)
                 HStack(spacing: WindowLook.gap) {
-                    if model.showsList { PlaceList(model: model, place: place).padding(.trailing, -WindowLook.gap) }
+                    // No list beside the form for a new project: it would only say "New project" once more.
+                    if model.showsList, !model.making {
+                        PlaceList(model: model, place: place).padding(.trailing, -WindowLook.gap)
+                    }
                     middle.onSheet(scheme)
                     if model.showsTalk {
                         TalkPanel(place: place, member: phone.member, project: project, aboutIsOpen: model.page == .about,

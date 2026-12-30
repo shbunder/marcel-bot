@@ -170,6 +170,22 @@ final class NewProjectModelTests: XCTestCase {
         XCTAssertEqual(client.created.count, 1)
     }
 
+    func testReturnGoesToTheNameWhileThereIsNoneAndMakesTheProjectOnceThereIs() async {
+        let form = form()
+        XCTAssertEqual(form.returnPressed(), .goesToTheName)
+        form.name = "   "
+        XCTAssertEqual(form.returnPressed(), .goesToTheName, "spaces are no name")
+        form.name = "Garden"
+        XCTAssertEqual(form.returnPressed(), .makes)
+        _ = await form.make()
+        XCTAssertEqual(form.returnPressed(), .nothing, "made: Return makes it no second time")
+    }
+
+    func testTheWordsUnderTheFoldersSayWhatASidekickCanAndCannotDo() {
+        XCTAssertEqual(NewProjectForm.aboutFolders, "The sidekick reads only the folders you tick. It cannot change "
+            + "anything in them. A project can also have none.")
+    }
+
     func testAnEmptySidekickNameTakesTheAnimalsOwn() async {
         let form = form()
         form.name = "Garden"

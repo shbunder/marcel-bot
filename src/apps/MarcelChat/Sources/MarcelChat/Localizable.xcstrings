@@ -215,16 +215,6 @@
         }
       }
     },
-    "A new terrace before summer": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Een nieuw terras voor de zomer"
-          }
-        }
-      }
-    },
     "A project is one thing you work on, with a sidekick of its own that reads the folders you lend it from your Mac. You make one in Marcel on your Mac.": {
       "localizations": {
         "nl": {
@@ -281,6 +271,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "En nog %lld"
+          }
+        }
+      }
+    },
+    "Another animal": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een ander dier"
           }
         }
       }
@@ -698,6 +698,26 @@
         }
       }
     },
+    "For example: Garden": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bijvoorbeeld: Tuin"
+          }
+        }
+      }
+    },
+    "For example: a new terrace before summer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bijvoorbeeld: een nieuw terras voor de zomer"
+          }
+        }
+      }
+    },
     "For the adults in the family": {
       "localizations": {
         "nl": {
@@ -754,16 +774,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uit je zijgesprek · %@"
-          }
-        }
-      }
-    },
-    "Garden": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tuin"
           }
         }
       }
@@ -2092,12 +2102,12 @@
         }
       }
     },
-    "The sidekick reads the folders you tick, and no other. A folder you choose here is lent to Marcel: it becomes readable, and nothing more. A project can also have none.": {
+    "The sidekick reads only the folders you tick. It cannot change anything in them. A project can also have none.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De sidekick leest de mappen die je aanvinkt, en geen andere. Een map die je hier kiest, wordt aan Marcel uitgeleend: ze wordt leesbaar, meer niet. Een project kan ook zonder map."
+            "value": "De sidekick leest alleen de mappen die je aanvinkt. Hij kan er niets in wijzigen. Een project kan ook zonder map."
           }
         }
       }
