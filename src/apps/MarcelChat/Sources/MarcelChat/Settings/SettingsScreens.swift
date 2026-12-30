@@ -464,8 +464,9 @@ struct SettingView: View {
         .accessibilityValue(words(chosen))
     }
 
-    /// The choices side by side, or under each other where they do not fit. One of them for a `choice`, some of them
-    /// for `choices`. A value that is none of the choices, such as an exact model, stands first as it is.
+    /// The choices side by side, or under each other where they do not fit. More than four, such as the eight AI
+    /// companies, go on in a next row instead, as on the page of a new account. One of them for a `choice`, some of
+    /// them for `choices`. A value that is none of the choices, such as an exact model, stands first as it is.
     private func chips(many: Bool) -> some View {
         let picked: [String] = {
             switch chosen {
@@ -484,33 +485,22 @@ struct SettingView: View {
         }
         return VStack(alignment: .leading, spacing: 6) {
             label
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { ForEach(all, id: \.self) { chip($0, isOn: picked.contains($0), wide: false) { tap($0) } } }
-                VStack(spacing: 8) { ForEach(all, id: \.self) { chip($0, isOn: picked.contains($0), wide: true) { tap($0) } } }
+            if all.count > FlowOfChoices.few {
+                FlowOfChoices(choices: all, isOn: { picked.contains($0) }, word: { SettingWords.choice($0, key: key) },
+                              says: setting.says) { tap($0) }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { ForEach(all, id: \.self) { chip($0, isOn: picked.contains($0), wide: false) { tap($0) } } }
+                    VStack(spacing: 8) { ForEach(all, id: \.self) { chip($0, isOn: picked.contains($0), wide: true) { tap($0) } } }
+                }
             }
         }
     }
 
     private func chip(_ choice: String, isOn: Bool, wide: Bool, tap: @escaping (String) -> Void) -> some View {
         let word = SettingWords.choice(choice, key: key)
-        return Button { tap(choice) } label: {
-            Text(word)
-                .font(.body.weight(isOn ? .semibold : .regular))
-                .foregroundStyle((isOn ? Neutral.background(scheme) : Neutral.text(scheme)).color)
-                // Side by side a choice stays on one line; under each other it may take more, and large text does.
-                .lineLimit(wide ? nil : 1)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .frame(maxWidth: wide ? .infinity : nil, minHeight: PixelMetrics.minTapTarget, alignment: wide ? .leading : .center)
-                .background((isOn ? Neutral.text(scheme) : ConnectionColors.surface(scheme)).color,
-                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(setting.says + ": " + word) // not shown: two texts joined for VoiceOver
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        return ChoiceChip(word: word, isOn: isOn, wide: wide,
+                          label: setting.says + ": " + word) { tap(choice) } // not shown: two texts joined for VoiceOver
     }
 
     // MARK: Under the control

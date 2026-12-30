@@ -120,7 +120,10 @@ Each setting has the server's own line above it, as in the file it comes from, a
 
 - **A choice** (the look, the language, the tone, which AI): the choices side by side, the chosen one dark. The
   choices the app knows have its own words ("Same as this device", "Nederlands", "Playful", "Quick"); a value it
-  does not know, such as an exact model, stands first as the server gives it.
+  does not know, such as an exact model, stands first as the server gives it. More than four, such as the
+  eight AI companies, go on in a next row where they do not fit on one line, in even rows (three, three and two on
+  an iPhone), here and on the page of a new account. Each is as large as any other choice. Where not even two fit
+  beside each other, at the largest text, each has a line of its own.
 - **Words, a number or times**: a field. "Save" appears once it differs from what is saved; Return saves too. A
   number is digits with at most one comma or point and two digits behind it; anything else is sent as typed, and
   the server says what is wrong. An empty number is "No limit", and says so before it is saved.
