@@ -17,7 +17,7 @@ from pathlib import Path
 from marcel_server import settings_text
 from marcel_server.family import Assistant, FamilyFile, Member
 from marcel_server.projects import ProjectRefusedError, model_from
-from marcel_server.settings_text import LONGEST_QUOTE, Mistake, MistakesError, shortly
+from marcel_server.settings_text import LONGEST_QUOTE, Mistake, MistakesError, SavedInBetweenError, shortly
 from marcel_server.words import DUTCH, ENGLISH, Language, Said
 
 FILE = 'settings.json'
@@ -41,6 +41,10 @@ _NO_MODEL = Said(
     '"{key}" is auto, quick, normal, deep, or an exact model such as "anthropic:claude-opus-5-6".',
     '"{key}" is auto, quick, normal, deep, of een exact model zoals "anthropic:claude-opus-5-6".',
 )
+_NEEDED = Said(
+    '"{key}" is needed: a project and a sidekick need a name.',
+    '"{key}" is nodig: een project en een sidekick hebben een naam nodig.',
+)
 _FIXED = Said('"{key}" cannot be changed here.', '"{key}" kan hier niet gewijzigd worden.')
 _LEFT_OUT = Said(
     '"{key}" is missing. A setting that can cost money, share or send something is not put back by leaving it out.',
@@ -53,11 +57,7 @@ OFF = 'off'
 DEVICE = 'device'
 
 
-class SavedInBetweenError(Exception):
-    """Somebody saved since this was read. Nothing is changed."""
-
-
-class _WrongError(Exception):
+class WrongError(Exception):
     """A value a setting does not take."""
 
     def __init__(self, says: Said, key: str | None = None) -> None:
@@ -67,11 +67,11 @@ class _WrongError(Exception):
         self.key = key
 
 
-def _one_of(choices: Sequence[str]) -> Callable[[str, object], object]:
+def one_of(choices: Sequence[str]) -> Callable[[str, object], object]:
     def chosen(key: str, value: object) -> object:
         if isinstance(value, str) and value in choices:
             return value
-        raise _WrongError(
+        raise WrongError(
             _not_this(_NO_CHOICE.format(value=shortly(json.dumps(value, ensure_ascii=False)), key=key), value, choices)
         )
 
@@ -93,24 +93,24 @@ def _times(key: str, value: object) -> object:
         return value
     found = _TIMES.fullmatch(value) if isinstance(value, str) else None
     if found is None or found.group(1, 2) == found.group(3, 4):
-        raise _WrongError(_NO_TIMES.format(key=key))
+        raise WrongError(_NO_TIMES.format(key=key))
     return value
 
 
-def _name(key: str, value: object) -> object:
+def assistant_name(key: str, value: object) -> object:
     try:
         if isinstance(value, str):
             return Assistant(name=value).name
     except ValueError:
         pass
-    raise _WrongError(_NO_NAME.format(key=key))
+    raise WrongError(_NO_NAME.format(key=key))
 
 
-def _model(key: str, value: object) -> object:
+def a_model(key: str, value: object) -> object:
     try:
         return model_from(value)
     except ProjectRefusedError:
-        raise _WrongError(_NO_MODEL.format(key=key)) from None
+        raise WrongError(_NO_MODEL.format(key=key)) from None
 
 
 @dataclass(frozen=True)
@@ -125,14 +125,17 @@ class Setting:
     choices: tuple[str, ...] | None = None
     risks: tuple[str, ...] = ()
     fixed: bool = False
+    # Without a normal value, such as a name: `normal` is not looked at, and the setting cannot be put back.
+    needed: bool = False
 
     def shown(self, value: object, language: Language) -> dict[str, object]:
+        normal = value if self.needed else self.normal
         return {
             'key': self.key,
             'says': self.says.in_(language),
             'value': value,
-            'normal': self.normal,
-            'changed': value != self.normal,
+            'normal': normal,
+            'changed': value != normal,
             'kind': self.kind,
             'choices': None if self.choices is None else list(self.choices),
             'risks': list(self.risks),
@@ -151,7 +154,7 @@ SETTINGS = (
         Said('Light, dark, or the same as your device', 'Licht, donker, of zoals je toestel'),
         DEVICE,
         'choice',
-        _one_of(LOOKS),
+        one_of(LOOKS),
         LOOKS,
     ),
     Setting(
@@ -162,7 +165,7 @@ SETTINGS = (
         ),
         DEVICE,
         'choice',
-        _one_of(LANGUAGES),
+        one_of(LANGUAGES),
         LANGUAGES,
     ),
     Setting(
@@ -173,7 +176,11 @@ SETTINGS = (
         _times,
     ),
     Setting(
-        'marcel.name', Said('What your assistant is called', 'Hoe je assistent heet'), Assistant().name, 'text', _name
+        'marcel.name',
+        Said('What your assistant is called', 'Hoe je assistent heet'),
+        Assistant().name,
+        'text',
+        assistant_name,
     ),
     Setting(
         'marcel.tone',
@@ -183,7 +190,7 @@ SETTINGS = (
         ),
         Assistant().tone,
         'choice',
-        _one_of(TONES),
+        one_of(TONES),
         TONES,
     ),
     Setting(
@@ -194,7 +201,7 @@ SETTINGS = (
         ),
         'auto',
         'choice',
-        _model,
+        a_model,
         MODELS,
         risks=('money',),
     ),
@@ -216,13 +223,13 @@ def wanted_with(
     for key, (value, line) in given.items():
         try:
             wanted[key] = _taken(by_key, key, value)
-        except _WrongError as wrong:
+        except WrongError as wrong:
             mistakes.append(Mistake(line, wrong.says, wrong.key))
     for setting in settings if whole else ():
         if setting.key in given or setting.fixed:
             continue
-        if setting.risks:
-            mistakes.append(Mistake(0, _LEFT_OUT.format(key=setting.key), setting.key))
+        if (missed := _may_not_be_left_out(setting)) is not None:
+            mistakes.append(Mistake(0, missed.format(key=setting.key), setting.key))
         else:
             wanted[setting.key] = setting.normal
     if mistakes:
@@ -230,17 +237,27 @@ def wanted_with(
     return wanted
 
 
+def _may_not_be_left_out(setting: Setting) -> Said | None:
+    """Why a whole file must hold this setting: the sentence, with `{key}` for its key. None: it may be left out, and
+    is then its normal value."""
+    if setting.needed:
+        return _NEEDED
+    return _LEFT_OUT if setting.risks else None
+
+
 def _taken(by_key: Mapping[str, Setting], key: str, value: object) -> object:
     """The value as this setting keeps it. None: its normal one."""
     setting = by_key.get(key)
     if setting is None:
-        raise _WrongError(_not_this(_NO_SETTING.format(key=shortly(key)), key, list(by_key), alike=0.8))
+        raise WrongError(_not_this(_NO_SETTING.format(key=shortly(key)), key, list(by_key), alike=0.8))
     if setting.fixed:
-        raise _WrongError(_FIXED.format(key=key), key)
+        raise WrongError(_FIXED.format(key=key), key)
+    if value is None and setting.needed:
+        raise WrongError(_NEEDED.format(key=key), key)
     try:
         return setting.normal if value is None else setting.check(key, value)
-    except _WrongError as wrong:
-        raise _WrongError(wrong.says, key) from None
+    except WrongError as wrong:
+        raise WrongError(wrong.says, key) from None
 
 
 def shown(

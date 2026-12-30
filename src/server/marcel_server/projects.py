@@ -17,6 +17,7 @@ from typing import Any
 from marcel_server.devices import keep_closed
 from marcel_server.family import Assistant, Avatar, Member, Tone, avatar_from, avatar_shown
 from marcel_server.files import folder_of
+from marcel_server.settings_text import SavedInBetweenError
 from marcel_server.words import Said
 
 _FILE = 'projects.json'
@@ -98,9 +99,11 @@ class Project:
     sidekick: Sidekick
     folders: tuple[Folder, ...] = ()
     waiting: tuple[Waiting, ...] = ()
+    # How often its name, goal or sidekick was saved, counted from 1: the version of its file of settings.
+    version: int = 1
 
 
-def _text(given: Mapping[str, Any], key: str, *, longest: int, may_be_empty: bool = False) -> str:
+def text_of(given: Mapping[str, Any], key: str, *, longest: int, may_be_empty: bool = False) -> str:
     value = given.get(key)
     if not isinstance(value, str):
         raise ProjectRefusedError(f'{key} is missing')
@@ -142,7 +145,7 @@ def sidekick_from(given: object) -> Sidekick:
         raise ProjectRefusedError('sidekick is missing')
     try:
         sidekick = Sidekick(
-            _text(given, 'name', longest=30), given.get('tone', 'plain'), avatar_from(given.get('avatar'))
+            text_of(given, 'name', longest=30), given.get('tone', 'plain'), avatar_from(given.get('avatar'))
         )
         # The same rules as for a member's own assistant: its name goes into what the model is told.
         sidekick.assistant()
@@ -151,6 +154,12 @@ def sidekick_from(given: object) -> Sidekick:
     except ValueError as wrong:
         raise ProjectRefusedError(str(wrong)) from None
     return replace(sidekick, model=model_from(given.get('model', 'auto')))
+
+
+def _settings_of(project: Project) -> tuple[str, ...]:
+    """What the project's file of settings holds: a change of it is a new version of that file."""
+    sidekick = project.sidekick
+    return project.name, project.goal, sidekick.name, sidekick.tone, sidekick.model
 
 
 def macs_of(member: Member) -> list[str]:
@@ -168,7 +177,7 @@ def folders_from(given: object, macs: Sequence[str], gone: Sequence[str] = ()) -
         if not isinstance(one, Mapping):
             raise ProjectRefusedError('a folder names its device, its folder and its name')
         folder = Folder(
-            _text(one, 'device', longest=40), _text(one, 'folder', longest=100), _text(one, 'name', longest=100)
+            text_of(one, 'device', longest=40), text_of(one, 'folder', longest=100), text_of(one, 'name', longest=100)
         )
         if folder.device in gone:
             continue
@@ -177,6 +186,19 @@ def folders_from(given: object, macs: Sequence[str], gone: Sequence[str] = ()) -
         if folder not in folders:
             folders.append(folder)
     return tuple(folders)
+
+
+def _with_what_is_given(project: Project, given: Mapping[str, Any], macs: Sequence[str]) -> Project:
+    """The project with each of its fields that is given; the rest stays."""
+    if 'name' in given:
+        project = replace(project, name=text_of(given, 'name', longest=LONGEST_NAME))
+    if 'goal' in given:
+        project = replace(project, goal=text_of(given, 'goal', longest=LONGEST_GOAL, may_be_empty=True))
+    if 'sidekick' in given:
+        project = replace(project, sidekick=sidekick_from(given['sidekick']))
+    if 'folders' in given:
+        project = _with_folders(project, given['folders'], macs)
+    return project
 
 
 def _with_folders(project: Project, given: object, macs: Sequence[str]) -> Project:
@@ -219,28 +241,34 @@ class Projects:
                 raise ProjectRefusedError(_MOST_PROJECTS)
             project = Project(
                 f'prj_{secrets.token_hex(4)}',
-                _text(given, 'name', longest=LONGEST_NAME),
-                _text(given, 'goal', longest=LONGEST_GOAL, may_be_empty=True),
+                text_of(given, 'name', longest=LONGEST_NAME),
+                text_of(given, 'goal', longest=LONGEST_GOAL, may_be_empty=True),
                 sidekick_from(given.get('sidekick')),
                 folders_from(given.get('folders', []), macs),
             )
             self._keep(member_id, [*projects, project])
         return project
 
-    def change(self, member_id: str, project_id: str, given: Mapping[str, Any], macs: Sequence[str]) -> Project | None:
-        """Change what is given; the rest stays. None when the member has no such project."""
+    def change(
+        self,
+        member_id: str,
+        project_id: str,
+        given: Mapping[str, Any],
+        macs: Sequence[str],
+        version: int | None = None,
+    ) -> Project | None:
+        """Change what is given; the rest stays. None when the member has no such project. `version`: the one the
+        change was made from; when the project has another by now, SavedInBetweenError and nothing is changed."""
         with self._changing:
-            project = self.find(member_id, project_id)
-            if project is None:
+            project = before = self.find(member_id, project_id)
+            if project is None or before is None:
                 return None
-            if 'name' in given:
-                project = replace(project, name=_text(given, 'name', longest=LONGEST_NAME))
-            if 'goal' in given:
-                project = replace(project, goal=_text(given, 'goal', longest=LONGEST_GOAL, may_be_empty=True))
-            if 'sidekick' in given:
-                project = replace(project, sidekick=sidekick_from(given['sidekick']))
-            if 'folders' in given:
-                project = _with_folders(project, given['folders'], macs)
+            if version is not None and version != project.version:
+                raise SavedInBetweenError
+            project = _with_what_is_given(project, given, macs)
+            # A save of the project's file of settings is a new version of it, and so is a change of what it holds.
+            if version is not None or _settings_of(project) != _settings_of(before):
+                project = replace(project, version=project.version + 1)
             self._replace(member_id, project)
         return project
 
@@ -371,6 +399,7 @@ def _kept(project: Project) -> dict[str, Any]:
     kept = shown(project)
     for one, waits in zip(kept['waiting'], project.waiting, strict=True):
         one['tries'] = waits.tries
+    kept['version'] = project.version
     return kept
 
 
@@ -386,4 +415,6 @@ def _project_from(record: Mapping[str, Any]) -> Project:
             Waiting(one['id'], one['device'], one['what'], datetime.fromisoformat(one['since']), one['tries'])
             for one in record['waiting']
         ),
+        # A project kept before its settings had a version has the first.
+        record.get('version', 1),
     )
