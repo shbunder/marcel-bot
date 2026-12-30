@@ -173,9 +173,10 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 40 tests: what the window shows and remembers, what it lends, what
-it reads about itself, and twenty-one pictures of the window in light and dark (not signed in, waiting with its
-code, a conversation, the lent folders, the devices, letting a device in, a part folded away, the smallest size).
+`make -C src/apps/mac test` runs the window's 47 tests: what the window shows and remembers, what it lends, what
+it reads about itself, and twenty-four pictures of the window in light and dark (not signed in, waiting with its
+code, a conversation, the lent folders, the devices, letting a device in, a project, a part folded away, the
+smallest size).
 Then it runs the 86 tests of `../MarcelLink`: what a lent folder gives and refuses, and the link itself.
 
 The pictures are in `Window/Tests/MarcelWindowTests/__Snapshots__` and match one macOS version, the one in
