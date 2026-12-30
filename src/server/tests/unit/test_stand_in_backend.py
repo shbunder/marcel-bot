@@ -332,3 +332,15 @@ def test_main_serves_on_7466_in_a_new_folder_that_goes_when_it_stops(capsys: pyt
     main([], serve=serve)
     [folder] = folders
     assert not folder.exists()
+
+
+def test_whoever_asks_the_stand_in_for_an_avatar_gets_the_contracts_frog(tmp_path: Path) -> None:
+    app, link = start(tmp_path, port=7466)
+    with TestClient(app) as client:
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
+        asked = {'request': 'try1', 'words': 'a grey mouse with a red bow'}
+
+        drawn = client.post('/avatar-drawings', json=asked, headers={'Authorization': f'Bearer {token}'})
+
+    assert drawn.status_code == 201, drawn.text
+    assert drawn.json()['recipe']['words'] == 'a green frog with a scarf'

@@ -15,6 +15,7 @@ from pydantic_ai.toolsets import AbstractToolset
 
 from marcel_server.agent import Kept, MarcelAgent, MemberDeps, build_agent
 from marcel_server.api import Answering, create_app
+from marcel_server.avatar_drawings import AvatarDrawings
 from marcel_server.backup_watch import BackupWatch
 from marcel_server.config import NoSpendingAllowedError, Settings
 from marcel_server.connections import KitService, OfferConnections
@@ -40,6 +41,7 @@ class Backend:
     agent: MarcelAgent
     services: tuple[KitService, ...] = ()
     push: Push | None = None
+    drawings: AvatarDrawings | None = None
 
 
 def build() -> FastAPI:
@@ -214,6 +216,7 @@ def assemble(
         kept=Kept(jobs=jobs, conversations=conversations, spending=spending),
     )
     push = Push(PushAddresses(data / 'push.json'), apple_push(settings))
+    drawings = AvatarDrawings.of(settings, data / MEMBERS, family.now, spending)
     sidekicks = Sidekicks.of(settings, Projects(data / MEMBERS, family.now), spending)
     backups = BackupWatch(
         backups=settings.backup_dir,
@@ -236,6 +239,7 @@ def assemble(
             devices_seen=data / DEVICES_SEEN,
             devices_offers=data / DEVICES_OFFERS,
             sidekicks=sidekicks,
+            drawings=drawings,
         ),
         family=family,
         proofs=proofs,
@@ -243,7 +247,7 @@ def assemble(
         services=services,
         push=push,
     )
-    return Backend(app=app, agent=agent, services=tuple(services), push=push)
+    return Backend(app=app, agent=agent, services=tuple(services), push=push, drawings=drawings)
 
 
 CONNECTIONS_KEPT = 'connections-kept.json'
