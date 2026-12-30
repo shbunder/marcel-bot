@@ -9,10 +9,14 @@ struct ProjectPage: View {
     var project: Project
     var projects: ProjectsModel
     var devices: [SignedInDevice]?
+    /// The settings of this project, in its own file; nil where the page is shown without them.
+    var settings: SettingsModel?
+
+    private var file: String { SettingsModel.file(ofProject: project.id) }
 
     var body: some View {
         ScrollView {
-            ProjectPageContent(project: project, devices: devices,
+            ProjectPageContent(project: project, devices: devices, settings: settings,
                                problem: projects.cancelProblem(project.id) ?? projects.problem,
                                deleteProblem: projects.deleteProblem(project.id),
                                isDeleting: projects.deleting.contains(project.id),
@@ -22,6 +26,7 @@ struct ProjectPage: View {
             .frame(maxWidth: 520, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .task(id: project.id) { await settings?.open(file) }
     }
 }
 
@@ -29,6 +34,8 @@ struct ProjectPage: View {
 struct ProjectPageContent: View {
     var project: Project
     var devices: [SignedInDevice]?
+    /// The project's settings, to change here: its name, its goal and its sidekick's name, tone and model.
+    var settings: SettingsModel?
     var problem: String?
     /// Why the last "Delete this project…" did not work.
     var deleteProblem: String?
@@ -43,7 +50,8 @@ struct ProjectPageContent: View {
         VStack(alignment: .leading, spacing: 24) {
             ScreenHeader(title: project.name, subtitle: Self.with(project.sidekick))
             if let problem { WarningBox(text: problem) }
-            if !project.goal.isEmpty {
+            // One value, one place: with the project's settings on the page, the goal stands there, to change.
+            if !project.goal.isEmpty, !showsSettings {
                 part(String(localized: "What it is for", bundle: .module)) {
                     Text(project.goal)
                         .foregroundStyle(WindowLook.text(scheme))
@@ -75,6 +83,11 @@ struct ProjectPageContent: View {
                                 .accessibilityLabel(String(localized: "Cancel: \(waiting.what)", bundle: .module))
                         }
                     }
+                }
+            }
+            if let settings, showsSettings {
+                part(String(localized: "Settings", bundle: .module)) {
+                    SettingsFileContent(name: SettingsModel.file(ofProject: project.id), model: settings)
                 }
             }
             if let delete { deleting(delete) }
@@ -117,6 +130,9 @@ struct ProjectPageContent: View {
         guard !project.folders.isEmpty else { return goes }
         return goes + " " + String(localized: "The folders stay on the Mac as they are, and stay lent.", bundle: .module)
     }
+
+    /// Whether the project's own settings are on the page: its file was read.
+    private var showsSettings: Bool { settings?.file(SettingsModel.file(ofProject: project.id)) != nil }
 
     private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {

@@ -30,7 +30,7 @@ final class WindowModelTests: XCTestCase {
     func testAMacThatIsSignedInAlsoListsItsLentFoldersAndItsDevices() {
         let window = model()
         window.signedIn = true
-        XCTAssertEqual(window.pages, [.thisMac, .lentFolders, .devices])
+        XCTAssertEqual(window.pages, [.thisMac, .lentFolders, .devices, .settings])
         window.open(.lentFolders)
         XCTAssertEqual(window.page, .lentFolders)
         window.open(.devices)
@@ -89,7 +89,7 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.page, .about, "Marcel's pages are not a project's")
 
         window.choose("marcel")
-        XCTAssertEqual(window.pages, [.thisMac, .lentFolders, .devices])
+        XCTAssertEqual(window.pages, [.thisMac, .lentFolders, .devices, .settings])
         XCTAssertEqual(window.page, .thisMac)
     }
 

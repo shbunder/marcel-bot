@@ -351,6 +351,16 @@
         }
       }
     },
+    "Settings": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instellingen"
+          }
+        }
+      }
+    },
     "Show the conversation": {
       "localizations": {
         "nl": {

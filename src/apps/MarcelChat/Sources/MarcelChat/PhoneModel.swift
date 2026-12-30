@@ -26,6 +26,8 @@ public final class PhoneModel {
     @ObservationIgnored private let devices: (PairedBackend) -> any DevicesClient
     @ObservationIgnored private let projects: (PairedBackend) -> any ProjectsClient
     @ObservationIgnored private let projectTransport: (PairedBackend, String) -> any ChatTransport
+    @ObservationIgnored private let settings: (PairedBackend) -> any SettingsClient
+    @ObservationIgnored private let lookMemory: SettingsModel.LookMemory
 
     /// The last three make what talks to the backend this phone is paired with. `creates` starts with "Create your
     /// Marcel" on a phone that is already paired, for a screenshot.
@@ -43,7 +45,11 @@ public final class PhoneModel {
                 },
                 devices: @escaping (PairedBackend) -> any DevicesClient = { _ in NoDevices() },
                 projects: @escaping (PairedBackend) -> any ProjectsClient = { _ in NoProjects() },
-                projectTransport: @escaping (PairedBackend, String) -> any ChatTransport = { _, _ in CannedTransport() }) {
+                projectTransport: @escaping (PairedBackend, String) -> any ChatTransport = { _, _ in CannedTransport() },
+                settings: @escaping (PairedBackend) -> any SettingsClient = { _ in NoSettings() },
+                look: SettingsModel.LookMemory = .nowhere) {
+        self.settings = settings
+        lookMemory = look
         self.devices = devices
         self.projects = projects
         self.projectTransport = projectTransport
@@ -122,6 +128,8 @@ public final class PhoneModel {
         member?.sides.forget()
         member?.projects.forget()
         sideUnsent.forgetAll()
+        // The look was the member's own choice: whoever signs in next starts as the device is.
+        lookMemory.write("device") // not shown: a value of the contract
         pairing.forget()
         member = nil
     }
@@ -166,7 +174,8 @@ public final class PhoneModel {
         }
         return MemberModel(backend: backend, chat: chat, connections: ConnectionsModel(client: connections(backend)),
                            assistant: assistant(backend), sides: sides, devices: DevicesModel(client: devices(backend)),
-                           projects: projects, creates: creates)
+                           projects: projects, settings: SettingsModel(client: settings(backend), look: lookMemory),
+                           creates: creates)
     }
 }
 
@@ -187,13 +196,28 @@ public final class MemberModel {
     public let devices: DevicesModel
     /// The member's projects, and the talk with each one's sidekick.
     public let projects: ProjectsModel
+    /// The member's settings: their own file, one for each project, and the family's for a parent.
+    public let settings: SettingsModel
 
     init(backend: PairedBackend, chat: ChatModel, connections: ConnectionsModel, assistant: any AssistantClient,
-         sides: SideChatsModel, devices: DevicesModel, projects: ProjectsModel, creates: Bool) {
+         sides: SideChatsModel, devices: DevicesModel, projects: ProjectsModel, settings: SettingsModel, creates: Bool) {
         self.devices = devices
         self.projects = projects
-        // The one stream is the conversation's; what it tells of a project goes on to the projects.
-        chat.heard = { [weak projects] in projects?.heard($0) }
+        self.settings = settings
+        // The one stream is the conversation's; what it tells of a project or of settings goes on to who shows them.
+        chat.heard = { [weak projects, weak settings] in
+            projects?.heard($0)
+            settings?.heard($0)
+        }
+        // A name, tone or model has one value, whichever door changed it. Marcel's come with the conversation, a
+        // sidekick's with its project: saved as a setting, here or elsewhere, they are read again where they show.
+        settings.saved = { [weak chat, weak projects] file, key in
+            if file == SettingsModel.mine, key.hasPrefix("marcel.") { Task { await chat?.reload() } } // not shown: a key
+            if let project = SettingsModel.project(ofFile: file) { Task { await projects?.changed(project) } }
+        }
+        settings.changedElsewhere = { [weak chat] file in
+            if file == SettingsModel.mine { Task { await chat?.reload() } }
+        }
         self.backend = backend
         self.chat = chat
         self.connections = connections
@@ -214,5 +238,6 @@ public final class MemberModel {
 
     var signedOut: Bool {
         chat.signedOut || connections.signedOut || yours.signedOut || devices.signedOut || projects.signedOut
+            || settings.signedOut
     }
 }

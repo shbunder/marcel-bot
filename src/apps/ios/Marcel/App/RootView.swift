@@ -48,7 +48,8 @@ struct RootView: View {
                                                 assistant: start.assistant, sideChats: start.sideChats,
                                                 sideTransport: start.sideTransport, sideUnsent: start.sideUnsent,
                                                 disconnecting: start.disconnecting, devices: start.devices,
-                                                projects: start.projects, projectTransport: start.projectTransport))
+                                                projects: start.projects, projectTransport: start.projectTransport,
+                                                settings: start.settings, look: start.look))
     }
 
     var body: some View {
@@ -57,6 +58,8 @@ struct RootView: View {
             .appLock(lock, paired: phone.member != nil)
             // The one place the member's avatar and its colours are set; every screen reads them.
             .memberAvatar(phone.avatar)
+            // The member's own setting `look`: light, dark, or as the phone is.
+            .preferredColorScheme(SettingsModel.scheme(phone.member?.settings.look))
             // Whichever screen shows and whichever request found out.
             .onChange(of: phone.signedOut) { _, out in if out { phone.refused() } }
             // Signed in with a code: its screen goes, and there is no lock straight after signing in.
@@ -107,7 +110,7 @@ struct RootView: View {
                 ChatScreen(model: member.chat, phone: member.backend, connections: member.connections,
                            yours: member.yours, settings: settings, showsYourMarcel: start.showsYourMarcel,
                            sides: member.sides, devices: member.devices, projects: member.projects,
-                           disconnect: { Task { await phone.disconnect() } })
+                           memberSettings: member.settings, disconnect: { Task { await phone.disconnect() } })
                     // The camera that reads a new device's code, for "Devices" behind the avatar.
                     .environment(\.codeScanner, CodeScanner { read in AnyView(CodeCamera { read($0) }) })
                     .task { takeShared() }

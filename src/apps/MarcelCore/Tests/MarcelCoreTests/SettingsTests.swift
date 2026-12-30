@@ -116,28 +116,36 @@ final class BackendSettingsTests: XCTestCase {
         XCTAssertTrue(sent.contains(#""people.ben.dollars_a_day":0.1}"#), sent)
     }
 
-    /// A newer server may have a kind this version does not know, or a value in a form it cannot read. The first is
-    /// shown and not changeable; the second is left out, and the rest of the file is still there.
+    /// A newer server may have a kind this version does not know, or a value in a form it cannot read. Both are
+    /// kept with what they say and are not changeable: a setting with `risks` is always on a page, so none may drop
+    /// out of the list. The rest of the file is still there.
     func testWhatThisVersionDoesNotKnowOfASettingDoesNotLoseTheFile() async throws {
         server.on("GET /settings/mine", .json(200, #"""
             {"version": 9, "text": "{}", "settings": [
               {"key": "colour", "says": "The colour", "value": "#ff0000", "normal": "#000000", "changed": true,
                "kind": "colour", "choices": null, "risks": [], "fixed": false, "new_field": 1},
-              {"key": "nested", "says": "", "value": {"a": 1}, "normal": null, "changed": false, "kind": "text"},
+              {"key": "nested", "says": "Who may pay", "value": {"a": 1}, "normal": null, "changed": true,
+               "kind": "text", "risks": ["money"]},
               {"key": "look", "value": "dark", "kind": "choice", "choices": ["device", "light", "dark"]}
             ]}
             """#))
 
         let mine = try await settings.file("mine")
 
-        XCTAssertEqual(mine.settings.map(\.key), ["colour", "look"])
+        XCTAssertEqual(mine.settings.map(\.key), ["colour", "nested", "look"])
         XCTAssertEqual(mine.settings[0].kind, .other("colour"))
         XCTAssertFalse(mine.settings[0].canChange)
+        // A value in a form this version cannot read: still there, with what it says and its risks.
+        XCTAssertEqual(mine.settings[1].value, .unreadable)
+        XCTAssertEqual(mine.settings[1].says, "Who may pay")
+        XCTAssertEqual(mine.settings[1].risks, ["money"])
+        XCTAssertTrue(mine.settings[1].changed)
+        XCTAssertFalse(mine.settings[1].canChange, "what cannot be shown cannot be changed here")
         // What is missing counts as empty: no normal is the value itself, as for a project's name.
-        XCTAssertEqual(mine.settings[1].normal, .text("dark"))
-        XCTAssertFalse(mine.settings[1].changed)
-        XCTAssertEqual(mine.settings[1].risks, [])
-        XCTAssertTrue(mine.settings[1].canChange)
+        XCTAssertEqual(mine.settings[2].normal, .text("dark"))
+        XCTAssertFalse(mine.settings[2].changed)
+        XCTAssertEqual(mine.settings[2].risks, [])
+        XCTAssertTrue(mine.settings[2].canChange)
     }
 
     // MARK: Saving
@@ -260,6 +268,83 @@ final class BackendSettingsTests: XCTestCase {
         try tokens.delete()
         await XCTAssertThrowsErrorAsync(try await settings.files()) { XCTAssertEqual($0 as? SettingsError, .signedOut) }
         XCTAssertEqual(server.requests.count, 0)
+    }
+}
+
+/// The made-up settings of the demo and the pictures are the contract's examples, and change as the server's do.
+final class DemoSettingsTests: XCTestCase {
+    func testTheyAreTheContractsExamplesAndAParentHasTheFamilysFileToo() async throws {
+        let plain = DemoSettings()
+        let names = try await plain.files()
+        XCTAssertEqual(names, ["mine", "projects/prj_garden", "projects/prj_taxes"])
+        let mine = try await plain.file("mine")
+        XCTAssertEqual(mine.settings.map(\.key),
+                       ["look", "language", "quiet_hours", "marcel.name", "marcel.tone", "marcel.model"])
+        XCTAssertEqual(mine.settings.first?.says, "Light, dark, or the same as your device")
+        XCTAssertEqual(mine.settings.first?.value, .text("device"), "the demo follows the device")
+        XCTAssertEqual(mine.settings.filter(\.changed).map(\.key), ["marcel.tone"])
+        let garden = try await plain.file("projects/prj_garden")
+        XCTAssertEqual(garden.settings.count, 5)
+        let taxes = try await plain.file("projects/prj_taxes")
+        XCTAssertEqual(taxes.settings.first?.value, .text("Taxes 2026"))
+        XCTAssertEqual(taxes.settings.filter(\.changed), [])
+        do {
+            _ = try await plain.file("family")
+            XCTFail("a member who is no parent has no family file")
+        } catch {
+            XCTAssertEqual(error as? SettingsError, .gone(""))
+        }
+
+        let parent = DemoSettings(parent: true)
+        let files = try await parent.files()
+        XCTAssertEqual(files, ["mine", "family", "projects/prj_garden", "projects/prj_taxes"])
+        let family = try await parent.file("family")
+        XCTAssertEqual(family.settings.count, 14)
+    }
+
+    func testAChangeIsAppliedAndTheVersionGoesUpAndAnOldVersionIsRefused() async throws {
+        let demo = DemoSettings()
+
+        let dark = try await demo.change(["marcel.tone": .text("playful"), "look": .text("dark")], in: "mine", version: 4)
+        XCTAssertEqual(dark.settings.first { $0.key == "look" }?.changed, true)
+        let after = try await demo.change(["look": .none], in: "mine", version: 5)
+
+        XCTAssertEqual(after.version, 6)
+        XCTAssertEqual(after.settings.first { $0.key == "marcel.tone" }?.value, .text("playful"))
+        let look = try XCTUnwrap(after.settings.first { $0.key == "look" })
+        XCTAssertEqual(look.value, .text("device"))
+        XCTAssertFalse(look.changed)
+        do {
+            _ = try await demo.change(["look": .text("dark")], in: "mine", version: 4)
+            XCTFail("an old version was taken")
+        } catch {
+            XCTAssertEqual(error as? SettingsError,
+                           .savedInBetween("Somebody saved these settings in between. Read them again."))
+        }
+    }
+
+    func testForAPictureItCanRefuseOnceAndHaveSomebodyElseSave() async throws {
+        let look = Setting(key: "look", says: "Light or dark", value: .text("dark"), normal: .text("device"),
+                           changed: true, kind: .choice, choices: ["device", "light", "dark"])
+        let demo = DemoSettings(files: [SettingsFile(name: "mine", version: 1, text: "", settings: [look])])
+        let names = try await demo.files()
+        XCTAssertEqual(names, ["mine"])
+
+        await demo.refuseNext(.outOfReach)
+        do {
+            _ = try await demo.change(["look": .text("light")], in: "mine", version: 1)
+            XCTFail("it was not refused")
+        } catch {
+            XCTAssertEqual(error as? SettingsError, .outOfReach)
+        }
+        let saved = try await demo.change(["look": .text("light")], in: "mine", version: 1)
+        XCTAssertEqual(saved.version, 2, "refused once only")
+
+        await demo.savedElsewhere("look", .text("device"), in: "mine")
+        let now = try await demo.file("mine")
+        XCTAssertEqual(now.version, 3)
+        XCTAssertEqual(now.settings.first?.value, .text("device"))
+        XCTAssertEqual(now.settings.first?.changed, false)
     }
 }
 

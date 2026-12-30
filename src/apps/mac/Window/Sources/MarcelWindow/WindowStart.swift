@@ -38,7 +38,8 @@ public struct WindowStart {
             assistant: { pairing.assistant(for: $0) },
             devices: { pairing.devices(for: $0) },
             projects: { pairing.projects(for: $0) },
-            projectTransport: { backend, id in pairing.transport(for: backend).project(id) }),
+            projectTransport: { backend, id in pairing.transport(for: backend).project(id) },
+            settings: { pairing.settings(for: $0) }, look: .onThisDevice),
             lending: LentFoldersModel(token: { pairing.token(for: $0) }))
     }
 
@@ -72,7 +73,8 @@ public struct WindowStart {
                 if let other { return DemoProjects(projects: other) }
                 return projects ? DemoProjects(asked: asked) as any ProjectsClient : NoProjects()
             },
-            projectTransport: { _, id in CannedTransport(history: DemoProjects.talk(of: id, asked: asked)) }),
+            projectTransport: { _, id in CannedTransport(history: DemoProjects.talk(of: id, asked: asked)) },
+            settings: { _ in DemoSettings() }),
             lending: LentFoldersModel(store: MadeUpFolders(), pretending: .on))
     }
     #endif

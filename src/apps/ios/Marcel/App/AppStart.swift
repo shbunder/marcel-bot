@@ -1,4 +1,5 @@
 import Foundation
+import MarcelChat
 import MarcelCore
 import WidgetKit
 
@@ -27,6 +28,10 @@ struct AppStart {
     var devices: (PairedBackend) -> any DevicesClient = { _ in NoDevices() }
     /// The member's projects, and the talk with each one's sidekick.
     var projects: (PairedBackend) -> any ProjectsClient = { _ in NoProjects() }
+    /// The member's settings: their own file, one for each project, and the family's for a parent.
+    var settings: (PairedBackend) -> any SettingsClient = { _ in NoSettings() }
+    /// Where the member's look (light, dark, as the device) is kept between two starts. Nowhere in the demo.
+    var look: SettingsModel.LookMemory = .nowhere
     var projectTransport: (PairedBackend, String) -> any ChatTransport = { _, _ in CannedTransport() }
     /// Asked by a phone that signs in with a code another device lets in.
     var signIn: any SignInService = BackendSignInService()
@@ -69,6 +74,8 @@ struct AppStart {
             sideUnsent: UserDefaultsSideUnsentStores(),
             devices: { pairing.devices(for: $0) },
             projects: { pairing.projects(for: $0) },
+            settings: { pairing.settings(for: $0) },
+            look: .onThisDevice,
             // A sidekick asks the phone nothing: it reads the folders of its project, and that is all.
             projectTransport: { backend, id in pairing.transport(for: backend).project(id) },
             push: { pairing.push(for: $0) },
@@ -156,6 +163,7 @@ extension AppStart {
             unsent: MemoryUnsentStore(),
             disconnecting: { _ in NobodyToTell() },
             projects: { _ in DemoProjects(asked: asked) },
+            settings: { _ in DemoSettings() },
             projectTransport: { _, id in CannedTransport(history: DemoProjects.talk(of: id, asked: asked)) },
             locks: false,
             firstMessage: "What can you do?") // not shown: the demo

@@ -1,0 +1,436 @@
+import MarcelCore
+import PixelKit
+import SwiftUI
+
+/// The app's own few words around a setting. What a setting says, and what is wrong with a value, are the server's.
+public enum SettingWords {
+    /// A value of this setting as the member reads it. A choice the app knows has the app's own word, the one a
+    /// family uses ("Same as this device", "Nederlands"); one it does not know, an exact model included, stands as
+    /// the server gives it. A number as written; no number is "No limit". A list with commas.
+    public static func words(_ value: SettingValue, key: String = "", kind: Setting.Kind = .text) -> String {
+        switch value {
+        case .unreadable: ""
+        case .none: kind == .number ? String(localized: "No limit", bundle: .module) : ""
+        case .text(let text): choice(text, key: key)
+        case .number(let number): NSDecimalNumber(decimal: number).stringValue
+        case .yesNo(let yes): yes ? String(localized: "Yes", bundle: .module) : String(localized: "No", bundle: .module)
+        case .list(let list): list.map { choice($0, key: key) }.joined(separator: ", ")
+        }
+    }
+
+    /// The app's own word for a choice it knows, by the setting it is a choice of; else the server's word as it is.
+    /// The file as text keeps the file's words.
+    public static func choice(_ raw: String, key: String) -> String {
+        switch (key.split(separator: ".").last.map(String.init) ?? key, raw) {
+        case ("look", "device"), ("language", "device"): String(localized: "Same as this device", bundle: .module) // not shown: the file's words
+        case ("look", "light"): String(localized: "Light", bundle: .module) // not shown: the file's words
+        case ("look", "dark"): String(localized: "Dark", bundle: .module) // not shown: the file's words
+        case ("language", "en"): String(localized: "English", bundle: .module) // not shown: the file's words
+        case ("language", "nl"): String(localized: "Nederlands", bundle: .module) // not shown: the file's words
+        case ("tone", _): Tone(rawValue: raw)?.title ?? raw // not shown: the file's word
+        case ("model", "auto"), ("levels", "auto"): String(localized: "Auto", bundle: .module) // not shown: the file's words
+        case ("model", "quick"), ("levels", "quick"): String(localized: "Quick", bundle: .module) // not shown: the file's words
+        case ("model", "normal"), ("levels", "normal"): String(localized: "Normal", bundle: .module) // not shown: the file's words
+        case ("model", "deep"), ("levels", "deep"): String(localized: "Deep", bundle: .module) // not shown: the file's words
+        default: raw
+        }
+    }
+
+    /// What stands in a field for a value: the words to type, so a number as written and nothing for no value.
+    public static func typed(_ value: SettingValue) -> String {
+        switch value {
+        case .text(let text): text
+        case .number(let number): NSDecimalNumber(decimal: number).stringValue
+        case .none, .unreadable, .yesNo, .list: ""
+        }
+    }
+
+    /// What the member typed, as the value of a setting of this kind. An empty field is no value. A number is digits,
+    /// with at most one comma or point and one or two digits behind it. Anything else is sent as the words typed:
+    /// the server then says what is wrong in its own sentence. Never a guess about an amount of money: "1,000" and
+    /// "1.000" are not taken for one, nor for a thousand.
+    public static func value(typed: String, kind: Setting.Kind) -> SettingValue {
+        let words = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard kind == .number else { return .text(words) }
+        if words.isEmpty { return .none }
+        guard words.wholeMatch(of: /[0-9]+([.,][0-9]{1,2})?/) != nil,
+              let number = Decimal(string: words.replacingOccurrences(of: ",", with: "."),
+                                   locale: Locale(identifier: "en_US_POSIX")) // not shown: a locale's name
+        else { return .text(words) }
+        return .number(number)
+    }
+
+    /// One line for each thing a wrong value can do, in the order the server names them. `family`: the file is about
+    /// every member, so "yours" would not be right. A word this version does not know still says to take care.
+    public static func risks(_ risks: [String], family: Bool = false) -> [String] {
+        risks.map { risk in
+            switch risk {
+            case "money": String(localized: "A wrong value here can cost money.", bundle: .module) // not shown: the server's word
+            case "share": // not shown: the server's word
+                family
+                    ? String(localized: "A wrong value here can show something of a member to somebody else.", bundle: .module)
+                    : String(localized: "A wrong value here can show something of yours to somebody else.", bundle: .module)
+            case "send": String(localized: "A wrong value here can send something in your name.", bundle: .module) // not shown: the server's word
+            default: String(localized: "Take care with this one.", bundle: .module)
+            }
+        }
+    }
+
+    /// What a value of this setting is called in a sentence: its words in quotes. An empty text is "nothing".
+    static func named(_ value: SettingValue, key: String = "", kind: Setting.Kind = .text) -> String {
+        let words = words(value, key: key, kind: kind)
+        return words.isEmpty ? String(localized: "nothing", bundle: .module) : String(localized: "“\(words)”", bundle: .module)
+    }
+
+    /// Keeping what the member gave, over what somebody else saved meanwhile: says what becomes of both.
+    public static func keepMine(_ mine: SettingValue, over theirs: SettingValue, key: String = "",
+                                kind: Setting.Kind = .text) -> String {
+        String(localized: "Save \(named(mine, key: key, kind: kind)). It replaces \(named(theirs, key: key, kind: kind)).",
+               bundle: .module)
+    }
+
+    /// Letting go of what the member gave: says what becomes of both.
+    public static func letGo(_ mine: SettingValue, for theirs: SettingValue, key: String = "",
+                             kind: Setting.Kind = .text) -> String {
+        String(localized: "Leave it at \(named(theirs, key: key, kind: kind)). \(named(mine, key: key, kind: kind)) is not saved.",
+               bundle: .module)
+    }
+}
+
+/// One file of settings as a list: what was changed first, then the rest. Each setting has the server's one line
+/// above it, as in the file itself, and is changed right there.
+public struct SettingsFileContent: View {
+    var name: String
+    var model: SettingsModel
+    @Environment(\.colorScheme) private var scheme
+
+    public init(name: String, model: SettingsModel) {
+        self.name = name
+        self.model = model
+    }
+
+    public var body: some View {
+        let shown = model.shown(name)
+        let changed = shown.filter(\.changed)
+        let rest = shown.filter { !$0.changed }
+        VStack(alignment: .leading, spacing: 20) {
+            if let problem = model.problem(of: name) { WarningBox(text: problem) }
+            ForEach(Array(model.mistakes(in: name).enumerated()), id: \.offset) { _, mistake in
+                WarningBox(text: mistake.says)
+            }
+            if !changed.isEmpty {
+                GroupLabel(text: String(localized: "Changed", bundle: .module))
+                ForEach(changed) { SettingView(setting: $0, file: name, model: model) }
+            }
+            if !rest.isEmpty {
+                if !changed.isEmpty { GroupLabel(text: String(localized: "Not changed", bundle: .module)) }
+                ForEach(rest) { SettingView(setting: $0, file: name, model: model) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// "Settings" on the iPhone, behind "Your Marcel": the member's own file, and a row for each project that has one.
+public struct SettingsListContent: View {
+    var model: SettingsModel
+    var projects: [Project]
+    var back: (() -> Void)?
+    /// Opens the settings of a project, by its file.
+    var open: (String) -> Void
+
+    public init(model: SettingsModel, projects: [Project] = [], back: (() -> Void)? = nil,
+                open: @escaping (String) -> Void = { _ in }) {
+        self.model = model
+        self.projects = projects
+        self.back = back
+        self.open = open
+    }
+
+    /// The projects the server names a file for, in its order, each with its file.
+    private var files: [ProjectFile] {
+        model.files.compactMap { file in
+            guard let id = SettingsModel.project(ofFile: file), let project = projects.first(where: { $0.id == id })
+            else { return nil }
+            return ProjectFile(id: file, name: project.name)
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            ScreenHeader(title: String(localized: "Settings", bundle: .module), back: back)
+            if let problem = model.problem { WarningBox(text: problem) }
+            SettingsFileContent(name: SettingsModel.mine, model: model)
+            if !files.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    GroupLabel(text: String(localized: "Of a project", bundle: .module))
+                    RowCard(items: files) { file in
+                        ValueRow(title: file.name, value: "") { open(file.id) }
+                    }
+                }
+            }
+        }
+    }
+
+    struct ProjectFile: Identifiable, Equatable {
+        var id: String
+        var name: String
+    }
+}
+
+/// The settings of one project, on the iPhone: its name on top, then its file.
+public struct SettingsOfAProjectContent: View {
+    var file: String
+    var model: SettingsModel
+    var projects: [Project]
+    var back: (() -> Void)?
+
+    public init(file: String, model: SettingsModel, projects: [Project] = [], back: (() -> Void)? = nil) {
+        self.file = file
+        self.model = model
+        self.projects = projects
+        self.back = back
+    }
+
+    public var body: some View {
+        let project = projects.first { $0.id == SettingsModel.project(ofFile: file) }
+        VStack(alignment: .leading, spacing: 24) {
+            ScreenHeader(title: project?.name ?? String(localized: "Settings", bundle: .module),
+                         subtitle: String(localized: "Settings", bundle: .module), back: back)
+            SettingsFileContent(name: file, model: model)
+        }
+    }
+}
+
+/// One setting: what it says, its value to change, and under it what needs saying: a mistake, a value that was not
+/// saved, a value somebody else saved meanwhile, a risk, and the way back to normal.
+struct SettingView: View {
+    var setting: Setting
+    var file: String
+    var model: SettingsModel
+    @State private var draft = ""
+    @Environment(\.colorScheme) private var scheme
+
+    private var key: String { setting.key }
+    private var kept: SettingsModel.Kept? { model.kept(key, in: file) }
+    private var isSaving: Bool { model.isSaving(key, in: file) }
+    /// What a field holds: what the member gave or is typing while that is not saved, else what the server has.
+    private var inTheField: SettingValue { kept?.becomes ?? model.draft(key, in: file) ?? setting.value }
+    /// What a switch or a choice shows: what the server has, and what the member gave only while it is on its way.
+    private var chosen: SettingValue { model.chosen(key, in: file) ?? setting.value }
+
+    private func words(_ value: SettingValue) -> String { SettingWords.words(value, key: key, kind: setting.kind) }
+    private func named(_ value: SettingValue) -> String { SettingWords.named(value, key: key, kind: setting.kind) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            control
+            // What is wrong stands right under the value it is about.
+            if let mistake = model.mistake(key, in: file) { WarningBox(text: mistake) }
+            if let kept, let theirs = kept.theirs {
+                choice(mine: kept.becomes, theirs: theirs)
+            } else {
+                if let kept, let reason = kept.reason { notSaved(kept.becomes, reason) }
+                if let typed = typedNow, typed != setting.value {
+                    // An emptied field of a number is not nothing to spend: it is no limit at all.
+                    if typed == .none, setting.kind == .number {
+                        quiet(String(localized: "Empty means no limit.", bundle: .module))
+                    }
+                    small(String(localized: "Save", bundle: .module)) { send(typed) }
+                }
+                risks
+            }
+            if setting.changed, setting.canChange, kept == nil {
+                small(String(localized: "Back to normal: \(named(setting.normal))", bundle: .module)) { send(.none) }
+            }
+        }
+        .disabled(isSaving)
+        .onChange(of: inTheField, initial: true) { _, now in
+            // A field somebody is typing in is theirs: only what the model holds for it puts other words there.
+            if SettingWords.value(typed: draft, kind: setting.kind) != now { draft = SettingWords.typed(now) }
+        }
+        .onChange(of: draft) { _, _ in
+            if let typed = typedNow { model.typed(key, typed, in: file) }
+        }
+    }
+
+    // MARK: The control, by kind
+
+    @ViewBuilder private var control: some View {
+        if setting.value == .unreadable {
+            shownOnly(String(localized: "This version of the app cannot show this value.", bundle: .module))
+        } else if !setting.canChange {
+            shownOnly(words(setting.value))
+        } else {
+            switch setting.kind {
+            case .yesNo: yesNo
+            case .choice: chips(many: false)
+            case .choices: chips(many: true)
+            case .text, .number, .time, .other: typed
+            }
+        }
+    }
+
+    /// A setting that only shows how things are: its line, and its value in grey.
+    private func shownOnly(_ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            label
+            Text(value)
+                .foregroundStyle(Neutral.quiet(scheme).color)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(minHeight: ConnectionMetrics.field)
+                .background(ConnectionColors.surface(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var label: some View {
+        Text(setting.says)
+            .font(.footnote)
+            .foregroundStyle(Neutral.quiet(scheme).color)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// What stands in the field as a value, for a setting that is typed; nil for one that is chosen or switched.
+    private var typedNow: SettingValue? {
+        guard setting.canChange, setting.value != .unreadable else { return nil }
+        switch setting.kind {
+        case .text, .number, .time, .other: return SettingWords.value(typed: draft, kind: setting.kind)
+        case .yesNo, .choice, .choices: return nil
+        }
+    }
+
+    /// The field. An empty one of a number shows "No limit" in grey: that is what it means.
+    private var typed: some View {
+        EntryField(label: setting.says, text: $draft,
+                   example: setting.kind == .number ? SettingWords.words(.none, kind: .number) : nil)
+            .onSubmit { if let now = typedNow, now != setting.value { send(now) } }
+    }
+
+    /// What a wrong value here can do, one line each.
+    private var risks: some View {
+        ForEach(SettingWords.risks(setting.risks, family: file == SettingsModel.family), id: \.self) { line in
+            quiet(line)
+        }
+    }
+
+    private var yesNo: some View {
+        let isOn = Binding(get: { chosen == .yesNo(true) }, set: { send(.yesNo($0)) })
+        return Toggle(isOn: isOn) {
+            Text(setting.says)
+                .foregroundStyle(Neutral.text(scheme).color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .toggleStyle(MemberSwitch())
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: ConnectionMetrics.field)
+        .background(ConnectionColors.surface(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityValue(words(chosen))
+    }
+
+    /// The choices side by side, or under each other where they do not fit. One of them for a `choice`, some of them
+    /// for `choices`. A value that is none of the choices, such as an exact model, stands first as it is.
+    private func chips(many: Bool) -> some View {
+        let picked: [String] = {
+            switch chosen {
+            case .list(let list): list
+            case .text(let one): [one]
+            default: []
+            }
+        }()
+        let offered = setting.choices ?? []
+        let all = picked.filter { !offered.contains($0) && !$0.isEmpty } + offered
+        func tap(_ choice: String) {
+            guard many else { return send(.text(choice)) }
+            // In the server's own order, each once.
+            let next = offered.filter { $0 == choice ? !picked.contains($0) : picked.contains($0) }
+            send(.list(next))
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            label
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { ForEach(all, id: \.self) { chip($0, isOn: picked.contains($0), wide: false) { tap($0) } } }
+                VStack(spacing: 8) { ForEach(all, id: \.self) { chip($0, isOn: picked.contains($0), wide: true) { tap($0) } } }
+            }
+        }
+    }
+
+    private func chip(_ choice: String, isOn: Bool, wide: Bool, tap: @escaping (String) -> Void) -> some View {
+        let word = SettingWords.choice(choice, key: key)
+        return Button { tap(choice) } label: {
+            Text(word)
+                .font(.body.weight(isOn ? .semibold : .regular))
+                .foregroundStyle((isOn ? Neutral.background(scheme) : Neutral.text(scheme)).color)
+                // Side by side a choice stays on one line; under each other it may take more, and large text does.
+                .lineLimit(wide ? nil : 1)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: wide ? .infinity : nil, minHeight: PixelMetrics.minTapTarget, alignment: wide ? .leading : .center)
+                .background((isOn ? Neutral.text(scheme) : ConnectionColors.surface(scheme)).color,
+                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(setting.says + ": " + word) // not shown: two texts joined for VoiceOver
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    // MARK: Under the control
+
+    /// Somebody saved another value for this setting meanwhile. Both stand here, and nothing is sent until the
+    /// member chooses; each button says what becomes of both values. A risk is said again before a value is saved
+    /// over another.
+    private func choice(mine: SettingValue, theirs: SettingValue) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("You gave \(named(mine)). Meanwhile it was saved as \(named(theirs)).", bundle: .module)
+                .font(.subheadline)
+                .foregroundStyle(Neutral.text(scheme).color)
+                .fixedSize(horizontal: false, vertical: true)
+            risks
+            WideButton(title: SettingWords.keepMine(mine, over: theirs, key: key, kind: setting.kind), isMain: false) {
+                Task { await model.keepMine(key, in: file) }
+            }
+            WideButton(title: SettingWords.letGo(mine, for: theirs, key: key, kind: setting.kind), isMain: false) {
+                model.letGo(key, in: file)
+            }
+        }
+    }
+
+    /// What the member gave was not saved, and why, beside the setting it is about. A switch or a choice shows what
+    /// the server has meanwhile, so the value given stands here by name, to try again.
+    private func notSaved(_ value: SettingValue, _ reason: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            WarningBox(bold: String(localized: "\(named(value)) is not saved.", bundle: .module), text: reason)
+            small(String(localized: "Try again", bundle: .module)) { Task { await model.keepMine(key, in: file) } }
+        }
+    }
+
+    private func quiet(_ line: String) -> some View {
+        Text(line)
+            .font(.footnote)
+            .foregroundStyle(Neutral.quiet(scheme).color)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A small button without a colour: "Save", "Back to normal".
+    private func small(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .font(.subheadline)
+            .foregroundStyle(Neutral.text(scheme).color)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 32)
+            .background(ConnectionColors.surface(scheme).color, in: Capsule())
+            .contentShape(Capsule())
+    }
+
+    private func send(_ value: SettingValue) {
+        Task { await model.change(key, to: value, in: file) }
+    }
+}

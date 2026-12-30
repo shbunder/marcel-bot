@@ -80,6 +80,8 @@ public struct MarcelWindow: View {
         .frame(minWidth: WindowLook.smallest.width, minHeight: WindowLook.smallest.height)
         // The one place the member's avatar and its colours are set; every part of the window reads them.
         .memberAvatar(phone.avatar)
+        // The member's own setting `look`: light, dark, or as the Mac is.
+        .preferredColorScheme(SettingsModel.scheme(phone.member?.settings.look))
         .onChange(of: phone.member == nil, initial: true) { _, out in
             model.signedIn = !out
             // A Mac that is signed out again gets a new way in, with nothing of the last one left on it.
@@ -168,7 +170,8 @@ public struct MarcelWindow: View {
             case .lentFolders: LentFoldersPage(model: lending)
             case .about:
                 if let member = phone.member, let project {
-                    ProjectPage(project: project, projects: member.projects, devices: member.devices.devices)
+                    ProjectPage(project: project, projects: member.projects, devices: member.devices.devices,
+                                settings: member.settings)
                 }
             case .newProject:
                 if let newProject {
@@ -180,6 +183,8 @@ public struct MarcelWindow: View {
                 }
             case .devices:
                 if let member = phone.member { DevicesPage(devices: member.devices, model: model) }
+            case .settings:
+                if let member = phone.member { SettingsPage(settings: member.settings) }
             }
         }
         .frame(minWidth: WindowLook.middle, maxHeight: .infinity, alignment: .top)
