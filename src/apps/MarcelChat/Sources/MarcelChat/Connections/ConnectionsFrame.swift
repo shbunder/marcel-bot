@@ -236,7 +236,8 @@ public struct WideButton: View {
     /// Large words take more lines: room around them, and corners that do not cut into them.
     private var isLarge: Bool { textSize.isAccessibilitySize }
     @ViewBuilder private var ground: some View {
-        let color = (isMain ? look.button : ConnectionColors.surface(scheme)).color
+        let full = isMain ? look.button : ConnectionColors.surface(scheme)
+        let color = (isEnabled ? full : Self.offGround(full, scheme)).color
         if isLarge {
             RoundedRectangle(cornerRadius: 26, style: .continuous).fill(color)
         } else {
@@ -257,14 +258,37 @@ public struct WideButton: View {
             .padding(.vertical, isLarge ? 8 : 0)
             .frame(maxWidth: .infinity, minHeight: PixelMetrics.minTapTarget + 8)
             .background { ground }
-            .opacity(isEnabled ? 1 : 0.5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AsDrawn())
         .disabled(!isEnabled || isBusy)
         .accessibilityLabel(title)
     }
 
-    private var foreground: Color { (isMain ? look.buttonText : Neutral.text(scheme)).color }
+    /// The button as its label draws it. The system's plain style dims a switched-off button once more, on top of
+    /// the colours chosen for it here, and then its words can hardly be read. Pressed, it dims as a plain one does.
+    private struct AsDrawn: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+        }
+    }
+
+    private var foreground: Color {
+        if !isEnabled { return Self.offWords(on: isMain ? look.button : ConnectionColors.surface(scheme), scheme).color }
+        return (isMain ? look.buttonText : Neutral.text(scheme)).color
+    }
+
+    /// The ground of a switched-off button: its own colour on its way to the page, half way in light and 70% of the
+    /// way in dark, as the member's bubble is tinted (`MemberLook.bubble`).
+    static func offGround(_ ground: PixelColor, _ scheme: ColorScheme) -> PixelColor {
+        ground.mixed(with: Neutral.background(scheme), amount: scheme == .dark ? 0.7 : 0.5)
+    }
+
+    /// The words on a switched-off button: the page's own text colour, a little towards the ground. Dark words in
+    /// light and light words in dark, so they can be read on every member's colour in both (3:1 at least); the
+    /// button's usual dark words fade into a ground that went dark.
+    static func offWords(on ground: PixelColor, _ scheme: ColorScheme) -> PixelColor {
+        Neutral.text(scheme).mixed(with: offGround(ground, scheme), amount: 0.35)
+    }
 }
 
 /// The soft amber box: an optional bold sentence, then the text.
