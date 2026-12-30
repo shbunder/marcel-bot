@@ -8,10 +8,17 @@ A bigger subject becomes a project, and each project has a sidekick: a second an
 - **Each device adds what it can do.** The Mac lends the folders you choose, the iPhone its place.
   When a device is off you can still talk; only the work that needs it waits.
 
+Three principles shape it, and [docs/principles.md](docs/principles.md) says what they ask:
+
+1. **Calm**: a quiet, clear interface.
+2. **Unopinionated**: you decide how you use it, not Marcel.
+3. **Layered**: simple in sight, everything within reach for who looks for it.
+
 This is being built. What works today is in [docs/plan.md](docs/plan.md).
 
 | Read | For |
 |---|---|
+| [docs/principles.md](docs/principles.md) | The three principles every change is held against |
 | [docs/plan.md](docs/plan.md) | The first version, in steps, and what is done |
 | [docs/contract.md](docs/contract.md) | What the server and the apps say to each other |
 | [docs/install-server.md](docs/install-server.md) | Installing the server on a computer, and taking it away |
