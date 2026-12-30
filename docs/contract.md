@@ -214,6 +214,10 @@ project that is gone `number` is the last one told. Nothing is kept of a project
 stream open: each time the stream opens the app also asks `GET /projects`, and a project that is not in that list
 is gone. `event: changed` is about the main conversation only, as before.
 
+The same stream tells of settings: `event: settings_changed` with `{"file": "mine", "version": 5}`. It comes once
+when the stream opens, and again whenever the version of the file moves, by whichever door. The app then asks
+`GET /settings/mine`. The file of a project has no such event: `project_changed` tells of it.
+
 ## Settings
 
 Every setting has one home:
@@ -279,8 +283,9 @@ The settings of `projects/{id}`, one file for each project of the member:
   those that are `changed`. `says` is in the member's language.
 - `fixed` is true for a setting that only shows how things are. Naming it in `changes` or in typed text is a
   mistake, with its line: it cannot be changed here.
-- `version` is a whole number, one higher after every save. `PATCH` and `PUT` send the `version` they read; when it is
-  not the one the server has: `409`.
+- `version` is a whole number that goes up with every save, and with every change of a value of the file by another
+  door: `PATCH /assistant`, `PATCH /projects/{id}`, the owner's command. A change of an avatar is none. `PATCH` and
+  `PUT` send the `version` they read; when it is not the one the server has: `409`.
 - `PATCH` changes the settings it names and leaves the others. `PUT` takes the whole file: a setting the text leaves
   out goes back to normal, except one with `risks`: leaving that out is a mistake that names it.
 - A key the file does not have, and a value that is not of its kind, are mistakes. All mistakes of one request come
