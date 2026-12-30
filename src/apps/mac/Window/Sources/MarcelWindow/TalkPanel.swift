@@ -11,12 +11,15 @@ struct TalkPanel: View {
     var member: MemberModel?
     /// The chosen project: the talk is then with its sidekick.
     var project: Project?
+    /// Whether the project's own page is open in the middle: its folders and what waits stand there then.
+    var aboutIsOpen = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
             if let member, let project {
-                ProjectTalk(project: project, projects: member.projects, devices: member.devices.devices)
+                ProjectTalk(project: project, projects: member.projects, devices: member.devices.devices,
+                            showsNotes: !aboutIsOpen)
                     .padding(.top, 12)
                     .padding(.bottom, 8)
             } else if let member {

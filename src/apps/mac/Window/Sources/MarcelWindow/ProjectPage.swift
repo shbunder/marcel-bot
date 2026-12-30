@@ -105,8 +105,14 @@ struct ProjectPageContent: View {
         String(localized: "With \(sidekick.assistant.name), its sidekick.", bundle: .module)
     }
 
-    /// Which Mac a folder is on, and whether the sidekick can read it now.
+    /// Which Mac a folder is on, and whether the sidekick can read it now. The Mac you are looking at is "this Mac",
+    /// and is on while you look at it.
     static func where_(_ folder: ProjectFolder, _ devices: [SignedInDevice]?) -> String {
+        if devices?.first(where: { $0.id == folder.device })?.thisOne == true {
+            return folder.on
+                ? String(localized: "Read only · on this Mac", bundle: .module)
+                : String(localized: "Read only · on this Mac, which Marcel cannot reach now", bundle: .module)
+        }
         let mac = name(folder.device, devices)
         return folder.on
             ? String(localized: "Read only · on \(mac), which is on now", bundle: .module)
@@ -117,7 +123,5 @@ struct ProjectPageContent: View {
         String(localized: "Done by itself once \(name(waiting.device, devices)) is on", bundle: .module)
     }
 
-    static func name(_ device: String, _ devices: [SignedInDevice]?) -> String {
-        devices?.first { $0.id == device }?.name ?? String(localized: "a Mac", bundle: .module)
-    }
+    static func name(_ device: String, _ devices: [SignedInDevice]?) -> String { ProjectNotes.mac(device, devices) }
 }

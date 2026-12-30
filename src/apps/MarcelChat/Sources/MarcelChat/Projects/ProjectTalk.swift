@@ -14,13 +14,17 @@ public struct ProjectTalk: View {
     var projects: ProjectsModel
     /// The member's devices, for the name of the Mac a folder is on. Nil until they are known.
     var devices: [SignedInDevice]?
+    /// Whether the folders and what waits stand under the sidekick. Not where the same stands beside the talk, as on
+    /// the Mac while the project's own page is open: "Cancel" is then on the screen once.
+    var showsNotes: Bool
     @FocusState private var typing: Bool
     @Environment(\.colorScheme) private var scheme
 
-    public init(project: Project, projects: ProjectsModel, devices: [SignedInDevice]? = nil) {
+    public init(project: Project, projects: ProjectsModel, devices: [SignedInDevice]? = nil, showsNotes: Bool = true) {
         self.project = project
         self.projects = projects
         self.devices = devices
+        self.showsNotes = showsNotes
     }
 
     public var body: some View {
@@ -30,11 +34,13 @@ public struct ProjectTalk: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     ChatAvatarButton(name: chat.assistantName, avatar: chat.avatar, word: chat.statusWord)
-                    ProjectNotes(project: project, devices: devices) { waiting in
-                        Task { await projects.takeAway(waiting, in: project) }
+                    if showsNotes {
+                        ProjectNotes(project: project, devices: devices) { waiting in
+                            Task { await projects.takeAway(waiting, in: project) }
+                        }
+                        // A project that opens starts with its lines folded again.
+                        .id(project.id)
                     }
-                    // A project that opens starts with its lines folded again.
-                    .id(project.id)
                 }
                 .background(Neutral.background(scheme).color)
             }
@@ -51,7 +57,7 @@ public struct ProjectTalk: View {
 
 /// Under the sidekick: the folders it reads, with whether their Mac is on, and what waits for a Mac that is off, each
 /// with the button that cancels it. Two lines at most, so the talk keeps its room; "And 3 more" opens the rest.
-struct ProjectNotes: View {
+public struct ProjectNotes: View {
     var project: Project
     var devices: [SignedInDevice]?
     var cancel: (Waiting) -> Void
@@ -90,7 +96,7 @@ struct ProjectNotes: View {
         return (Array(lines.prefix(most)), lines.count - most)
     }
 
-    var body: some View {
+    public var body: some View {
         let shown = Self.shown(of: project, all: showsAll)
         VStack(alignment: .leading, spacing: 6) {
             if project.folders.isEmpty { note("folder", Self.noFolder) }
@@ -166,9 +172,13 @@ struct ProjectNotes: View {
         String(localized: "No folder is lent to this project. Lend one in Marcel on your Mac.", bundle: .module)
     }
 
-    /// The Mac's name as the member gave it; "a Mac" while the devices are not known, or for one that is not listed.
-    static func mac(_ device: String, _ devices: [SignedInDevice]?) -> String {
-        devices?.first { $0.id == device }?.name ?? String(localized: "a Mac", bundle: .module)
+    /// The Mac's name as the member gave it; "this Mac" for the one they are looking at; "a Mac" while the devices
+    /// are not known, or for one that is not listed.
+    public static func mac(_ device: String, _ devices: [SignedInDevice]?) -> String {
+        guard let known = devices?.first(where: { $0.id == device }) else {
+            return String(localized: "a Mac", bundle: .module)
+        }
+        return known.thisOne ? String(localized: "this Mac", bundle: .module) : known.name
     }
 
     static func says(_ folder: ProjectFolder, on mac: String) -> String {

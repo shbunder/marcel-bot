@@ -66,7 +66,7 @@ public struct WindowStart {
             connections: { _ in DemoConnections() },
             assistant: { _ in DemoAssistant() },
             disconnecting: { _ in NobodyToTell() },
-            devices: { _ in DemoDevices(asked: asked) },
+            devices: { _ in DemoDevices(asked: asked, projects: projects) },
             projects: { _ in projects ? DemoProjects(asked: asked) as any ProjectsClient : NoProjects() },
             projectTransport: { _, id in CannedTransport(history: DemoProjects.talk(of: id, asked: asked)) }),
             lending: LentFoldersModel(store: MadeUpFolders(), pretending: .on))
@@ -221,13 +221,20 @@ final class MadeUpFolders: FolderLending, @unchecked Sendable {
 private actor DemoDevices: DevicesClient {
     private var listed: [SignedInDevice]
 
-    init(asked: Date) {
+    init(asked: Date, projects: Bool) {
         // not shown: the demo
         listed = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac", seenAt: asked, thisOne: true, on: true,
                                  // not shown: names of tools
                                  offers: ["list_files", "list_folders", "read_file", "search_files"]),
                   SignedInDevice(id: "dev_phone1", name: "iPhone", kind: "iphone", seenAt: asked - 86_400,
                                  offers: ["where_am_i"])] // not shown: a name of a tool
+        // A Mac that is off, where the demo's garden project has its folder.
+        if projects {
+            // not shown: the demo
+            listed.append(SignedInDevice(id: DemoProjects.otherMac, name: "iMac", kind: "mac", seenAt: asked - 172_800,
+                                         // not shown: names of tools
+                                         offers: ["list_files", "list_folders", "read_file", "search_files"]))
+        }
     }
 
     func devices() async throws -> [SignedInDevice] { listed }

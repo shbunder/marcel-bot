@@ -281,6 +281,26 @@
         }
       }
     },
+    "Read only · on this Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen lezen · op deze Mac"
+          }
+        }
+      }
+    },
+    "Read only · on this Mac, which Marcel cannot reach now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen lezen · op deze Mac, die Marcel nu niet kan bereiken"
+          }
+        }
+      }
+    },
     "Server": {
       "localizations": {
         "nl": {
@@ -497,16 +517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Met %@, de sidekick."
-          }
-        }
-      }
-    },
-    "a Mac": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "een Mac"
           }
         }
       }

@@ -2524,6 +2524,16 @@
         }
       }
     },
+    "this Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deze Mac"
+          }
+        }
+      }
+    },
     "“%@” is on %@, which is off now.": {
       "localizations": {
         "nl": {

@@ -142,6 +142,10 @@ final class WindowSnapshotTests: XCTestCase {
         on.on = true
         XCTAssertEqual(ProjectPageContent.where_(on, devices), "Read only · on MacBook, which is on now")
         XCTAssertEqual(ProjectPageContent.where_(on, nil), "Read only · on a Mac, which is on now")
+        // The Mac you are looking at has no need of its name, and is on while you look at it.
+        let here = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac", thisOne: true)]
+        XCTAssertEqual(ProjectPageContent.where_(on, here), "Read only · on this Mac")
+        XCTAssertEqual(ProjectPageContent.where_(folder, here), "Read only · on this Mac, which Marcel cannot reach now")
         XCTAssertEqual(ProjectPageContent.waits(Waiting(id: "w", device: "dev_mac1", what: "Read quote.txt"), devices),
                        "Done by itself once MacBook is on")
         XCTAssertEqual(ProjectPageContent.with(Sidekick(name: "Moss", avatar: "frog", tone: "warm", model: "auto")),

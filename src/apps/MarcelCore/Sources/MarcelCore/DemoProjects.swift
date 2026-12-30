@@ -4,6 +4,8 @@ import Foundation
 /// taxes on a Mac that is on. Kept in memory; nothing is asked of anybody.
 public actor DemoProjects: ProjectsClient {
     private var all: [Project]
+    /// The Mac that is off, where the garden's folder is.
+    public static let otherMac = "dev_imac" // not shown: an id
 
     public init(asked: Date = Date(timeIntervalSinceNow: -600)) {
         // not shown: the demo, here and below
@@ -11,9 +13,9 @@ public actor DemoProjects: ProjectsClient {
             Project(id: "prj_garden", name: "Garden", goal: "A new terrace before summer", // not shown: the demo
                     sidekick: Sidekick(name: "Moss", avatar: "frog", tone: "warm", model: "auto"), // not shown: the demo
                     // not shown: the demo
-                    folders: [ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: false)],
+                    folders: [ProjectFolder(device: Self.otherMac, folder: "fld_garden", name: "Garden plans", on: false)],
                     // not shown: the demo
-                    waiting: [Waiting(id: "wait_1", device: "dev_mac1", what: "Read the price of the sand in quote.txt",
+                    waiting: [Waiting(id: "wait_1", device: Self.otherMac, what: "Read the price of the sand in quote.txt",
                                       since: asked)]),
             Project(id: "prj_taxes", name: "Taxes 2026", // not shown: the demo
                     sidekick: Sidekick(name: "Abacus", avatar: "owl", tone: "plain", model: "auto"), // not shown: the demo

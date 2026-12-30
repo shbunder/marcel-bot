@@ -62,7 +62,8 @@ public struct MarcelWindow: View {
                     if model.showsList { PlaceList(model: model, place: place).padding(.trailing, -WindowLook.gap) }
                     middle.onSheet(scheme)
                     if model.showsTalk {
-                        TalkPanel(place: place, member: phone.member, project: project).onSheet(scheme)
+                        TalkPanel(place: place, member: phone.member, project: project, aboutIsOpen: model.page == .about)
+                            .onSheet(scheme)
                     }
                 }
                 .padding([.trailing, .bottom], WindowLook.gap)

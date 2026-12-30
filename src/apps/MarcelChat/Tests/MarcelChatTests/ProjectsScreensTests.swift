@@ -81,6 +81,8 @@ final class ProjectsScreensTests: XCTestCase {
     func testAMacThatIsNotKnownIsAMac() {
         XCTAssertEqual(ProjectNotes.mac("dev_other", Self.devices), "a Mac")
         XCTAssertEqual(ProjectNotes.mac("dev_mac1", nil), "a Mac", "while the devices are not loaded")
+        let here = [SignedInDevice(id: "dev_mac1", name: "Ann's MacBook", kind: "mac", thisOne: true)]
+        XCTAssertEqual(ProjectNotes.mac("dev_mac1", here), "this Mac", "the Mac you are looking at needs no name")
     }
 
     /// The folder's own line says which Mac is off, so what waits names the Mac only when there is more than one.
