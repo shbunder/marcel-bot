@@ -95,7 +95,7 @@ The member gets up to three drawings to choose from: three times `POST /avatar-d
 | Request | Answer |
 |---|---|
 | `GET /projects` | `{"projects": [project]}` |
-| `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `avatar`, `tone`), `folders` (`[{"device", "folder", "name"}]`). `201` with the project |
+| `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `avatar`, `tone`, `model`), `folders` (`[{"device", "folder", "name"}]`). `201` with the project |
 | `GET`, `PATCH`, `DELETE /projects/{id}` | One project; `PATCH` takes any of those fields |
 | `POST /projects/{id}/agent`, `GET /projects/{id}/agent`, `GET /projects/{id}/conversation`, `POST /projects/{id}/agent/stop` | The talk with the sidekick, in the same form as the main conversation |
 | `DELETE /projects/{id}/waiting/{waiting}` | Takes away one thing that waits. `204` |
@@ -107,3 +107,61 @@ memory, mail or main conversation.
 **When the device is off** the sidekick still answers. What needs the folder is kept in `waiting`, with `what` in one
 sentence. Once the device's link is open again the server does that work and adds the answer to the project's
 conversation, once. Everything open for longer than 7 days is dropped, and the conversation says so.
+
+## Settings
+
+Every setting has one home:
+
+| Home | Holds | Who changes it |
+|---|---|---|
+| The device itself | The folders it lends, how its window is laid out | The member, on that device. The server does not know them |
+| `mine` | Look, language, quiet hours, Marcel's name, avatar, tone and model | The member. The same on every device |
+| `projects/{id}` | Goal, sidekick, folders, the sidekick's model | The members of the project |
+| `family` | AI accounts, what each level means, limits, who may do what | Parents and the owner |
+
+The port and the folders of the server are in `src/editions/`, not here.
+
+| Request | Answer |
+|---|---|
+| `GET /settings` | `{"files": ["mine", "family", "projects/prj_garden"]}`, those this member may change |
+| `GET /settings/{file}` | `{"version", "text", "settings": [setting]}` |
+| `PATCH /settings/{file}` | Body `{"version", "changes": {"<key>": value}}`; `null` puts a setting back to normal. Answers as `GET` |
+| `PUT /settings/{file}` | Body `{"version", "text"}`: the whole file as the member typed it. Answers as `GET` |
+
+- `text` is JSON with comments: every setting, with its one line of explanation above it. The server writes it from the
+  values, so the list, the search and the file can never differ. A comment the member adds is not kept.
+- A setting is `{"key", "says", "value", "normal", "changed", "kind", "choices", "risks"}`. `kind` is `text`, `number`,
+  `yes_no`, `choice`, `time` or `group`. A screen of settings begins with those that are `changed`.
+- **What may be hidden.** `risks` holds `money`, `share` or `send` when a wrong value can cost money, share something or
+  send something. The app always shows such a setting on a page. One without risks may be found by search only.
+- A mistake answers `422` with `{"mistakes": [{"line", "says"}]}`, and nothing is changed. `409`: somebody saved in
+  between; read it again.
+- **Two homes that disagree:** for taste (`tone`, `model`) the closest one wins, for a limit the strictest one.
+- A protection, such as asking before paying, is not a setting. A key or password is never in a file: `family` only says
+  whether an account has its key. Marcel can propose a change; only the member's own tap saves it.
+
+## Which AI
+
+`model` of Marcel and of a sidekick is one of:
+
+- `"auto"`, the normal value: the server picks a level by the kind of work, once for a conversation and not for each message.
+  Marcel and the sidekicks get `normal`, small work in the background gets `quick`.
+- `"quick"`, `"normal"` or `"deep"`: always that level;
+- an exact model, such as `"anthropic:claude-opus-5-6"`.
+
+In `family`, parents name one or more AI accounts, each with a provider and the model behind each level, and choose the
+account, the allowed levels and the daily limit of each member:
+
+```
+"accounts": {
+  "home": { "provider": "anthropic", "quick": "claude-haiku-5-5", "normal": "claude-sonnet-5-6", "deep": "claude-opus-5-6" }
+},
+"people": {
+  "ann": { "account": "home", "levels": ["quick", "normal", "deep"], "dollars_a_day": null },
+  "ben": { "account": "home", "levels": ["quick", "normal"], "dollars_a_day": 2 }
+}
+```
+
+A choice the family does not allow is not offered, and one made before falls back to the highest level that is. An exact
+model counts as the level it stands behind; one behind no level is only for a member who may use `deep`. An account's key
+is in the server's secrets file. A Claude plan is not an account here: it is one person's own, and comes with the workers.

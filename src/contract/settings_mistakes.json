@@ -1,0 +1,8 @@
+{
+  "mistakes": [
+    {
+      "line": 3,
+      "says": "\"drak\" is not a choice for \"look\". Did you mean \"dark\"?"
+    }
+  ]
+}
