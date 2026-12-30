@@ -28,10 +28,11 @@ TAKES_NO_BODY = {
 }
 """Asked for with POST, but it reads nothing of what is sent along."""
 
-SMALL_FORMS = {'/device_authorization', '/token'}
-"""What a device that is not signed in yet sends: a form of a few fields, with a far smaller limit of its own."""
+SMALL_FORMS = {'/pair', '/device_authorization', '/token'}
+"""What a device that is not signed in yet sends: a few fields, with a far smaller limit of its own. Anyone on the
+internet can send one, so nothing near the size of a message with photos is read from them."""
 
-NO_TOKEN_NEEDED = {'/pair'} | SMALL_FORMS
+NO_TOKEN_NEEDED = SMALL_FORMS
 
 
 @pytest.fixture

@@ -20,6 +20,7 @@ The first device of a member signs in with the pairing link the server's owner m
 has `device`: `{"name": "Ann's iPhone", "kind": "iphone"}`; `kind` is `iphone` or `mac`. Without `device`: `422`, and the
 code is not used up. The answer also has `device` with its `id`. A device signs itself out with
 `DELETE /devices/{id}` and its own id; there is no other request for it.
+A body of more than 4096 bytes gets `413`.
 
 Every next device is let in by a device that is signed in already. This is OAuth's device flow (RFC 8628):
 

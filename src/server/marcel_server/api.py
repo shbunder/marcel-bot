@@ -84,6 +84,10 @@ LARGEST_BODY = 40 * 1024 * 1024
 which come written as text, a third larger than they are. Together about 37 MB. Each has its own limit as well:
 `attachments.LARGEST_WORDS` for the words (MAR-343), `attachments.LARGEST_FILE` for each file."""
 
+_LARGEST_FORM = 4096
+"""The most bytes a device that is not signed in yet may send: its pairing code, or a new device's form. Anyone on
+the internet can send one."""
+
 _bearer = HTTPBearer(auto_error=False)
 _Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 
@@ -680,9 +684,10 @@ def _without_a_token(family: FamilyFile, proofs: Proofs, get_the_app: str) -> AP
         """What a member sees who taps the pairing link instead of pasting it in the app, in the browser's language."""
         return HTMLResponse(pairing_page.page(get_the_app, language), headers=pairing_page.HEADERS)
 
-    @door.post('/pair')
+    @door.post('/pair', max_body_size=_LARGEST_FORM)
     async def pair(request: _PairingRequest) -> dict[str, object]:
-        """A new phone hands in its one-time code and gets the app token it will use from then on."""
+        """A new phone hands in its one-time code and gets the app token it will use from then on. Anyone on the
+        internet can send this, so no more of it is read than a new device's form may be."""
         name, kind = _device_named(request.device.name, request.device.kind, status=422)
         paired = family.pair(request.code, name=name, kind=kind)
         if paired is None:
@@ -713,9 +718,6 @@ def _signed_in(member: Member) -> dict[str, object]:
 def _device(phone: Phone) -> dict[str, object]:
     return {'id': phone.device, 'name': phone.name, 'kind': phone.kind}
 
-
-_LARGEST_FORM = 4096
-"""The most bytes a new device's form may be. Anyone on the internet can send one."""
 
 _DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 _CLIENT = 'marcel-app'
