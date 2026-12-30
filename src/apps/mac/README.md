@@ -139,6 +139,7 @@ there. Escape empties the field; so does going to another place.
 
 **As a file.** "As a list" and "As a file" show the same settings: the file is JSON with the server's line above
 each setting, as the server writes it from the values. Type in it and "Save the file" sends the whole text. What
+you type stays as you type it: a quote stays a straight quote, and nothing is corrected. What
 is wrong comes back all together, each with the number of its line and that line itself, in the server's words;
 nothing is changed then, and what you typed stays. When somebody saved the file meanwhile, what you typed stays
 too: what was saved stands under it, and two buttons say what becomes of both.
@@ -250,7 +251,7 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 66 tests: what the window shows and remembers, what it lends, what
+`make -C src/apps/mac test` runs the window's 67 tests: what the window shows and remembers, what it lends, what
 it reads about itself, and forty-two pictures of the window in light and dark (not signed in, waiting with its
 code, a conversation, the lent folders, the devices, letting a device in, a project, making a project, a folder
 the form refused, a delete that failed, the settings as a list and as a file, a mistake at its line, a file saved
