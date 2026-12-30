@@ -323,6 +323,23 @@ final class DemoSettingsTests: XCTestCase {
         }
     }
 
+    /// The demo's files have their text too, written from the values as the server writes it: a line of explanation
+    /// above each setting, and a key with a dot nested.
+    func testTheDemosTextIsWrittenFromTheValuesAsTheContractsExampleIs() async throws {
+        let demo = DemoSettings()
+        // The example has the look on dark; put the demo there to compare word for word.
+        let mine = try await demo.change(["look": .text("dark")], in: "mine", version: 4)
+        let example = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Contract.text("settings_mine").utf8))
+            as? [String: Any])
+
+        XCTAssertEqual(mine.text, example["text"] as? String)
+
+        let project = try await demo.file("projects/prj_garden")
+        let written = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Contract.text("settings_project").utf8))
+            as? [String: Any])
+        XCTAssertEqual(project.text, written["text"] as? String)
+    }
+
     func testForAPictureItCanRefuseOnceAndHaveSomebodyElseSave() async throws {
         let look = Setting(key: "look", says: "Light or dark", value: .text("dark"), normal: .text("device"),
                            changed: true, kind: .choice, choices: ["device", "light", "dark"])

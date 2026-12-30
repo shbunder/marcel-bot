@@ -73,6 +73,33 @@ public final class SettingsModel {
         }
     }
 
+    /// The whole file as the member typed it, which the server has not saved.
+    public struct KeptText: Equatable, Sendable {
+        public var mine: String
+        /// The file's text at the moment the member began typing theirs. When the file has another text later,
+        /// somebody else changed it, however the member's own save went.
+        public var from: String
+        /// The file as somebody else saved it meanwhile; nil when nobody did.
+        public var theirs: String?
+        /// Why it was not saved, when it has no mistake and nobody saved meanwhile: the server out of reach, or its
+        /// own sentence.
+        public var reason: String?
+
+        public init(mine: String, from: String, theirs: String? = nil, reason: String? = nil) {
+            self.mine = mine
+            self.from = from
+            self.theirs = theirs
+            self.reason = reason
+        }
+    }
+
+    /// A setting that was found, with the file it is in.
+    public struct Found: Identifiable, Equatable, Sendable {
+        public var file: String
+        public var setting: Setting
+        public var id: String { file + " " + setting.key }
+    }
+
     /// The files this member may change, in the server's order: `mine`, `family` for a parent, one for each project.
     public private(set) var files: [String] = []
     /// Why the list of files could not be read; nil when it was.
@@ -89,6 +116,11 @@ public final class SettingsModel {
     private var drafts: [String: [String: (value: SettingValue, from: SettingValue)]] = [:]
     /// The saves of one file go one after the other, each with the newest version: this is the last one.
     @ObservationIgnored private var queue: [String: Task<Bool, Never>] = [:]
+    private var keptTexts: [String: KeptText] = [:]
+    private var wrongTexts: [String: [SettingsMistake]] = [:]
+    private var writing: Set<String> = []
+    /// The text somebody is typing for a file and has not sent, and the file's text it started from.
+    private var textDrafts: [String: (text: String, from: String)] = [:]
 
     @ObservationIgnored private let client: any SettingsClient
     @ObservationIgnored private let lookMemory: LookMemory
@@ -281,6 +313,181 @@ public final class SettingsModel {
         read[name]?.settings.first { $0.key == key }
     }
 
+    // MARK: The file as text
+
+    /// Saves the whole file as the member typed it. True when the server saved it, or when it is the file as it is.
+    /// It waits its turn behind the saves of this file that are on their way, and goes with the newest version.
+    /// When it is not saved, the text stays kept: with its mistakes, each with its line; beside the file as somebody
+    /// else saved it meanwhile; or with the reason. A second save while one is on its way does nothing.
+    @discardableResult
+    public func write(_ text: String, to name: String) async -> Bool {
+        guard let file = read[name], !writing.contains(name) else { return false }
+        writing.insert(name)
+        wrongTexts[name] = nil
+        // The file's text this one started from: where the typing began, or the choice that is being made.
+        let from = textDrafts[name]?.from ?? keptTexts[name].map { $0.theirs ?? $0.from } ?? file.text
+        textDrafts[name] = nil
+        keptTexts[name] = KeptText(mine: text, from: from)
+        let earlier = queue[name]
+        let save = Task { @MainActor [weak self] in
+            _ = await earlier?.value
+            return await self?.sendText(text, from: from, to: name) ?? false
+        }
+        queue[name] = save
+        let done = await save.value
+        writing.remove(name)
+        return done
+    }
+
+    private func sendText(_ text: String, from: String, to name: String) async -> Bool {
+        var said = ""
+        for _ in 0..<Self.tries {
+            guard let file = read[name] else { return false }
+            // The file as it is: nothing to send.
+            guard text != file.text else {
+                keptTexts[name] = nil
+                return true
+            }
+            // Its turn has come with the newest version, so the server would take it. But the file is no longer the
+            // text this one started from: somebody else changed it meanwhile. Not sent; the member chooses.
+            if file.text != from {
+                keptTexts[name] = KeptText(mine: text, from: from, theirs: file.text, reason: said.isEmpty ? nil : said)
+                return false
+            }
+            do {
+                let after = try await client.write(text, to: name, version: file.version)
+                took(after)
+                told[name] = after.version
+                keptTexts[name] = nil
+                // Each setting that has another value now, for who shows it elsewhere.
+                for setting in after.settings where file.settings.first(where: { $0.key == setting.key })?.value != setting.value {
+                    saved(name, setting.key)
+                }
+                return true
+            } catch SettingsError.mistakes(let mistakes) {
+                wrongTexts[name] = mistakes
+                return false
+            } catch SettingsError.savedInBetween(let sentence) {
+                said = SettingsError.savedInBetween(sentence).sentence
+                guard let now = try? await client.file(name) else { break }
+                took(now)
+                // Read again. The next round holds the file against the text this one started from: the same means
+                // only the version moved, and the save goes again with the version of now.
+            } catch SettingsError.gone(let sentence) {
+                forget(name)
+                files.removeAll { $0 == name }
+                problem = SettingsError.gone(sentence).sentence
+                return false
+            } catch {
+                var reason: String?
+                say(error) { reason = $0 }
+                keptTexts[name]?.reason = reason
+                return false
+            }
+        }
+        keptTexts[name]?.reason = said
+        return false
+    }
+
+    /// The text the member typed for this file that is not saved.
+    public func keptText(in name: String) -> KeptText? { keptTexts[name] }
+
+    /// What the member is typing in the file, before it is sent. Kept here and not in the view, so that it is still
+    /// there after "As a list", another page or the search, and is not lost when the file changes elsewhere: it then
+    /// becomes the choice with both texts. The file's own text is no draft.
+    public func typeText(_ text: String, in name: String) {
+        guard let file = read[name], !writing.contains(name) else { return }
+        if let kept = keptTexts[name] {
+            // Typing on in a text that was not saved: what is kept follows. Back at the file as it is, with nothing
+            // of anybody else's beside it, there is nothing to keep.
+            if text == file.text, kept.theirs == nil {
+                keptTexts[name] = nil
+                wrongTexts[name] = nil
+            } else {
+                keptTexts[name]?.mine = text
+            }
+        } else if text == file.text {
+            textDrafts[name] = nil
+        } else {
+            textDrafts[name] = (text, textDrafts[name]?.from ?? file.text)
+        }
+    }
+
+    /// What stands in the editor of a file: what the member typed and is not saved, else the file as it is saved.
+    public func textShown(in name: String) -> String {
+        keptTexts[name]?.mine ?? textDrafts[name]?.text ?? read[name]?.text ?? ""
+    }
+
+    /// The text that is being typed for this file; nil when it is the file as it is saved.
+    public func textDraft(in name: String) -> String? { textDrafts[name]?.text }
+
+    /// What is wrong in the text that was last sent, each with its line, in the server's words.
+    public func textMistakes(in name: String) -> [SettingsMistake] { wrongTexts[name] ?? [] }
+
+    /// Whether a save of the whole file is on its way.
+    public func isWriting(_ name: String) -> Bool { writing.contains(name) }
+
+    /// The member keeps the text they typed, over the file somebody else saved meanwhile: it is sent again.
+    @discardableResult
+    public func keepMyText(in name: String) async -> Bool {
+        guard let mine = keptTexts[name]?.mine else { return false }
+        return await write(mine, to: name)
+    }
+
+    /// The member lets go of the text they typed: the file is as the server has it.
+    public func letGoOfText(in name: String) {
+        keptTexts[name] = nil
+        textDrafts[name] = nil
+        wrongTexts[name] = nil
+    }
+
+    // MARK: Finding a setting
+
+    /// Reads every file the server names that was not read yet: the field on top looks in all of them.
+    public func openAll() async {
+        for name in files where read[name] == nil { await load(name) }
+    }
+
+    /// The settings that have every one of these words in their line, their key or their value, whatever the capitals
+    /// and accents. In the order of the files, and in a file what was changed first. Nothing typed finds nothing.
+    public func find(_ words: String) -> [Found] {
+        let wanted = Self.plain(words).split(separator: " ")
+        guard !wanted.isEmpty else { return [] }
+        return files.flatMap { name in
+            shown(name).filter { setting in
+                wanted.allSatisfy { Self.plain(Self.words(of: setting)).contains($0) }
+            }
+            .map { Found(file: name, setting: $0) }
+        }
+    }
+
+    /// Everything a setting can be found by: its line, its key, its value and its choices, each in the file's own
+    /// words and in the words the app shows for them ("nl" and "Nederlands").
+    static func words(of setting: Setting) -> String {
+        var all = [setting.says, setting.key, SettingWords.typed(setting.value),
+                   SettingWords.words(setting.value, key: setting.key, kind: setting.kind)]
+        if case .list(let list) = setting.value { all += list }
+        for choice in setting.choices ?? [] { all += [choice, SettingWords.choice(choice, key: setting.key)] }
+        return all.joined(separator: " ")
+    }
+
+    private static func plain(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    // MARK: What a page shows without being asked
+
+    /// What a page of this file shows by itself: what was changed, then what a wrong value can do harm with. A
+    /// setting with `risks` is always on a page.
+    public func onThePage(_ name: String) -> [Setting] {
+        shown(name).filter { $0.changed || !$0.risks.isEmpty }
+    }
+
+    /// The rest: not changed and without a risk. There when looked for.
+    public func foundBySearchOnly(_ name: String) -> [Setting] {
+        shown(name).filter { !$0.changed && $0.risks.isEmpty }
+    }
+
     // MARK: The stream
 
     /// What the one stream told. A file of settings is at another version: it is read again when it was read before.
@@ -349,6 +556,19 @@ public final class SettingsModel {
     private func took(_ file: SettingsFile) {
         let name = file.name
         read[name] = file
+        // The whole file as text, by the same rule: a kept text that is the file now needs no choice; another text
+        // than the one it started from is somebody else's; back at that one, nothing of theirs is in the way.
+        if let one = keptTexts[name], !writing.contains(name) {
+            if file.text == one.mine {
+                keptTexts[name] = nil
+            } else {
+                keptTexts[name]?.theirs = file.text == one.from ? nil : file.text
+            }
+        }
+        if let draft = textDrafts[name], file.text != draft.from {
+            textDrafts[name] = nil
+            if file.text != draft.text { keptTexts[name] = KeptText(mine: draft.text, from: draft.from, theirs: file.text) }
+        }
         // What was kept and is not on its way. The file's own value now: nothing left to choose. Another value than
         // when the member gave theirs: somebody else changed it, and the member chooses, however their own save
         // went. Back at what it was: nothing of anybody else's stands in the way.
@@ -374,6 +594,9 @@ public final class SettingsModel {
     }
 
     private func forget(_ name: String) {
+        textDrafts[name] = nil
+        keptTexts[name] = nil
+        wrongTexts[name] = nil
         told[name] = nil
         read[name] = nil
         problems[name] = nil

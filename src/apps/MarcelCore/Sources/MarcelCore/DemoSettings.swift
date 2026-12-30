@@ -7,6 +7,8 @@ public actor DemoSettings: SettingsClient {
     private var all: [String: SettingsFile] = [:]
     private var order: [String]
     private var refusal: SettingsError?
+    /// The text of a file as somebody typed it, until a setting of it changes again.
+    private var typed: [String: String] = [:]
 
     /// `parent`: with the family's file, as the owner and parents have it.
     public init(parent: Bool = false) {
@@ -39,13 +41,59 @@ public actor DemoSettings: SettingsClient {
         file.settings[at].changed = value != file.settings[at].normal
         file.version += 1
         all[name] = file
+        typed[name] = nil
     }
 
     public func files() async throws -> [String] { order }
 
+    /// The file as text, written from its values as the server writes it: JSON with comments, a line of explanation
+    /// above each setting, and a key with a dot nested. Only for the demo: the real text is the server's.
+    static func text(of settings: [Setting]) -> String {
+        var lines = ["{"]
+        var open: String?
+        for (at, setting) in settings.enumerated() {
+            let parts = setting.key.split(separator: ".", maxSplits: 1).map(String.init)
+            let group = parts.count > 1 ? parts[0] : nil
+            let next = settings.indices.contains(at + 1) ? settings[at + 1] : nil
+            let nextGroup = next.flatMap { $0.key.contains(".") ? String($0.key.split(separator: ".")[0]) : nil }
+            if group != open, let group {
+                lines.append("  \"\(group)\": {")
+                open = group
+            }
+            let indent = group == nil ? "  " : "    "
+            let comma = (next == nil || (group != nil && nextGroup != group)) ? "" : ","
+            lines.append(indent + "// " + setting.says)
+            lines.append(indent + "\"\(parts.last ?? setting.key)\": \(json(setting.value))\(comma)")
+            if group != nil, nextGroup != group {
+                lines.append("  }" + (next == nil ? "" : ","))
+                open = nil
+            }
+            if next != nil { lines.append("") }
+        }
+        lines.append("}")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func json(_ value: SettingValue) -> String {
+        switch value {
+        case .none, .unreadable: "null" // not shown: JSON
+        case .text(let text): "\"" + text.replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        case .number(let number): NSDecimalNumber(decimal: number).stringValue
+        case .yesNo(let yes): yes ? "true" : "false" // not shown: JSON
+        case .list(let list): "[" + list.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
+        }
+    }
+
+    /// The file with its text as its values are now.
+    private func written(_ file: SettingsFile) -> SettingsFile {
+        var file = file
+        file.text = typed[file.name] ?? Self.text(of: file.settings)
+        return file
+    }
+
     public func file(_ name: String) async throws -> SettingsFile {
         guard let file = all[name] else { throw SettingsError.gone("") }
-        return file
+        return written(file)
     }
 
     public func change(_ changes: [String: SettingValue], in name: String, version: Int) async throws -> SettingsFile {
@@ -65,18 +113,32 @@ public actor DemoSettings: SettingsClient {
         }
         file.version += 1
         all[name] = file
-        return file
+        typed[name] = nil
+        return written(file)
     }
 
+    /// Takes the text as it is typed and keeps it; the demo does not read values out of it.
     public func write(_ text: String, to name: String, version: Int) async throws -> SettingsFile {
-        try await file(name)
+        if let refusal {
+            self.refusal = nil
+            throw refusal
+        }
+        guard var file = all[name] else { throw SettingsError.gone("") }
+        guard file.version == version else {
+            // not shown: the demo; the server's own sentence
+            throw SettingsError.savedInBetween("Somebody saved these settings in between. Read them again.")
+        }
+        file.version += 1
+        all[name] = file
+        typed[name] = text
+        return written(file)
     }
 
     // not shown: the demo; the contract's example settings_mine.json
     private static let mine = #"""
     {"version": 4, "text": "", "settings": [
       {"key": "look", "says": "Light, dark, or the same as your device", "value": "dark", "normal": "device", "changed": true, "kind": "choice", "choices": ["device", "light", "dark"], "risks": [], "fixed": false},
-      {"key": "language", "says": "The language Marcel writes in: en, nl, or the same as your device", "value": "device", "normal": "device", "changed": false, "kind": "choice", "choices": ["device", "en", "nl"], "risks": [], "fixed": false},
+      {"key": "language", "says": "The language Marcel writes in: English (en), Dutch (nl), or the same as your device", "value": "device", "normal": "device", "changed": false, "kind": "choice", "choices": ["device", "en", "nl"], "risks": [], "fixed": false},
       {"key": "quiet_hours", "says": "No sound between these times, or off", "value": "22:00-07:00", "normal": "22:00-07:00", "changed": false, "kind": "time", "choices": null, "risks": [], "fixed": false},
       {"key": "marcel.name", "says": "What your assistant is called", "value": "Marcel", "normal": "Marcel", "changed": false, "kind": "text", "choices": null, "risks": [], "fixed": false},
       {"key": "marcel.tone", "says": "How your assistant talks to you: plain, warm or playful", "value": "warm", "normal": "plain", "changed": true, "kind": "choice", "choices": ["plain", "warm", "playful"], "risks": [], "fixed": false},
@@ -117,11 +179,11 @@ public actor DemoSettings: SettingsClient {
       {"key": "accounts.home.has_key", "says": "Whether the server has the key of \"home\"", "value": true, "normal": true, "changed": false, "kind": "yes_no", "choices": null, "risks": [], "fixed": true},
       {"key": "people.ann.account", "says": "Which AI account Ann uses", "value": "home", "normal": "home", "changed": false, "kind": "choice", "choices": ["home"], "risks": ["money"], "fixed": false},
       {"key": "people.ann.levels", "says": "Which levels Ann may use: quick, normal, deep", "value": ["quick", "normal", "deep"], "normal": ["quick", "normal", "deep"], "changed": false, "kind": "choices", "choices": ["quick", "normal", "deep"], "risks": ["money"], "fixed": false},
-      {"key": "people.ann.dollars_a_day", "says": "How many dollars Ann may spend in a day; null is no limit", "value": null, "normal": null, "changed": false, "kind": "number", "choices": null, "risks": ["money"], "fixed": false},
+      {"key": "people.ann.dollars_a_day", "says": "How many dollars Ann may spend in a day; empty (null) is no limit", "value": null, "normal": null, "changed": false, "kind": "number", "choices": null, "risks": ["money"], "fixed": false},
       {"key": "people.ann.web", "says": "Whether Marcel may search the web and read pages for Ann", "value": true, "normal": true, "changed": false, "kind": "yes_no", "choices": null, "risks": ["share"], "fixed": false},
       {"key": "people.ben.account", "says": "Which AI account Ben uses", "value": "home", "normal": "home", "changed": false, "kind": "choice", "choices": ["home"], "risks": ["money"], "fixed": false},
       {"key": "people.ben.levels", "says": "Which levels Ben may use: quick, normal, deep", "value": ["quick", "normal"], "normal": ["quick", "normal", "deep"], "changed": true, "kind": "choices", "choices": ["quick", "normal", "deep"], "risks": ["money"], "fixed": false},
-      {"key": "people.ben.dollars_a_day", "says": "How many dollars Ben may spend in a day; null is no limit", "value": 2, "normal": null, "changed": true, "kind": "number", "choices": null, "risks": ["money"], "fixed": false},
+      {"key": "people.ben.dollars_a_day", "says": "How many dollars Ben may spend in a day; empty (null) is no limit", "value": 2, "normal": null, "changed": true, "kind": "number", "choices": null, "risks": ["money"], "fixed": false},
       {"key": "people.ben.web", "says": "Whether Marcel may search the web and read pages for Ben", "value": true, "normal": true, "changed": false, "kind": "yes_no", "choices": null, "risks": ["share"], "fixed": false}
     ]}
     """#

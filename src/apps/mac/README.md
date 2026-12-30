@@ -128,9 +128,24 @@ Each setting has the server's own line above it, as in the file it comes from, a
 - **One that only shows how things are** has no control. One whose value this version of the app cannot read says
   so, and stays in the list.
 
-What was changed stands first, under "Changed", each with "Back to normal". Under a setting stands what needs
-saying about it: a mistake, in the server's words; and what a wrong value can do (cost money, show something to
-somebody else, send something), when the server says it can.
+**A page is quiet.** It shows what was changed, under "Changed", each with "Back to normal"; and what a wrong
+value can do harm with (cost money, show something to somebody else, send something), which is always on a page.
+The rest is there when you look for it: "And 4 more" under the list, or the field that finds a setting. Under a
+setting stands what needs saying about it: a mistake, in the server's words, and what a wrong value can do.
+
+**The field on top** (⌘K) finds a setting by the words of its line, its name in the file, its value or its
+choices, in the file's words and in the words on the buttons ("nl" and "Nederlands"), in your own file and in
+every project's. What it finds is in the middle, each under the name of its file, to change right
+there. Escape empties the field; so does going to another place.
+
+**As a file.** "As a list" and "As a file" show the same settings: the file is JSON with the server's line above
+each setting, as the server writes it from the values. Type in it and "Save the file" sends the whole text. What
+you type stays as you type it: a quote stays a straight quote, and nothing is corrected. What
+is wrong comes back all together, each with the number of its line and that line itself, in the server's words;
+nothing is changed then, and what you typed stays. What you are typing stays as well when you go to the list,
+another page or the field on top, and when the file changes elsewhere meanwhile. Whenever the file is no longer
+the one you started from, what was saved stands under what you typed, and two buttons say what becomes of both;
+nothing is sent until you choose.
 
 **Not saved.** A switch or a choice whose save did not arrive goes back to what the server has, and says beside it
 what was not saved and why, with "Try again". A field keeps your words, with the reason beside it.
@@ -239,10 +254,11 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 62 tests: what the window shows and remembers, what it lends, what
-it reads about itself, and thirty-six pictures of the window in light and dark (not signed in, waiting with its
+`make -C src/apps/mac test` runs the window's 67 tests: what the window shows and remembers, what it lends, what
+it reads about itself, and forty-two pictures of the window in light and dark (not signed in, waiting with its
 code, a conversation, the lent folders, the devices, letting a device in, a project, making a project, a folder
-the form refused, a delete that failed, the settings, what can stand under a setting, many projects, a part
+the form refused, a delete that failed, the settings as a list and as a file, a mistake at its line, a file saved
+meanwhile, what the field on top found, what can stand under a setting, many projects, a part
 folded away, the smallest size).
 Then it runs the 86 tests of `../MarcelLink`: what a lent folder gives and refuses, and the link itself.
 

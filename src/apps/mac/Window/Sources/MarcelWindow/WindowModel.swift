@@ -79,6 +79,11 @@ public final class WindowModel {
     /// The talk, at the right. ⌥⌘B folds it away.
     public private(set) var showsTalk: Bool
 
+    /// The words in the field on top that finds a setting (⌘K). While there are any, what was found is in the middle.
+    public var finding = ""
+    /// Whether the middle shows what the field on top found.
+    public var isFinding: Bool { signedIn && !finding.trimmingCharacters(in: .whitespaces).isEmpty }
+
     private let memory: any WindowMemory
     static let listKey = "MarcelWindowShowsList" // not shown: a settings key
     static let talkKey = "MarcelWindowShowsTalk" // not shown: a settings key
@@ -109,7 +114,10 @@ public final class WindowModel {
                 show([])
             }
             if !pages.contains(page) { page = pages[0] }
-            if !signedIn { lettingIn = false }
+            if !signedIn {
+                lettingIn = false
+                finding = ""
+            }
         }
     }
     /// On the page of the devices: whether a new device is being let in, in place of the list.
@@ -121,6 +129,7 @@ public final class WindowModel {
     /// The plus under the places: a project is being made. Only while this Mac is signed in.
     public func startProject() {
         guard signedIn else { return }
+        finding = ""
         making = true
         page = .newProject
         lettingIn = false
@@ -160,6 +169,7 @@ public final class WindowModel {
     /// Chooses a place of the strip. One that is not there changes nothing.
     public func choose(_ id: Place.ID) {
         guard places.contains(where: { $0.id == id }) else { return }
+        finding = ""
         chosen = id
         // What was typed for a new project stays until it is made; the member is only somewhere else now.
         making = false
@@ -169,6 +179,7 @@ public final class WindowModel {
 
     public func open(_ page: Page) {
         guard pages.contains(page) else { return }
+        finding = ""
         self.page = page
         lettingIn = false
     }

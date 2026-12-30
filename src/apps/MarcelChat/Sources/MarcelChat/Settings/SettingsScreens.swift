@@ -102,17 +102,22 @@ public enum SettingWords {
 public struct SettingsFileContent: View {
     var name: String
     var model: SettingsModel
+    /// Whether the settings that were not changed and have no risk show too. They are there when looked for: by
+    /// "And … more" here, or by their words in the field that finds a setting.
+    @State private var showsAll: Bool
     @Environment(\.colorScheme) private var scheme
 
-    public init(name: String, model: SettingsModel) {
+    public init(name: String, model: SettingsModel, showsAll: Bool = false) {
         self.name = name
         self.model = model
+        _showsAll = State(initialValue: showsAll)
     }
 
     public var body: some View {
-        let shown = model.shown(name)
+        let shown = showsAll ? model.shown(name) : model.onThePage(name)
         let changed = shown.filter(\.changed)
         let rest = shown.filter { !$0.changed }
+        let more = model.foundBySearchOnly(name).count
         VStack(alignment: .leading, spacing: 20) {
             if let problem = model.problem(of: name) { WarningBox(text: problem) }
             ForEach(Array(model.mistakes(in: name).enumerated()), id: \.offset) { _, mistake in
@@ -126,6 +131,103 @@ public struct SettingsFileContent: View {
                 if !changed.isEmpty { GroupLabel(text: String(localized: "Not changed", bundle: .module)) }
                 ForEach(rest) { SettingView(setting: $0, file: name, model: model) }
             }
+            if more > 0 {
+                Button(showsAll ? String(localized: "Show fewer", bundle: .module)
+                    : String(localized: "And \(more) more", bundle: .module)) { showsAll.toggle() }
+                    .buttonStyle(.plain)
+                    .font(.subheadline)
+                    .foregroundStyle(Neutral.quiet(scheme).color)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The field that finds a setting: a magnifying glass, the words, and a cross that empties it.
+public struct FindASettingField: View {
+    @Binding var words: String
+    /// What the field stands on, where the usual shade would not show: the bar on top of the Mac's window.
+    var ground: Color?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.fieldsDrawnStill) private var still
+
+    public init(words: Binding<String>, ground: Color? = nil) {
+        _words = words
+        self.ground = ground
+    }
+
+    public static var title: String { String(localized: "Find a setting", bundle: .module) }
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Neutral.quiet(scheme).color).accessibilityHidden(true)
+            if still {
+                // A picture cannot draw a field that takes the keyboard: the words, or what the field asks for.
+                Text(words.isEmpty ? Self.title : words)
+                    .foregroundStyle((words.isEmpty ? Neutral.quiet(scheme) : Neutral.text(scheme)).color)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField(Self.title, text: $words, prompt: Text(Self.title).foregroundStyle(Neutral.quiet(scheme).color))
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .foregroundStyle(Neutral.text(scheme).color)
+                    .accessibilityLabel(Self.title)
+            }
+            if !words.isEmpty {
+                Button { words = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Neutral.quiet(scheme).color)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Empty the field", bundle: .module))
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 36)
+        .background(ground ?? ConnectionColors.surface(scheme).color, in: Capsule())
+    }
+}
+
+/// What the field found: each setting under the name of the file it is in, to change right there.
+public struct SettingsFoundContent: View {
+    var words: String
+    var model: SettingsModel
+    var projects: [Project]
+    @Environment(\.colorScheme) private var scheme
+
+    public init(words: String, model: SettingsModel, projects: [Project] = []) {
+        self.words = words
+        self.model = model
+        self.projects = projects
+    }
+
+    /// What a file is called above what was found in it: a project by its name.
+    public static func title(of file: String, projects: [Project]) -> String {
+        if file == SettingsModel.mine { return String(localized: "Your settings", bundle: .module) }
+        if file == SettingsModel.family { return String(localized: "The family's settings", bundle: .module) }
+        let project = projects.first { $0.id == SettingsModel.project(ofFile: file) }
+        return project?.name ?? file
+    }
+
+    public var body: some View {
+        let found = model.find(words)
+        let files = model.files.filter { file in found.contains { $0.file == file } }
+        VStack(alignment: .leading, spacing: 20) {
+            if found.isEmpty {
+                Text("No setting has these words.", bundle: .module)
+                    .foregroundStyle(Neutral.quiet(scheme).color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(files, id: \.self) { file in
+                GroupLabel(text: Self.title(of: file, projects: projects))
+                ForEach(found.filter { $0.file == file }) { one in
+                    SettingView(setting: one.setting, file: file, model: model)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -138,13 +240,16 @@ public struct SettingsListContent: View {
     var back: (() -> Void)?
     /// Opens the settings of a project, by its file.
     var open: (String) -> Void
+    /// The words in the field that finds a setting. While there are any, what was found stands in place of the list.
+    @State private var words: String
 
-    public init(model: SettingsModel, projects: [Project] = [], back: (() -> Void)? = nil,
+    public init(model: SettingsModel, projects: [Project] = [], finding words: String = "", back: (() -> Void)? = nil,
                 open: @escaping (String) -> Void = { _ in }) {
         self.model = model
         self.projects = projects
         self.back = back
         self.open = open
+        _words = State(initialValue: words)
     }
 
     /// The projects the server names a file for, in its order, each with its file.
@@ -159,17 +264,24 @@ public struct SettingsListContent: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             ScreenHeader(title: String(localized: "Settings", bundle: .module), back: back)
+            FindASettingField(words: $words)
             if let problem = model.problem { WarningBox(text: problem) }
-            SettingsFileContent(name: SettingsModel.mine, model: model)
-            if !files.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    GroupLabel(text: String(localized: "Of a project", bundle: .module))
-                    RowCard(items: files) { file in
-                        ValueRow(title: file.name, value: "") { open(file.id) }
+            if words.trimmingCharacters(in: .whitespaces).isEmpty {
+                SettingsFileContent(name: SettingsModel.mine, model: model)
+                if !files.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        GroupLabel(text: String(localized: "Of a project", bundle: .module))
+                        RowCard(items: files) { file in
+                            ValueRow(title: file.name, value: "") { open(file.id) }
+                        }
                     }
                 }
+            } else {
+                SettingsFoundContent(words: words, model: model, projects: projects)
             }
         }
+        // The field looks in every file: they are read once somebody types.
+        .task(id: words.isEmpty) { if !words.isEmpty { await model.openAll() } }
     }
 
     struct ProjectFile: Identifiable, Equatable {

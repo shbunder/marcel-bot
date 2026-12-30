@@ -35,12 +35,28 @@ final class SettingsSnapshotTests: XCTestCase {
         return model
     }
 
-    /// The member's own settings: what was changed first, each with the server's line above it; then a row for each
-    /// project's settings.
+    /// The member's own settings, quiet: the field that finds a setting, what was changed, what a wrong value can do
+    /// harm with, and "And 4 more" for the rest; then a row for each project's settings.
     func testTheList() async {
         let model = await demo()
         Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, back: {}) },
                         named: "SettingsList", variants: [.light, .dark, .largestText], padding: 0)
+        XCTAssertEqual(model.onThePage(SettingsModel.mine).map(\.key), ["marcel.tone", "marcel.model"])
+        XCTAssertEqual(model.foundBySearchOnly(SettingsModel.mine).count, 4)
+    }
+
+    /// Words in the field: what was found in every file stands in place of the list, each under its file's name.
+    func testWhatTheFieldFound() async {
+        let model = await demo()
+        await model.openAll()
+        Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, finding: "called", back: {}) },
+                        named: "SettingsFound", variants: [.light, .dark], padding: 0)
+        Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, finding: "zebra", back: {}) },
+                        named: "SettingsFoundNothing", variants: [.light], padding: 0)
+        XCTAssertEqual(SettingsFoundContent.title(of: "mine", projects: projects), "Your settings")
+        XCTAssertEqual(SettingsFoundContent.title(of: "family", projects: projects), "The family's settings")
+        XCTAssertEqual(SettingsFoundContent.title(of: "projects/prj_garden", projects: projects), "Garden")
+        XCTAssertEqual(SettingsFoundContent.title(of: "projects/prj_gone", projects: projects), "projects/prj_gone")
     }
 
     func testTheSettingsOfAProject() async {
@@ -55,7 +71,7 @@ final class SettingsSnapshotTests: XCTestCase {
     /// model that is none of the choices, and a value this version cannot show.
     func testWhatCanStandUnderASetting() async {
         let client = DemoSettings(files: [SettingsFile(name: "family", version: 3, text: "", settings: [
-            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; null is no limit",
+            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; empty (null) is no limit",
                     value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]),
             Setting(key: "accounts.home.normal", says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
                     value: .text("claude-sonnet-5-6"), normal: .text("claude-sonnet-5-6"), changed: false, kind: .text,
@@ -88,8 +104,8 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(model.kept("people.ben.dollars_a_day", in: "family"), SettingsModel.Kept(
             mine: .number(10), becomes: .number(10), from: .number(2), theirs: .number(5),
             reason: "Somebody saved these settings in between. Read them again."))
-        Snapshot.assert(Screen { SettingsFileContent(name: "family", model: model) }, named: "SettingsUnderASetting",
-                        variants: [.light, .dark], padding: 0)
+        Snapshot.assert(Screen { SettingsFileContent(name: "family", model: model, showsAll: true) },
+                        named: "SettingsUnderASetting", variants: [.light, .dark], padding: 0)
     }
 
     /// "Your Marcel" has a row for the settings when the app can show them.
