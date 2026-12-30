@@ -41,7 +41,7 @@ AGENT = os.path.join(os.path.dirname(os.path.dirname(hands.IOS)), "server")
 STAND_IN = os.path.join(AGENT, "tests", "support", "stand_in_backend.py")
 NO_STAND_IN = (
     "The journeys need the server's stand-in backend (src/server/tests/support/stand_in_backend.py), "
-    "and it is not in this repository yet.\n"
+    "and it is not there.\n"
 )
 PICTURES = os.path.join(hands.IOS, ".build", "journeys")
 SIMULATOR = "Marcel Bot Journeys"
@@ -374,13 +374,14 @@ class Tester:
         self.see("Dock")
 
     def tap_the_icon(self) -> None:
-        """Back to the app from the home screen. Icons on its other pages are listed too, all in the corner."""
+        """Back to the app from the home screen: the icon with the test Marcel's own name, not another Marcel's. Icons
+        on the home screen's other pages are listed too, all in the corner."""
 
         def icon(elements: list[hands.Element]) -> Optional[hands.Element]:
-            named = (element for element in elements if element.kind == "Button" and element.label == "Marcel")
+            named = (element for element in elements if element.kind == "Button" and element.label == hands.APP_NAME)
             return next((element for element in named if element.y > 0), None)
 
-        self._tap(icon, "on the home screen, Marcel's icon,", 10.0)
+        self._tap(icon, f"on the home screen, the icon of {hands.APP_NAME},", 10.0)
 
     def start_backend(self, *options: str) -> Backend:
         self.backend = self._new_backend(*options)
@@ -1918,6 +1919,23 @@ def listing() -> str:
     return "\n".join(parts)
 
 
+GUIDE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(hands.IOS))), "docs", "testing-the-app.md")
+"""The guide that lists the journeys for a reader (docs/testing-the-app.md)."""
+TABLE_HEAD = "| # | Journey | Starts | Does | Must be on screen |\n|---|---|---|---|---|\n"
+
+
+def table() -> str:
+    """The journeys as the table of the guide: `--table` prints it, and a test holds the guide to it."""
+    def cell(text: str) -> str:
+        return text.replace("|", "\\|")
+
+    rows = [
+        f"| {number} | {journey.name} | {cell(journey.starts)} | {cell(journey.does)} | {cell(journey.must_see)} |\n"
+        for number, journey in enumerate(JOURNEYS, start=1)
+    ]
+    return TABLE_HEAD + "".join(rows)
+
+
 def stop(number: int, _: Optional[FrameType]) -> None:
     """What Ctrl-C and a plain kill do during a run: end it, and let the cleaning up that follows finish."""
     let_it_finish()
@@ -1943,12 +1961,16 @@ def main(argv: list[str], run: Callable[[List[str]], str] = run_or_fail, new_bac
     parser = argparse.ArgumentParser(prog="journeys.py", description=__doc__.split("\n")[0])
     parser.add_argument("journeys", nargs="*", help="names or numbers; all twenty-three when left out")
     parser.add_argument("--list", action="store_true", help="say what each journey does and stop")
+    parser.add_argument("--table", action="store_true", help="print the journeys as the table of the guide and stop")
     parser.add_argument("--pictures", default=PICTURES, help=f"where pictures and logs go (default {PICTURES})")
     parser.add_argument("--no-build", action="store_true", help="use the app as it was last built")
     parser.add_argument("--keep", action="store_true", help="leave the simulator running afterwards")
     args = parser.parse_args(argv)
     if args.list:
         sys.stdout.write(listing())
+        return 0
+    if args.table:
+        sys.stdout.write(table())
         return 0
     picked = chosen(args.journeys)
     if new_backend is None and not os.path.exists(STAND_IN):

@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -293,10 +294,22 @@ class TheApp(Steps):
         self.assertEqual(len(looks), 2)
 
     def test_opens_from_the_home_screen_with_the_icon_in_sight(self):
-        elsewhere = node("Button", "Marcel", frame=(0, 0, 0, 0))
-        phone, tester = self.phone_and_tester(screen(elsewhere, button("Marcel", x=247, y=233)))
+        elsewhere = node("Button", hands.APP_NAME, frame=(0, 0, 0, 0))
+        phone, tester = self.phone_and_tester(screen(elsewhere, button(hands.APP_NAME, x=247, y=233)))
         tester.tap_the_icon()
         self.assertEqual(taps(phone), [["-x", "247", "-y", "233"]])
+
+    def test_the_icon_it_taps_is_the_test_marcels_own_and_no_other_marcels(self):
+        """Another Marcel may be on the same simulator: the real one, or the earlier app, called plain "Marcel"."""
+        self.assertEqual(hands.APP_NAME, "Marcel Bot Test")
+        others = [button("Marcel", x=80, y=233), button("Marcel Bot", x=160, y=233)]
+        phone, tester = self.phone_and_tester(screen(*others, button(hands.APP_NAME, x=247, y=233)))
+        tester.tap_the_icon()
+        self.assertEqual(taps(phone), [["-x", "247", "-y", "233"]])
+        _, alone = self.phone_and_tester(screen(*others))
+        with self.assertRaises(journeys.Failed) as failed:
+            alone.tap_the_icon()
+        self.assertIn("the icon of Marcel Bot Test", str(failed.exception))
 
     def test_out_of_reach_closes_the_gate_and_back_opens_it(self):
         _, tester = self.phone_and_tester(WELCOME)
@@ -489,6 +502,16 @@ class Running(Runs):
         texts = journeys.english_texts()
         self.assertGreater(len(texts), 200)
         self.assertTrue(any(text.fullmatch("Back to the conversation") for text in texts))
+
+    def test_the_table_option_prints_the_guides_table_and_starts_nothing(self):
+        journeys.JOURNEYS = [journey("good", passing), journey("bad", failing)]
+        phone = Phone(WELCOME)
+        out, _, code = self.journeys_on(phone, "--table")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, journeys.table())
+        self.assertEqual(out.splitlines()[2][:11], "| 1 | good ")
+        self.assertEqual(out.splitlines()[3][:10], "| 2 | bad ")
+        self.assertEqual(phone.actions(), [])
 
     def test_without_the_servers_stand_in_it_says_so_and_builds_nothing(self):
         journeys.JOURNEYS = [journey("good", passing)]
@@ -936,6 +959,42 @@ class TheTwentyThree(unittest.TestCase):
         for journey in journeys.JOURNEYS:
             self.assertIn(journey.name, listed)
             self.assertIn(journey.must_see, listed)
+
+
+class TheGuide(unittest.TestCase):
+    """docs/testing-the-app.md lists the journeys for a reader. A journey can be started by its number, so a guide
+    that numbers them differently sends somebody to the wrong one."""
+
+    def setUp(self):
+        with open(journeys.GUIDE) as guide:
+            self.guide = guide.read()
+
+    def rows(self) -> list[list[str]]:
+        """The cells of each row of the guide's table of journeys."""
+        table = self.guide[self.guide.index(journeys.TABLE_HEAD) + len(journeys.TABLE_HEAD):].split("\n\n")[0]
+        return [[cell.strip() for cell in row.strip().strip("|").split(" | ")] for row in table.splitlines()]
+
+    def test_its_table_has_every_journey_under_the_runners_number_and_name(self):
+        listed = [(row[0], row[1]) for row in self.rows()]
+        self.assertEqual(listed, [(str(number), one.name) for number, one in enumerate(journeys.JOURNEYS, start=1)])
+        self.assertEqual(len(listed), 23)
+
+    def test_its_table_is_the_runners_own_word_for_word(self):
+        self.assertIn(journeys.table() + "\n", self.guide, "Paste `journeys.py --table` into docs/testing-the-app.md")
+
+    def test_it_says_how_many_there_are(self):
+        self.assertIn("## The twenty-three fixed journeys", self.guide)
+        self.assertEqual(len(journeys.JOURNEYS), 23)
+
+    def test_the_journeys_it_names_in_its_text_are_the_runners(self):
+        names = {one.name for one in journeys.JOURNEYS}
+        sample = re.findall(r"^(?:PASS|FAIL) +(\d+) (\S+)", self.guide, re.M)
+        self.assertTrue(sample)
+        for number, name in sample:
+            self.assertEqual(journeys.JOURNEYS[int(number) - 1].name, name)
+        for picture_number, name in re.findall(r"journeys/(\d\d)-([a-z-]+)\.png", self.guide):
+            self.assertIn(name, names)
+            self.assertEqual(journeys.JOURNEYS[int(picture_number) - 1].name, name)
 
 
 if __name__ == "__main__":
