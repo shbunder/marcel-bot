@@ -795,6 +795,16 @@
         }
       }
     },
+    "Empty the field": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak het veld leeg"
+          }
+        }
+      }
+    },
     "English": {
       "localizations": {
         "nl": {
@@ -807,6 +817,16 @@
     },
     "Face ID": {
       "shouldTranslate": false
+    },
+    "Find a setting": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek een instelling"
+          }
+        }
+      }
     },
     "Folders from this Mac": {
       "localizations": {
@@ -1340,6 +1360,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geen limiet"
+          }
+        }
+      }
+    },
+    "No setting has these words.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen instelling heeft deze woorden."
           }
         }
       }
@@ -2322,6 +2352,16 @@
         }
       }
     },
+    "The family's settings": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De instellingen van het gezin"
+          }
+        }
+      }
+    },
     "The new device shows a code. Scan it, or type it here.": {
       "localizations": {
         "nl": {
@@ -2850,6 +2890,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je logt in in de app zelf. %@ ziet je wachtwoord nooit."
+          }
+        }
+      }
+    },
+    "Your settings": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jouw instellingen"
           }
         }
       }

@@ -148,10 +148,15 @@ public struct SettingsFileContent: View {
 /// The field that finds a setting: a magnifying glass, the words, and a cross that empties it.
 public struct FindASettingField: View {
     @Binding var words: String
+    /// What the field stands on, where the usual shade would not show: the bar on top of the Mac's window.
+    var ground: Color?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.fieldsDrawnStill) private var still
 
-    public init(words: Binding<String>) { _words = words }
+    public init(words: Binding<String>, ground: Color? = nil) {
+        _words = words
+        self.ground = ground
+    }
 
     public static var title: String { String(localized: "Find a setting", bundle: .module) }
 
@@ -183,7 +188,7 @@ public struct FindASettingField: View {
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 36)
-        .background(ConnectionColors.surface(scheme).color, in: Capsule())
+        .background(ground ?? ConnectionColors.surface(scheme).color, in: Capsule())
     }
 }
 

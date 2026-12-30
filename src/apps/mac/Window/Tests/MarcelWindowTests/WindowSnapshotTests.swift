@@ -296,11 +296,81 @@ final class WindowSnapshotTests: XCTestCase {
         await settings.change("people.ben.web", to: .yesNo(false), in: "family")
 
         let page = OnASheet {
-            SettingsFileContent(name: "family", model: settings)
+            SettingsFileContent(name: "family", model: settings, showsAll: true)
                 .padding(28)
                 .frame(width: 520, alignment: .leading)
         }
         Snapshot.assert(page, named: "SettingsUnderASetting", size: CGSize(width: 576, height: 1130))
+    }
+
+    /// The same settings as the file they are: JSON with the server's line above each setting, to type in.
+    func testTheSettingsAsAFileAndAMistakeThatPointsAtItsLine() async throws {
+        let demo = DemoSettings()
+        let settings = SettingsModel(client: demo)
+        await settings.reload()
+        await settings.open(SettingsModel.mine)
+        let page = OnASheet {
+            SettingsPageContent(settings: settings, asAFile: true)
+                .environment(\.textDrawnStill, true)
+                .padding(28)
+                .frame(width: 520, alignment: .leading)
+        }
+        Snapshot.assert(page, named: "SettingsAsAFile", size: CGSize(width: 576, height: 600))
+
+        // A slip of the finger in line 3, and a setting left out: both said at once, the first with its line.
+        let saved = try XCTUnwrap(settings.file(SettingsModel.mine)?.text)
+        let typed = saved.replacingOccurrences(of: "\"look\": \"device\"", with: "\"look\": \"drak\"")
+        let slip = SettingsMistake(line: 3, key: "look", says: "\"drak\" is not a choice for \"look\". Did you mean \"dark\"?")
+        let leftOut = SettingsMistake(line: 0, key: "marcel.model", says: "\"marcel.model\" is left out. It must be in the file.")
+        await demo.refuseNext(.mistakes([slip, leftOut]))
+        let done = await settings.write(typed, to: SettingsModel.mine)
+
+        XCTAssertFalse(done)
+        XCTAssertEqual(settings.keptText(in: SettingsModel.mine)?.mine, typed, "what was typed is kept")
+        XCTAssertEqual(SettingsTextContent.at(slip, in: typed), "Line 3: \"look\": \"drak\",")
+        XCTAssertNil(SettingsTextContent.at(leftOut, in: typed), "about no line")
+        XCTAssertEqual(SettingsTextContent.at(SettingsMistake(line: 99, key: nil, says: ""), in: typed), "Line 99")
+        Snapshot.assert(page, named: "SettingsFileMistakes", size: CGSize(width: 576, height: 740), variants: [.light])
+    }
+
+    /// Somebody saved the file meanwhile: what the member typed stays, what was saved stands under it, and two
+    /// buttons say what becomes of both.
+    func testAFileThatWasSavedMeanwhileKeepsWhatWasTyped() async throws {
+        let demo = DemoSettings()
+        let settings = SettingsModel(client: demo)
+        await settings.reload()
+        await settings.open(SettingsModel.mine)
+        let saved = try XCTUnwrap(settings.file(SettingsModel.mine)?.text)
+        let typed = saved.replacingOccurrences(of: "\"look\": \"device\"", with: "\"look\": \"dark\"")
+        await demo.savedElsewhere("marcel.name", .text("Otto"), in: SettingsModel.mine)
+
+        let done = await settings.write(typed, to: SettingsModel.mine)
+
+        XCTAssertFalse(done)
+        let kept = try XCTUnwrap(settings.keptText(in: SettingsModel.mine))
+        XCTAssertEqual(kept.mine, typed, "never lost")
+        XCTAssertEqual(kept.theirs?.contains("\"name\": \"Otto\""), true)
+        let page = OnASheet {
+            SettingsPageContent(settings: settings, asAFile: true)
+                .environment(\.textDrawnStill, true)
+                .padding(28)
+                .frame(width: 520, alignment: .leading)
+        }
+        Snapshot.assert(page, named: "SettingsFileSavedMeanwhile", size: CGSize(width: 576, height: 1500), variants: [.light])
+    }
+
+    /// Words in the field on top: what was found in every file is in the middle, each under its file's name.
+    func testWhatTheFieldOnTopFound() async throws {
+        let phone = await signedIn(projects: true)
+        let member = try XCTUnwrap(phone.member)
+        await member.projects.reload()
+        await member.settings.reload()
+        await member.settings.openAll()
+        let window = model()
+        Snapshot.assert(self.window(window, phone), named: "SettingsFound", size: Self.size, before: {
+            window.signedIn = true
+            window.finding = "called"
+        })
     }
 
     func testAProjectsPageSaysWhichMacAFolderIsOnAndWhatWaits() {

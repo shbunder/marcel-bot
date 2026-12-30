@@ -214,7 +214,7 @@ struct TopBar: View {
             if model.signedIn {
                 // The field on top: finds a setting in any file, to change it there. ⌘K puts the cursor in it, and
                 // Escape empties it.
-                FindASettingField(words: $model.finding)
+                FindASettingField(words: $model.finding, ground: WindowLook.sheet(scheme))
                     .focused($finds)
                     .overlay(alignment: .trailing) {
                         if model.finding.isEmpty {

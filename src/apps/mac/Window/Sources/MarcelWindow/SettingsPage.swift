@@ -78,27 +78,41 @@ struct SettingsTextContent: View {
     @State private var draft = ""
     @Environment(\.colorScheme) private var scheme
 
+    @Environment(\.textDrawnStill) private var still
+
     private var saved: String { settings.file(name)?.text ?? "" }
+
+    /// The text to type in. A picture cannot draw a field that takes the keyboard: there it is the words alone.
+    @ViewBuilder private var editor: some View {
+        if still {
+            Text(draft).frame(maxWidth: .infinity, alignment: .topLeading)
+        } else {
+            TextEditor(text: $draft)
+                .scrollContentBackground(.hidden)
+                .autocorrectionDisabled()
+        }
+    }
     private var kept: SettingsModel.KeptText? { settings.keptText(in: name) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let problem = settings.problem(of: name) { WarningBox(text: problem) }
-            TextEditor(text: $draft)
+            editor
                 .font(.system(.callout, design: .monospaced))
                 .foregroundStyle(WindowLook.text(scheme))
-                .scrollContentBackground(.hidden)
-                .autocorrectionDisabled()
                 .padding(12)
-                .frame(minHeight: 320)
+                .frame(minHeight: 320, alignment: .topLeading)
                 .background(Neutral.field(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityLabel(String(localized: "The file as text", bundle: .module))
             ForEach(Array(settings.textMistakes(in: name).enumerated()), id: \.offset) { _, mistake in
-                WarningBox(bold: Self.where_(mistake), text: mistake.says)
+                WarningBox(bold: Self.at(mistake, in: kept?.mine ?? draft), text: mistake.says)
             }
             if let kept, let theirs = kept.theirs {
                 savedMeanwhile(theirs)
             } else if draft != saved {
+                if let reason = kept?.reason {
+                    WarningBox(bold: String(localized: "The file is not saved.", bundle: .module), text: reason)
+                }
                 HStack(spacing: 8) {
                     small(String(localized: "Save the file", bundle: .module)) {
                         Task { await settings.write(draft, to: name) }
@@ -116,9 +130,15 @@ struct SettingsTextContent: View {
         .onChange(of: kept?.mine, initial: true) { _, mine in if let mine { draft = mine } }
     }
 
-    /// Where a mistake is: its line in what was typed. Nothing for one that is about no line.
-    static func where_(_ mistake: SettingsMistake) -> String? {
-        mistake.line > 0 ? String(localized: "Line \(mistake.line)", bundle: .module) : nil
+    /// Where a mistake is: the number of its line in what was typed, and that line itself, so that it is found at a
+    /// glance. Nothing for a mistake that is about no line, such as a setting the text leaves out.
+    static func at(_ mistake: SettingsMistake, in typed: String) -> String? {
+        guard mistake.line > 0 else { return nil }
+        let lines = typed.split(separator: "\n", omittingEmptySubsequences: false)
+        let number = String(localized: "Line \(mistake.line)", bundle: .module)
+        guard lines.indices.contains(mistake.line - 1) else { return number }
+        let line = lines[mistake.line - 1].trimmingCharacters(in: .whitespaces)
+        return line.isEmpty ? number : number + ": " + line // not shown: a sign between the two
     }
 
     /// Somebody saved the file meanwhile. What they saved stands under what the member typed, and nothing is sent
@@ -179,4 +199,9 @@ struct FoundPage: View {
             await settings.openAll()
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Whether a text to type in is drawn as its words alone, for a picture.
+    @Entry var textDrawnStill = false
 }
