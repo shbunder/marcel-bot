@@ -132,9 +132,9 @@ hands stop
 
 A pairing link works once. For another run from a fresh install, start the stand-in server again for a new link.
 
-## The thirty fixed journeys
+## The thirty-one fixed journeys
 
-Thirty journeys through what a member does most, and what would hurt most when broken. Run them after a change
+Thirty-one journeys through what a member does most, and what would hurt most when broken. Run them after a change
 to the app. They are not part of `make check`. One command runs them all, from the repo root:
 
 ```sh
@@ -176,7 +176,7 @@ FAIL   7 out-of-reach         A message the home server never got can be sent ag
 ```
 
 A journey that fails says which step, prints what was on screen, and leaves a picture. It exits with 1 when any
-journey failed. All thirty take about twenty minutes, and half an hour on a Mac that is busy with other work.
+journey failed. All thirty-one take about twenty minutes, and half an hour on a Mac that is busy with other work.
 A journey that fails on a busy Mac may only have been too slow: run it again by itself before you look further.
 
 One of them, `in-dutch`, starts the app as on a phone set to Dutch (`-AppleLanguages (nl)`) and walks from pairing
@@ -234,6 +234,7 @@ simulator's language, and the stand-in model answers in English: neither is the 
 | 28 | project-cancel | Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off | Projects, Garden, say "How much are the stones in quote.txt?", Cancel; the Mac comes back | "Waits: Read quote.txt" goes at Cancel, with no second question; the backend keeps nothing waiting; with the Mac back, "Reads “Garden plans” on MacBook." and no answer about the file |
 | 29 | stop-in-a-side-chat | Paired, in the conversation | Side chats, New side chat, say "Tell me a long story", tap Stop while it answers, say "A short one then", Back to side chats, Back to the conversation | The side chat says it was stopped and takes the next message: "Heard 2. Last: A short one then"; the main conversation has no stopped reply |
 | 30 | settings-tone | Paired, in the conversation | Avatar, Settings, type "talks" in "Find a setting", tap "Playful" under the line it found, empty the field, Back; Settings, "Back to normal", Back | The setting is not on the page before; found, it stands under the server's own line; after the tap "Back to normal: “Plain”" under it, on the page by itself, and "Your Marcel" says "Behaviour, Playful"; after "Back to normal" it is off the page and "Your Marcel" says "Behaviour, Plain" again |
+| 31 | family-settings | Paired, in the conversation, as the member who runs this Marcel | Avatar, Settings, "The family's settings"; the switch of the web for Tess, "Back to normal"; "Add an account…", name work, openai, "Add the account"; "Take “work” away…", "Take it away" | The account "home" under the server's own lines; the risk line beside the web's switch, and "Back to normal: “Yes”" after the tap; the account "work" with its own "Take “work” away…"; one question that says "No member uses this account now."; then "work" is gone and "home" is still there |
 
 "Paired, in the conversation" means: a fresh install, paired with a new stand-in server through `-MarcelPairingLink`, through
 "Create your Marcel" as offered.

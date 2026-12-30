@@ -1,10 +1,10 @@
-"""The thirty fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
+"""The thirty-one fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
 
 Each journey starts the app in a simulator of its own, against a stand-in backend of its own (the real marcel-agent
 with the tests' scripted model, src/agent/tests/support/stand_in_backend.py), taps and types through hands.py, and
 checks what must be on screen. A journey that fails leaves a picture of the screen. See docs/testing-the-app.md.
 
-    python3 src/apps/ios/scripts/journeys.py                  all thirty
+    python3 src/apps/ios/scripts/journeys.py                  all thirty-one
     python3 src/apps/ios/scripts/journeys.py comes-back       one or more, by name or number
     python3 src/apps/ios/scripts/journeys.py --list           what each one does
 
@@ -1123,7 +1123,7 @@ DUCK = "A yellow duck with an orange bill and a bow"
 GIRAFFE_IN_DUTCH = "Een goudgele giraf met kastanjebruine vlekken en een strik"
 
 
-# --- The thirty journeys ---------------------------------------------------------------------------------------------
+# --- The thirty-one journeys -----------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -2239,6 +2239,43 @@ def settings_tone(t: Tester) -> None:
     t.see("Behaviour, Plain")
 
 
+WEB_SAYS = "Whether Marcel may search the web and read pages for Tess"
+"""What the server says above the setting of the web for the stand-in's own member, in English."""
+
+
+def family_settings(t: Tester) -> None:
+    """Step 7: the owner has the family's settings behind their own. A member's setting is changed there with its
+    risk in sight, and an AI account is made and taken away again, after one question."""
+    t.paired()
+    t.open_your_marcel()
+    t.tap("Settings")
+    # The stand-in's member runs this Marcel: the server names the family's file for them.
+    t.tap("The family's settings")
+    t.see("Which AI company the account \"home\" is with")
+    # Taking the web away from a member: the switch, with what a wrong value can do beside it.
+    t.see(WEB_SAYS)
+    t.see("A wrong value here can show something of a member to somebody else.")
+    t.not_see("Back to normal: “Yes”")
+    t.tap(WEB_SAYS)
+    t.see("Back to normal: “Yes”")
+    t.tap("Back to normal: “Yes”")
+    t.gone("Back to normal: “Yes”")
+    # A new account, with the company's usual models, and away again after one question.
+    t.tap("Add an account…")
+    t.tap("Name of the account")
+    t.type("work")
+    t.keyboard_away()
+    t.tap("openai")
+    t.tap("Add the account")
+    t.see("Take “work” away…")
+    t.tap("Take “work” away…")
+    t.see("Take the account “work” away?")
+    t.see("No member uses this account now.")
+    t.tap("Take it away")
+    t.gone("Take “work” away…")
+    t.see("Take “home” away…")
+
+
 JOURNEYS = [
     Journey(
         "first-answer", "From a fresh install to a first answer", "The app never installed",
@@ -2471,6 +2508,15 @@ JOURNEYS = [
         'normal: “Plain”" under it, on the page by itself, and "Your Marcel" says "Behaviour, Playful"; after "Back '
         'to normal" it is off the page and "Your Marcel" says "Behaviour, Plain" again', settings_tone,
     ),
+    Journey(
+        "family-settings", "The family's settings: a member's web switched, an AI account made and taken away",
+        "Paired, in the conversation, as the member who runs this Marcel",
+        'Avatar, Settings, "The family\'s settings"; the switch of the web for Tess, "Back to normal"; "Add an '
+        'account…", name work, openai, "Add the account"; "Take “work” away…", "Take it away"',
+        'The account "home" under the server\'s own lines; the risk line beside the web\'s switch, and "Back to '
+        'normal: “Yes”" after the tap; the account "work" with its own "Take “work” away…"; one question that says '
+        '"No member uses this account now."; then "work" is gone and "home" is still there', family_settings,
+    ),
 ]
 
 
@@ -2578,7 +2624,7 @@ def shut_down(phone: hands.Phone) -> None:
 
 def main(argv: list[str], run: Callable[[List[str]], str] = run_or_fail, new_backend=None) -> int:
     parser = argparse.ArgumentParser(prog="journeys.py", description=__doc__.split("\n")[0])
-    parser.add_argument("journeys", nargs="*", help="names or numbers; all thirty when left out")
+    parser.add_argument("journeys", nargs="*", help="names or numbers; all thirty-one when left out")
     parser.add_argument("--list", action="store_true", help="say what each journey does and stop")
     parser.add_argument("--table", action="store_true", help="print the journeys as the table of the guide and stop")
     parser.add_argument("--pictures", default=PICTURES, help=f"where pictures and logs go (default {PICTURES})")
