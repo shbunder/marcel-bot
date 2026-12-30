@@ -19,7 +19,13 @@ PIECES = LARGEST_BODY // len(PIECE) * 3
 """Three times what is allowed: a body read whole is told from one refused on the way."""
 
 ANN = 'Bearer ann-app-token'
-TAKES_NO_BODY = {'/side-chats', '/assistant/introduction', '/agent/stop', '/projects/{project_id}/agent/stop'}
+TAKES_NO_BODY = {
+    '/side-chats',
+    '/assistant/introduction',
+    '/agent/stop',
+    '/projects/{project_id}/agent/stop',
+    '/side-chats/{side_chat_id}/agent/stop',
+}
 """Asked for with POST, but it reads nothing of what is sent along."""
 
 SMALL_FORMS = {'/device_authorization', '/token'}

@@ -9,6 +9,11 @@ member. An error answers `{"detail": "<one plain sentence>"}`.
 `GET /health` (open) → `{"status": "ok"}`, and for an installed server also `"version"`: the commit it was installed
 from and a number, such as `"1a2b3c4d-2"`. An app needs only `status`.
 
+`POST /side-chats/{id}/agent/stop` stops the running turn of that one side chat, as `POST /agent/stop` does for the
+main conversation and `POST /projects/{id}/agent/stop` for a project: what was written is kept, marked as stopped.
+`204`, also when nothing runs there. `404` for a side chat that is not there or is another member's. No other
+conversation stops with it, and stopping the main conversation stops no side chat.
+
 ## Signing in
 
 The first device of a member signs in with the pairing link the server's owner made (`POST /pair`, open). The body also

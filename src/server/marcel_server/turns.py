@@ -31,7 +31,7 @@ SEEN_WITHIN = 10.0
 
 
 def cannot_be_stopped() -> None:
-    """What stops a turn that cannot be stopped, such as a side chat's: nothing."""
+    """What stops a turn that cannot be stopped: nothing."""
 
 
 def no_phones() -> frozenset[str]:

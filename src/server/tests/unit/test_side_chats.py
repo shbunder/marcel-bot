@@ -310,6 +310,111 @@ def test_a_second_message_in_a_side_chat_is_refused_while_it_is_still_answering(
     assert marcel.say_on_the_side('ann', side, 'Second') == 'Heard 2. Last: Second'
 
 
+def _said(marcel: AppDriver, path: str) -> list[tuple[str, str, bool | None]]:
+    messages = marcel.client.get(path, headers=ANN).json()['messages']
+    return [(message['role'], message['content'], message.get('stopped')) for message in messages]
+
+
+def test_a_side_chat_is_stopped_while_the_main_conversation_goes_on(marcel: AppDriver) -> None:
+    side = marcel.start_side_chat('ann')
+    say_on_the_side_and_hang_up(marcel, side, 'A long story, on the side')
+    marcel.say_and_lose_the_connection('ann', 'A long story', marcel_finishes=False)
+
+    stopped = marcel.client.post(f'/side-chats/{side}/agent/stop', headers=ANN)
+
+    # The answer comes once the side chat's turn is over, and what was written of it is kept, marked as stopped.
+    assert stopped.status_code == 204
+    assert stopped.content == b''
+    assert marcel.client.get(f'/side-chats/{side}', headers=ANN).json()['running'] is False
+    assert _said(marcel, f'/side-chats/{side}') == [
+        ('user', 'A long story, on the side', None),
+        ('assistant', 'Heard 1. ', True),
+    ]
+    last = events_in(marcel.client.get(f'/side-chats/{side}/agent', headers=ANN).text)[-1]
+    assert (last['type'], last['outcome']) == ('RUN_FINISHED', {'type': 'cancelled'})
+    # The main conversation was not stopped with it: it is still answering, and ends as any answer does.
+    assert marcel.client.get('/conversation', headers=ANN).json()['running'] is True
+    marcel.let_marcel_finish()
+    assert reply_text(marcel.get_turn(token='ann-app-token').text) == 'Heard 1. Last: A long story'
+    assert _said(marcel, '/conversation') == [
+        ('user', 'A long story', None),
+        ('assistant', 'Heard 1. Last: A long story', None),
+    ]
+    # And the side chat takes its next message at once.
+    assert marcel.say_on_the_side('ann', side, 'Go on') == 'Heard 2. Last: Go on'
+
+
+def test_the_main_conversation_is_stopped_while_a_side_chat_goes_on(marcel: AppDriver) -> None:
+    side = marcel.start_side_chat('ann')
+    marcel.say_and_lose_the_connection('ann', 'A long story', marcel_finishes=False)
+    say_on_the_side_and_hang_up(marcel, side, 'A long story, on the side')
+
+    assert marcel.client.post('/agent/stop', headers=ANN).status_code == 204
+
+    assert _said(marcel, '/conversation') == [('user', 'A long story', None), ('assistant', 'Heard 1. ', True)]
+    # The side chat was not stopped with it.
+    assert marcel.client.get(f'/side-chats/{side}', headers=ANN).json()['running'] is True
+    marcel.let_marcel_finish()
+    replay = marcel.client.get(f'/side-chats/{side}/agent', headers=ANN)
+    assert reply_text(replay.text) == 'Heard 1. Last: A long story, on the side'
+    assert _said(marcel, f'/side-chats/{side}') == [
+        ('user', 'A long story, on the side', None),
+        ('assistant', 'Heard 1. Last: A long story, on the side', None),
+    ]
+
+
+def test_stopping_one_side_chat_leaves_another_side_chat_running(marcel: AppDriver) -> None:
+    one, other = marcel.start_side_chat('ann'), marcel.start_side_chat('ann')
+    say_on_the_side_and_hang_up(marcel, one, 'One')
+    say_on_the_side_and_hang_up(marcel, other, 'Other')
+
+    assert marcel.client.post(f'/side-chats/{one}/agent/stop', headers=ANN).status_code == 204
+
+    assert _said(marcel, f'/side-chats/{one}')[-1] == ('assistant', 'Heard 1. ', True)
+    assert marcel.client.get(f'/side-chats/{other}', headers=ANN).json()['running'] is True
+    marcel.let_marcel_finish()
+    # Asking for the turn again waits for its end.
+    assert reply_text(marcel.client.get(f'/side-chats/{other}/agent', headers=ANN).text) == 'Heard 1. Last: Other'
+    assert _said(marcel, f'/side-chats/{other}')[-1] == ('assistant', 'Heard 1. Last: Other', None)
+
+
+def test_stopping_a_side_chat_in_which_nothing_runs_changes_nothing(marcel: AppDriver) -> None:
+    side = marcel.start_side_chat('ann')
+    assert marcel.client.post(f'/side-chats/{side}/agent/stop', headers=ANN).status_code == 204
+    marcel.say_on_the_side('ann', side, 'Hello')
+    before = marcel.client.get(f'/side-chats/{side}', headers=ANN).json()
+
+    stopped = marcel.client.post(f'/side-chats/{side}/agent/stop', headers=ANN)
+
+    assert stopped.status_code == 204
+    assert marcel.client.get(f'/side-chats/{side}', headers=ANN).json() == before
+    assert _said(marcel, f'/side-chats/{side}') == [
+        ('user', 'Hello', None),
+        ('assistant', 'Heard 1. Last: Hello', None),
+    ]
+
+
+def test_another_member_cannot_stop_a_side_chat_and_an_unknown_one_is_not_found(marcel: AppDriver) -> None:
+    side = marcel.start_side_chat('ann')
+    say_on_the_side_and_hang_up(marcel, side, 'A long story')
+
+    by_ben = marcel.client.post(f'/side-chats/{side}/agent/stop', headers=BEN)
+    unknown = marcel.client.post('/side-chats/no-such-chat/agent/stop', headers=ANN)
+    without_token = marcel.client.post(f'/side-chats/{side}/agent/stop')
+
+    # Ben is told the same as for a side chat that is not there, so he does not learn that it is.
+    assert (by_ben.status_code, by_ben.json()) == (404, {'detail': 'There is no side chat with that id.'})
+    assert (unknown.status_code, unknown.json()) == (by_ben.status_code, by_ben.json())
+    assert without_token.status_code == 401
+    # Ann's turn was not stopped by any of them.
+    assert marcel.client.get(f'/side-chats/{side}', headers=ANN).json()['running'] is True
+    assert not marcel.model.stopped_mid_reply
+    marcel.let_marcel_finish()
+    # Asking for the turn again waits for its end.
+    assert reply_text(marcel.client.get(f'/side-chats/{side}/agent', headers=ANN).text) == 'Heard 1. Last: A long story'
+    assert _said(marcel, f'/side-chats/{side}')[-1] == ('assistant', 'Heard 1. Last: A long story', None)
+
+
 def test_a_side_chat_turn_is_replayed_exactly_and_separately_from_the_main_one(marcel: AppDriver) -> None:
     side = marcel.start_side_chat('ann')
     first = marcel.post_side_turn(side, 'On the side', token='ann-app-token')
