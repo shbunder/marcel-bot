@@ -113,8 +113,41 @@ final class FakeSettings: SettingsClient, @unchecked Sendable {
         }
     }
 
+    private var texts: [(file: String, text: String, version: Int)] = []
+    var written: [(file: String, text: String, version: Int)] { lock.withLock { texts } }
+
+    /// Somebody else saves the whole file as this text.
+    func elsewhere(text: String, in name: String) {
+        lock.withLock {
+            guard var file = kept[name] else { return }
+            file.text = text
+            file.version += 1
+            kept[name] = file
+        }
+    }
+
+    /// Takes the text as it is, and the value of `look` from it when it has one: enough to see a change.
     func write(_ text: String, to name: String, version: Int) async throws -> SettingsFile {
-        try await file(name)
+        try lock.withLock {
+            texts.append((name, text, version))
+            if let failure { throw failure }
+            if let once = saveFailure {
+                saveFailure = nil
+                throw once
+            }
+            guard var file = kept[name] else { throw SettingsError.gone("There is no file of settings with that name.") }
+            guard file.version == version else {
+                throw SettingsError.savedInBetween("Somebody saved these settings in between. Read them again.")
+            }
+            file.text = text
+            if let look = text.firstMatch(of: /"look": "([a-z]+)"/), let at = file.settings.firstIndex(where: { $0.key == "look" }) {
+                file.settings[at].value = .text(String(look.1))
+                file.settings[at].changed = file.settings[at].value != file.settings[at].normal
+            }
+            file.version += 1
+            kept[name] = file
+            return file
+        }
     }
 }
 
@@ -771,6 +804,143 @@ final class SettingsModelTests: XCTestCase {
         await model.changed("mine", version: 5)
 
         XCTAssertNil(model.kept("marcel.name", in: "mine"))
+    }
+
+    // MARK: The file as text
+
+    func testTheWholeFileIsSavedAsTypedWithTheVersionThatWasReadAndTheListFollows() async {
+        var saved: [String] = []
+        model.saved = { saved.append($0 + " " + $1) }
+        await model.reload()
+        await model.open("mine")
+        let typed = "{\n  \"look\": \"light\"\n}\n"
+
+        let done = await model.write(typed, to: "mine")
+
+        XCTAssertTrue(done)
+        XCTAssertEqual(client.written.map(\.text), [typed])
+        XCTAssertEqual(client.written.first?.version, 4)
+        XCTAssertEqual(model.file("mine")?.version, 5)
+        XCTAssertEqual(model.file("mine")?.text, typed)
+        XCTAssertEqual(model.look, "light", "the list and the app follow what the file says now")
+        XCTAssertNil(model.keptText(in: "mine"))
+        XCTAssertEqual(saved, ["mine look"], "each setting that has another value now is told")
+    }
+
+    /// Mistakes come all together, each with its line. Nothing is changed, and what was typed is kept.
+    func testMistakesInTheTextAreToldWithTheirLinesAndWhatWasTypedIsKept() async {
+        await model.reload()
+        await model.open("mine")
+        let mistakes = [SettingsMistake(line: 3, key: "look", says: "\"drak\" is not a choice for \"look\". Did you mean \"dark\"?"),
+                        SettingsMistake(line: 9, key: nil, says: "A comma is missing here.")]
+        client.nextSaveFails = SettingsError.mistakes(mistakes)
+
+        let done = await model.write("{ wrong", to: "mine")
+
+        XCTAssertFalse(done)
+        XCTAssertEqual(model.textMistakes(in: "mine"), mistakes)
+        XCTAssertEqual(model.keptText(in: "mine"), SettingsModel.KeptText(mine: "{ wrong", theirs: nil))
+        XCTAssertEqual(model.file("mine")?.text, "{}", "the file is as it was")
+        XCTAssertNil(model.mistake("look", in: "mine"), "a mistake in the text is not said in the list")
+
+        // Typed right: saved, and the mistakes are gone.
+        let again = await model.write("{}", to: "mine")
+        XCTAssertTrue(again)
+        XCTAssertEqual(model.textMistakes(in: "mine"), [])
+        XCTAssertNil(model.keptText(in: "mine"))
+    }
+
+    /// Somebody saved in between: the member's text is kept, the file as it is now stands beside it, and nothing is
+    /// sent until the member chooses.
+    func testATextSavedInBetweenKeepsWhatTheMemberTypedBesideTheFileAsItIsNow() async {
+        await model.reload()
+        await model.open("mine")
+        client.elsewhere(text: "{ \"look\": \"dark\" }", in: "mine")
+
+        let done = await model.write("{ \"look\": \"light\" }", to: "mine")
+
+        XCTAssertFalse(done)
+        XCTAssertEqual(model.keptText(in: "mine"),
+                       SettingsModel.KeptText(mine: "{ \"look\": \"light\" }", theirs: "{ \"look\": \"dark\" }"))
+        XCTAssertEqual(model.problem(of: "mine"), "Somebody saved these settings in between. Read them again.")
+        XCTAssertEqual(client.written.count, 1, "nothing more is sent by itself")
+
+        let kept = await model.keepMyText(in: "mine")
+
+        XCTAssertTrue(kept)
+        XCTAssertEqual(client.written.last?.version, 5, "with the version of now")
+        XCTAssertEqual(client.has("mine")?.text, "{ \"look\": \"light\" }")
+        XCTAssertNil(model.keptText(in: "mine"))
+        XCTAssertNil(model.problem(of: "mine"))
+    }
+
+    func testLettingGoOfATextLeavesTheFileAsTheServerHasIt() async {
+        await model.reload()
+        await model.open("mine")
+        client.elsewhere(text: "{ \"look\": \"dark\" }", in: "mine")
+        await model.write("{ \"look\": \"light\" }", to: "mine")
+
+        model.letGoOfText(in: "mine")
+
+        XCTAssertNil(model.keptText(in: "mine"))
+        XCTAssertNil(model.problem(of: "mine"))
+        XCTAssertEqual(model.textMistakes(in: "mine"), [])
+        XCTAssertEqual(model.file("mine")?.text, "{ \"look\": \"dark\" }")
+        XCTAssertEqual(client.written.count, 1)
+    }
+
+    func testATextThatIsTheFileAsItIsSendsNothing() async {
+        await model.reload()
+        await model.open("mine")
+
+        let done = await model.write("{}", to: "mine")
+
+        XCTAssertTrue(done, "it is saved already")
+        XCTAssertEqual(client.written.count, 0)
+    }
+
+    // MARK: Finding a setting
+
+    /// The field on top finds a setting in any file by the words of its line, its key or its value.
+    func testASettingIsFoundInAnyFileByItsLineItsKeyOrItsValue() async {
+        await model.reload()
+        await model.openAll()
+
+        XCTAssertEqual(client.askedFor.sorted(), ["files", "mine", "projects/prj_garden"])
+        XCTAssertEqual(model.find("talks").map(\.id), ["mine marcel.tone"])
+        XCTAssertEqual(model.find("TONE").map(\.id), ["mine marcel.tone"], "by its key, whatever the capitals")
+        XCTAssertEqual(model.find("warm").map(\.id), ["mine marcel.tone"], "by its value")
+        XCTAssertEqual(model.find("called").map(\.id), ["mine marcel.name", "projects/prj_garden name"],
+                       "in every file, in the order of the files")
+        XCTAssertEqual(model.find("assistant called").map(\.id), ["mine marcel.name"], "every word must be there")
+        XCTAssertEqual(model.find("  "), [], "nothing typed finds nothing")
+        XCTAssertEqual(model.find("zebra"), [])
+    }
+
+    /// Changed ones first, also among what is found.
+    func testAmongWhatIsFoundWhatWasChangedStandsFirst() async {
+        await model.reload()
+        await model.openAll()
+
+        XCTAssertEqual(model.find("the").map(\.id).prefix(2), ["mine look", "mine language"])
+        XCTAssertEqual(model.find("device").map(\.id), ["mine look", "mine language"])
+    }
+
+    // MARK: What a page shows without being asked
+
+    /// A page shows what was changed and what a wrong value can do harm with. The rest is there when looked for.
+    func testAPageShowsWhatWasChangedAndWhatHasARiskAndCountsTheRest() async {
+        var risky = mine
+        risky.settings.append(Setting(key: "marcel.model", says: "Which AI Marcel uses", value: .text("auto"),
+                                      normal: .text("auto"), changed: false, kind: .choice, choices: ["auto", "quick"],
+                                      risks: ["money"]))
+        client.put(risky)
+        await model.reload()
+        await model.open("mine")
+
+        XCTAssertEqual(model.onThePage("mine").map(\.key), ["look", "marcel.tone", "marcel.model"])
+        XCTAssertEqual(model.foundBySearchOnly("mine").map(\.key), ["language", "marcel.name"])
+        XCTAssertEqual(model.shown("mine").count, 5, "all of them, for who asks for all")
     }
 
     // MARK: What the rest of the app is told
