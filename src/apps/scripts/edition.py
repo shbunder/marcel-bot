@@ -21,7 +21,10 @@ SHAPES = {
     'MARCEL_APP_ID': r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+',
     'MARCEL_LINK_SCHEME': r'[a-z][a-z0-9+.-]*',
     'MARCEL_APP_ICON': r'[a-z0-9-]+',
+    'MARCEL_APPLE_TEAM': r'[A-Z0-9]{10}',
 }
+# An address may hold `//`, once, after its scheme: xcconfig() writes it the way Xcode's settings files need.
+ADDRESS = r'https?://[A-Za-z0-9.\-\[\]:]+(/[A-Za-z0-9._~/-]*)?'
 
 
 class Refused(Exception):
@@ -50,6 +53,11 @@ def names(settings: dict[str, str]) -> dict[str, str]:
             raise Refused(f'The edition has no {key}.')
         if not re.fullmatch(shape, value) or any(sign in value for sign in NOT_AS_WRITTEN):
             raise Refused(f'{key} is "{value}", which an app cannot be built with.')
+    address = settings.get('MARCEL_SERVER_ADDRESS', '')
+    if not address:
+        raise Refused('The edition has no MARCEL_SERVER_ADDRESS.')
+    if not re.fullmatch(ADDRESS, address) or address.count('//') != 1:
+        raise Refused(f'MARCEL_SERVER_ADDRESS is "{address}", which is not the address of a server.')
     app_id = settings['MARCEL_APP_ID']
     return {
         'MARCEL_BUNDLE_ID': app_id,
@@ -58,12 +66,15 @@ def names(settings: dict[str, str]) -> dict[str, str]:
         'MARCEL_URL_SCHEME': settings['MARCEL_LINK_SCHEME'],
         'MARCEL_DISPLAY_NAME': settings['MARCEL_APP_NAME'],
         'MARCEL_ICON': f'Icon-{settings["MARCEL_APP_ICON"]}',
+        'MARCEL_SERVER_ADDRESS': address,
+        'DEVELOPMENT_TEAM': settings['MARCEL_APPLE_TEAM'],
     }
 
 
 def xcconfig(names: dict[str, str]) -> str:
     lines = ['// Made by src/apps/scripts/edition.py from src/editions/. Do not change it here.']
-    return '\n'.join(lines + [f'{key} = {value}' for key, value in names.items()]) + '\n'
+    # `//` starts a comment in such a file; `/$()/` is two slashes with an empty setting between them.
+    return '\n'.join(lines + [f'{key} = {value.replace("//", "/$()/")}' for key, value in names.items()]) + '\n'
 
 
 def main(arguments: list[str], folder: Path = EDITIONS) -> int:

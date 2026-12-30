@@ -279,6 +279,14 @@ class TheCheck(unittest.TestCase):
         self.assertEqual(self.shortcut(package, {"Ask ${applicationName}": {"localizations": empty}}),
                          ["no Dutch for 'Ask ${applicationName}'"])
 
+    def test_the_mac_app_lists_its_own_parts(self) -> None:
+        self.assertEqual(set(strings.MAC_PARTS), {"MarcelWindow", "MarcelMac"})
+        for folder, catalogs in strings.MAC_PARTS.values():
+            self.assertTrue((strings.MAC / folder).is_dir(), folder)
+            for catalog in catalogs:
+                self.assertTrue((strings.MAC / folder / catalog).is_file(), catalog)
+        self.assertIn("MarcelMac", strings.TARGETS)
+
     def test_the_real_app_lists_each_of_its_parts(self) -> None:
         self.assertEqual(
             set(strings.PARTS),

@@ -484,6 +484,12 @@ class Running(Runs):
         self.assertEqual(phone.actions()[0][:4], ["make", "--no-print-directory", "-C", hands.IOS])
         self.assertEqual(phone.actions()[-1], ["xcrun", "simctl", "shutdown", UDID])
 
+    def test_the_english_it_looks_for_is_that_of_every_package_also_the_shared_ones(self):
+        """The packages both apps share are beside the iPhone app's folder, not in it."""
+        texts = journeys.english_texts()
+        self.assertGreater(len(texts), 200)
+        self.assertTrue(any(text.fullmatch("Back to the conversation") for text in texts))
+
     def test_without_the_servers_stand_in_it_says_so_and_builds_nothing(self):
         journeys.JOURNEYS = [journey("good", passing)]
         phone = Phone(WELCOME)

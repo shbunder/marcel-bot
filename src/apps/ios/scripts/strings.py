@@ -41,9 +41,9 @@ PARTS = {
     "PixelKit": ("../PixelKit/Sources/PixelKit", ["Localizable.xcstrings"]),
     "AvatarKit": ("../AvatarKit/Sources/AvatarKit", ["Localizable.xcstrings"]),
     "MarcelCore": ("../MarcelCore/Sources/MarcelCore", ["Localizable.xcstrings"]),
-    "MarcelChat": ("Marcel/Chat/Sources/MarcelChat", ["Localizable.xcstrings"]),
+    "MarcelChat": ("../MarcelChat/Sources/MarcelChat", ["Localizable.xcstrings"]),
     "MarcelWelcome": ("Marcel/Welcome/Sources/MarcelWelcome", ["Localizable.xcstrings"]),
-    "MarcelWidget": ("Marcel/Widget/Sources/MarcelWidget", ["Localizable.xcstrings"]),
+    "MarcelWidget": ("../MarcelWidget/Sources/MarcelWidget", ["Localizable.xcstrings"]),
     "Marcel": ("Marcel/App", ["Localizable.xcstrings", "InfoPlist.xcstrings", "AppShortcuts.xcstrings"]),
     "MarcelWidgetExtension": ("Marcel/WidgetExtension", ["Localizable.xcstrings"]),
     # No InfoPlist catalog: the share sheet shows the app's own name, which the edition gives (src/editions/).
@@ -67,7 +67,15 @@ NOT_IN_INFO_PLIST = {"Marcel": ["CFBundleDisplayName"], "MarcelShareExtension": 
 
 # The Xcode targets (the app and its extensions) look texts up in their own bundle; every package in its own
 # (`bundle: .module`).
-TARGETS = {"Marcel", "MarcelWidgetExtension", "MarcelShareExtension"}
+TARGETS = {"Marcel", "MarcelWidgetExtension", "MarcelShareExtension", "MarcelMac"}
+
+# The Mac app's own parts (`--mac`, run by `make -C src/apps/mac strings` after the Mac app is built). The packages it
+# shares with the iPhone app are checked with the iPhone app. The app itself only opens the window: it has no text.
+MAC = IOS.parent / "mac"
+MAC_PARTS = {
+    "MarcelWindow": ("Window/Sources/MarcelWindow", ["Localizable.xcstrings"]),
+    "MarcelMac": ("App", []),
+}
 BUNDLE_AFTER = re.compile(r"\s*,\s*(?:table(?:Name)?:\s*[^,]+,\s*)?bundle:")
 
 # On a line with one of these, a literal is a name for a machine, not text for the member.
@@ -503,7 +511,8 @@ def fill(catalog: Path, dutch: dict[str, str | dict[str, str] | None]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--root", type=Path, default=IOS)
+    parser.add_argument("--root", type=Path, default=None)
+    parser.add_argument("--mac", action="store_true", help="check the Mac app's own parts instead")
     parser.add_argument("--build", type=Path, default=None, help="where the build wrote its .stringsdata")
     parser.add_argument("--sync", action="store_true", help="add newly marked texts to the catalogs first")
     parser.add_argument("--fill", nargs=2, type=Path, metavar=("CATALOG", "DUTCH_JSON"), help="write Dutch in")
@@ -511,10 +520,12 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.fill:
         fill(arguments.fill[0], json.loads(arguments.fill[1].read_text()))
         return 0
-    build = arguments.build or arguments.root / ".build"
+    root = arguments.root or (MAC if arguments.mac else IOS)
+    parts = MAC_PARTS if arguments.mac else PARTS
+    build = arguments.build or root / ".build"
     if arguments.sync:
-        sync(arguments.root, build)
-    problems = check(arguments.root, build)
+        sync(root, build, parts)
+    problems = check(root, build, parts)
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:

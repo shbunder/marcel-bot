@@ -47,9 +47,9 @@ PACKAGES := PixelKit AvatarKit MarcelCore MarcelChat MarcelWelcome MarcelWidget
 path_PixelKit      := ../PixelKit
 path_AvatarKit     := ../AvatarKit
 path_MarcelCore    := ../MarcelCore
-path_MarcelChat    := Marcel/Chat
+path_MarcelChat    := ../MarcelChat
 path_MarcelWelcome := Marcel/Welcome
-path_MarcelWidget  := Marcel/Widget
+path_MarcelWidget  := ../MarcelWidget
 # The packages whose tests compare pictures with the PNGs in their `__Snapshots__` folder.
 SNAPSHOT_PACKAGES := PixelKit AvatarKit MarcelWelcome MarcelWidget
 # The packages with a class `InDutchTests`, run in Dutch by `make test-dutch`.

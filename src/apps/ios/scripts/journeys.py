@@ -789,7 +789,7 @@ class Tester:
             self.backend = None
 
 
-def english_texts(root: str = hands.IOS) -> list[re.Pattern[str]]:
+def english_texts(root: str = os.path.dirname(hands.IOS)) -> list[re.Pattern[str]]:
     """Every English text of the app's catalogs whose Dutch is different, as a pattern; a value inside is any text."""
     patterns = []
     for catalog in glob.glob(os.path.join(root, "**", "Localizable.xcstrings"), recursive=True):
