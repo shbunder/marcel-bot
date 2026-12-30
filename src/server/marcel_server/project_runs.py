@@ -145,16 +145,21 @@ class ProjectRuns:
         try:
             for project, waiting in self.projects.old(member_id):
                 await self._write(member, project, waiting, too_old=True)
-            told = [
-                (project.id, done)
-                for project in self.projects.of(member_id)
-                for waiting in project.waiting
-                if self.on(waiting.device) and (done := await self._write(member, project, waiting)) is not None
-            ]
+            told = await self._what_is_on(member)
             if told:
                 await self._tell(member, told)
         except Exception:
             _log.exception('The waiting work of a project could not be done')
+
+    async def _what_is_on(self, member: Member) -> list[tuple[str, str]]:
+        """Do what waits for a device that is on. Gives each project something was done in, with what the member's
+        devices are to be told of it."""
+        return [
+            (project.id, done)
+            for project in self.projects.of(member.id)
+            for waiting in project.waiting
+            if self.on(waiting.device) and (done := await self._write(member, project, waiting)) is not None
+        ]
 
     async def _write(self, member: Member, project: Project, waiting: Waiting, *, too_old: bool = False) -> str | None:
         """Do what waited, or drop it as too old, and add the line of it to the project's conversation. Gives what
