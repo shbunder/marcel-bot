@@ -16,6 +16,7 @@ your question about the file is answered by itself once the Mac is back.
 | 5 | Projects with a sidekick, and work that waits for a device | Projects and the talk with a sidekick, on both | Server |
 | 6 | An avatar of your own from a description: the AI writes the recipe | The app checks, draws and offers it, for Marcel and for a sidekick | Server. Not tried with a real AI yet: the test server has no key |
 | 7 | Settings in one home each, as a list and as a file; AI accounts and levels | Settings: changed ones first, the file, and the field on top (⌘K) that finds and changes them; the model of each bot | |
+| 8 | Nothing new: the requests are there since step 6 | "Your Marcel" on the Mac: its avatar, name and tone, as on the iPhone | |
 
 Not in the first version: changing files on a Mac, tasks, flows, workers, GitHub, routines, the family's costs page, the web.
 
