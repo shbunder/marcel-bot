@@ -72,6 +72,8 @@ CANT_REACH = "Can't reach Marcel at home. Your messages are safe. Trying again."
 """What the app says while the home server is out of reach (MAR-208)."""
 NOTIFICATIONS = "Would Like to Send You Notifications"
 """What iOS's question about notifications says."""
+ASKED_AGAIN = 3
+"""How often one read of the screen answers that question before it reads the screen as it is."""
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
 """Ctrl-C and a plain kill."""
 DUTCH = ["-AppleLanguages", "(nl)", "-AppleLocale", "nl_NL"]
@@ -683,6 +685,21 @@ class Tester:
 
     # The screen
 
+    def screen(self) -> tuple[list[hands.Element], bool]:
+        """What is on screen, and whether the keyboard is up. When iOS asks whether the app may send notifications,
+        it says no first and reads what is under the question: iOS asks at a moment of its own, and a check that
+        read the screen as it was saw only the question."""
+        for _ in range(ASKED_AGAIN):
+            elements, keyboard = self.phone.screen()
+            if not any(NOTIFICATIONS in element.label for element in elements):
+                return elements, keyboard
+            no = hands.by_name(elements, "Don't Allow")
+            if no is None:
+                return elements, keyboard
+            self.phone.axe("tap", "-x", str(no.x), "-y", str(no.y))
+            self.phone.sleep(hands.LOOK_EVERY)
+        return self.phone.screen()
+
     def look_for(self, pick: hands.Pick, timeout: float) -> Optional[hands.Element]:
         """What `pick` picks from the screen, looking again until `timeout` seconds have passed. When iOS asks
         whether the app may send notifications, it says no and looks on: no journey is about notifications, and the
@@ -758,7 +775,7 @@ class Tester:
         os.makedirs(os.path.join(self.pictures, "in-dutch"), exist_ok=True)
         number = len(os.listdir(os.path.join(self.pictures, "in-dutch"))) + 1
         self.picture(os.path.join(self.pictures, "in-dutch", f"{number:02d}-{where.replace(' ', '-')}.png"))
-        elements, _ = self.phone.screen()
+        elements, _ = self.screen()
         found = english_on(elements, english_texts())
         if found:
             raise Failed(f"English on {where}: {found}.\n{self.on_screen()}")
@@ -828,7 +845,7 @@ class Tester:
             raise Failed(f"The phone told Marcel {said}, with {' or '.join(words for words in without if words in said)}.")
 
     def not_see(self, words: str) -> None:
-        elements, _ = self.phone.screen()
+        elements, _ = self.screen()
         if hands.says(elements, words) is not None:
             raise Failed(f'"{words}" is on screen and should not be.\n{self.on_screen()}')
 
@@ -890,7 +907,7 @@ class Tester:
 
     def see_once_above(self, words: str, below: str) -> None:
         """Fails unless one element says `words`, and it stands above the one that says `below`."""
-        elements, _ = self.phone.screen()
+        elements, _ = self.screen()
         found = [element for element in elements if element.says(words)]
         if len(found) != 1:
             raise Failed(f'"{words}" is on screen {len(found)} times and should be once.\n{self.on_screen()}')
@@ -900,14 +917,14 @@ class Tester:
 
     def out_of_sight(self, words: str) -> None:
         """Fails when the words are in sight: below the avatar at the top and above the bottom of the screen."""
-        elements, _ = self.phone.screen()
+        elements, _ = self.screen()
         found = hands.says(elements, words)
         if found is not None and TOP < found.y < BOTTOM:
             raise Failed(f'"{words}" is in sight and should not be yet.\n{self.on_screen()}')
 
     def in_sight(self, words: str) -> None:
         """Fails unless the words are in sight: below the avatar at the top and above the bottom of the screen."""
-        elements, _ = self.phone.screen()
+        elements, _ = self.screen()
         found = hands.says(elements, words)
         if found is None or not TOP < found.y < BOTTOM:
             raise Failed(f'"{words}" is not in sight and should be.\n{self.on_screen()}')
@@ -915,7 +932,7 @@ class Tester:
     def scroll_up_to(self, words: str, tries: int = 12) -> None:
         """Scrolls towards older messages until the words are in sight, below the avatar at the top."""
         for _ in range(tries):
-            elements, _ = self.phone.screen()
+            elements, _ = self.screen()
             found = hands.says(elements, words)
             if found is not None and found.y > TOP:
                 return
@@ -940,7 +957,7 @@ class Tester:
 
     def on_screen(self) -> str:
         try:
-            return "On screen:\n" + hands.describe(*self.phone.screen())
+            return "On screen:\n" + hands.describe(*self.screen())
         except Failed as failure:
             return f"The screen could not be read: {failure}"
 
@@ -949,7 +966,7 @@ class Tester:
 
     def rest_y(self, words: str) -> float:
         """Where the words are on screen, in points from the top: the place the list rests at."""
-        elements, _ = self.phone.screen()
+        elements, _ = self.screen()
         found = hands.says(elements, words)
         if found is None:
             raise Failed(f'"{words}" is not on screen.\n{self.on_screen()}')
@@ -963,6 +980,12 @@ class Tester:
             self.phone.axe("swipe", "--start-x", "201", "--start-y", "690", "--end-x", "201", "--end-y", "60",
                            "--duration", "0.12", "--delta", "10")
             self.phone.sleep(FLICK_SETTLES)
+            # A flick on a list that is at its end already pulls it past the end, and that opens the side chats
+            # (BAR-1). The list then rests at its end under the sheet: the sheet is closed, and that is all.
+            if hands.says(self.screen()[0], SIDE_CHATS_OPEN) is not None:
+                self.tap(SIDE_CHATS_OPEN)
+                self.gone(SIDE_CHATS_OPEN)
+                self.phone.sleep(FLICK_SETTLES)
             first = self.rest_y(words)
             self.phone.sleep(0.5)
             if self.rest_y(words) == first:
@@ -973,7 +996,7 @@ class Tester:
         """Takes the keyboard away with a downward swipe from the conversation onto it, as iOS allows. Left up, it
         covers the bottom of the list, and the drags would start on the keyboard."""
         for _ in range(3):
-            _, keyboard = self.phone.screen()
+            _, keyboard = self.screen()
             if not keyboard:
                 return
             self.phone.axe("swipe", "--start-x", "201", "--start-y", "300", "--end-x", "201", "--end-y", "800",
@@ -1820,8 +1843,12 @@ def find_then_hand_off(t: Tester) -> None:
 
 BOUNCE_NOTES = 14
 """Messages sent before the drags: the conversation is longer than the screen, so there is a bottom to drag past."""
-DRAG_UP = 300
-"""Points the finger moves up, past the bottom of the list, before it lets go."""
+DRAG_UP = 80
+"""Points the finger moves up, past the bottom of the list, before it lets go. The list follows it for about half
+of that. Short on purpose: pulled 60 points past its end, the list opens the side chats when it is let go (BAR-1),
+and this journey is about the list springing back."""
+SIDE_CHATS_OPEN = "Back to the conversation"
+"""What is on screen while the side chats sheet is up."""
 FLICK_SETTLES = 2.0
 """Seconds a flick is given to carry the list to its end."""
 RECORDER_STARTS = 1.0
@@ -1873,6 +1900,11 @@ def bounce_past_the_end(t: Tester) -> None:
             t.phone.axe("swipe", "--start-x", "201", "--start-y", "600", "--end-x", "201",
                         "--end-y", str(600 - DRAG_UP), "--duration", str(duration), "--delta", "10")
             t.phone.sleep(SETTLE)
+        # The drag is shorter than the pull that opens the side chats: with them open, the frames would show a sheet
+        # and say nothing of the list.
+        if hands.says(t.screen()[0], SIDE_CHATS_OPEN) is not None:
+            raise Failed(f"{label}: the drag opened the side chats, so the list's spring back was not seen.\n"
+                         f"{t.on_screen()}")
         after = t.rest_y(last)
         if after != before:
             raise Failed(f"{label}: the list rests at {after:g} after the drag, not at {before:g} as before it.\n"
@@ -2017,7 +2049,7 @@ def sign_in_with_a_code(t: Tester) -> None:
     shown: list[str] = []
 
     def a_code() -> bool:
-        elements, _ = t.phone.screen()
+        elements, _ = t.screen()
         code = code_on([element.label for element in elements])
         if code is not None:
             shown.append(code)
@@ -2084,7 +2116,7 @@ def open_the_project(t: Tester) -> None:
 
 
 def times_on_screen(t: Tester, words: str) -> int:
-    elements, _ = t.phone.screen()
+    elements, _ = t.screen()
     return sum(1 for element in elements if element.kind == "StaticText" and element.says(words))
 
 
