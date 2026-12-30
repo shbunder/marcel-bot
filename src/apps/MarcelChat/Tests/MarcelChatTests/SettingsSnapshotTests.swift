@@ -108,6 +108,49 @@ final class SettingsSnapshotTests: XCTestCase {
                         named: "SettingsUnderASetting", variants: [.light, .dark], padding: 0)
     }
 
+    // MARK: The family's settings
+
+    private func parent() async -> SettingsModel {
+        let model = SettingsModel(client: DemoSettings(parent: true))
+        await model.reload()
+        await model.open(SettingsModel.mine)
+        await model.open(SettingsModel.family)
+        return model
+    }
+
+    /// For the owner and parents: each AI account under its name, then each member's settings together, in the
+    /// server's order; an account can be taken away, and a new one made.
+    func testTheFamilysSettings() async {
+        let model = await parent()
+        Snapshot.assert(Screen { SettingsOfAProjectContent(file: SettingsModel.family, model: model, back: {}) },
+                        named: "SettingsFamily", variants: [.light, .dark], padding: 0)
+        // A parent has a row for it under their own settings; another member has none.
+        Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, back: {}) },
+                        named: "SettingsListOfAParent", variants: [.light], padding: 0)
+        let member = await demo()
+        XCTAssertFalse(member.files.contains(SettingsModel.family))
+    }
+
+    func testANewAccount() async {
+        let model = await parent()
+        Snapshot.assert(Screen { FamilySettingsContent(model: model, adding: true) }, named: "SettingsFamilyNewAccount",
+                        variants: [.light, .dark], padding: 0)
+    }
+
+    /// The question before an account is taken away names who uses it now: by name where the server gives names,
+    /// else by how many.
+    func testTheQuestionBeforeAnAccountGoesSaysWhoUsesItNow() {
+        XCTAssertEqual(FamilyWords.asks("work"), "Take the account “work” away?")
+        XCTAssertEqual(FamilyWords.whoUses(SettingsModel.Users(names: [], count: 0)), "No member uses this account now.")
+        XCTAssertEqual(FamilyWords.whoUses(SettingsModel.Users(names: ["Ann"], count: 1)), "Ann uses this account now.")
+        XCTAssertEqual(FamilyWords.whoUses(SettingsModel.Users(names: ["Ann", "Ben"], count: 2)),
+                       "Ann and Ben use this account now.")
+        XCTAssertEqual(FamilyWords.whoUses(SettingsModel.Users(names: [], count: 1)), "1 member uses this account now.")
+        XCTAssertEqual(FamilyWords.whoUses(SettingsModel.Users(names: [], count: 3)), "3 members use this account now.")
+        // Names for some only: counted, never a list that leaves somebody out.
+        XCTAssertEqual(FamilyWords.whoUses(SettingsModel.Users(names: ["Ann"], count: 2)), "2 members use this account now.")
+    }
+
     /// "Your Marcel" has a row for the settings when the app can show them.
     func testYourMarcelHasARowForTheSettings() {
         let juno = Assistant(name: "Juno", tone: "warm", avatar: "axolotl")

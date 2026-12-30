@@ -333,6 +333,20 @@ final class WindowSnapshotTests: XCTestCase {
         Snapshot.assert(page, named: "SettingsFileMistakes", size: CGSize(width: 576, height: 740), variants: [.light])
     }
 
+    /// For the owner and parents the page goes on with the family's settings: the AI accounts, and each member's.
+    func testTheSettingsOfAParentGoOnWithTheFamilys() async throws {
+        let settings = SettingsModel(client: DemoSettings(parent: true))
+        await settings.reload()
+        await settings.open(SettingsModel.mine)
+        await settings.open(SettingsModel.family)
+        let page = OnASheet {
+            SettingsPageContent(settings: settings)
+                .padding(28)
+                .frame(width: 520, alignment: .leading)
+        }
+        Snapshot.assert(page, named: "SettingsOfAParent", size: CGSize(width: 576, height: 2100))
+    }
+
     /// Somebody saved the file meanwhile: what the member typed stays, what was saved stands under it, and two
     /// buttons say what becomes of both.
     func testAFileThatWasSavedMeanwhileKeepsWhatWasTyped() async throws {
