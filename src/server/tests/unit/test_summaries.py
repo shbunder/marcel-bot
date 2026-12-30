@@ -105,7 +105,7 @@ class StandIn:
         self.answered: list[list[ModelMessage]] = []
 
     def __call__(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions == SUMMARY_INSTRUCTIONS:
+        if (info.instructions or '').startswith(SUMMARY_INSTRUCTIONS):
             self.summaries.append(messages)
             return ModelResponse(parts=[TextPart(SUMMARY)])
         self.answered.append(messages)
@@ -741,7 +741,9 @@ def test_the_apps_turns_continue_from_the_summary_and_the_app_shows_every_messag
             marcel.say('ann', text)
         shown = marcel.client.get('/conversation', headers={'Authorization': 'Bearer ann-app-token'}).json()
 
-    summaries = [sent for instructions, sent in marcel.model.sent if instructions == SUMMARY_INSTRUCTIONS]
+    summaries = [
+        sent for instructions, sent in marcel.model.sent if (instructions or '').startswith(SUMMARY_INSTRUCTIONS)
+    ]
     answered = [sent for instructions, sent in marcel.model.sent if instructions != SUMMARY_INSTRUCTIONS]
     assert len(summaries) == 1
     assert len(answered) == 3
@@ -762,7 +764,9 @@ def _summarised_once_then(marcel: AppDriver) -> None:
 
 
 def _summaries_and_answers(marcel: AppDriver) -> tuple[list[list[ModelMessage]], list[list[ModelMessage]]]:
-    summaries = [sent for instructions, sent in marcel.model.sent if instructions == SUMMARY_INSTRUCTIONS]
+    summaries = [
+        sent for instructions, sent in marcel.model.sent if (instructions or '').startswith(SUMMARY_INSTRUCTIONS)
+    ]
     answered = [sent for instructions, sent in marcel.model.sent if instructions != SUMMARY_INSTRUCTIONS]
     return summaries, answered
 

@@ -10,6 +10,7 @@ leaves this computer, and there is no key.
 
 import json
 import warnings
+import zlib
 from collections.abc import Iterator
 from typing import Any
 
@@ -17,10 +18,13 @@ import httpx2
 import pytest
 from anthropic import AsyncAnthropic
 from pydantic_ai import models
+from pydantic_ai.capabilities import Toolset
 from pydantic_ai.models.anthropic import AnthropicModel, AnthropicStaleThinkingBlockWarning
 from pydantic_ai.providers.anthropic import AnthropicProvider
+from pydantic_ai.toolsets import FunctionToolset
 
 from marcel_server import config
+from marcel_server.agent import MemberDeps
 from marcel_server.config import Settings
 from tests.support.app_driver import AppDriver, events_in, start_marcel
 
@@ -60,8 +64,10 @@ class Claude:
 
 
 def _signature(asked: dict[str, Any]) -> str:
-    """What a thought of this request is bound to: the instructions it was made under."""
-    return f'bound-to-{hash(json.dumps(asked.get("system"), sort_keys=True)) & 0xFFFFFF:06x}'
+    """What a thought of this request is bound to: the instructions and the tools it was made under. Not what was said
+    before it: the server never changes that."""
+    before = json.dumps([asked.get('system'), asked.get('tools')], sort_keys=True)
+    return f'bound-to-{zlib.crc32(before.encode()):08x}'
 
 
 def _thoughts(asked: dict[str, Any]) -> list[dict[str, Any]]:
@@ -111,51 +117,73 @@ def _said(marcel: AppDriver, text: str) -> tuple[str, list[str]]:
     return words, [str(event['type']) for event in events]
 
 
+def _renamed(marcel: AppDriver) -> None:
+    changed = marcel.client.patch(
+        '/settings/mine', json={'version': 1, 'changes': {'marcel.name': 'Otto'}}, headers=ANN
+    )
+    assert changed.status_code == 200, changed.text
+
+
 @pytest.fixture(params=sorted(config.LEVEL_MODELS['anthropic'].values()))
-def with_claude(request: pytest.FixtureRequest) -> Iterator[tuple[AppDriver, Claude]]:
-    """Marcel on one of the Claude models a family gets when it names none, with the stand-in address behind it."""
+def with_claude(request: pytest.FixtureRequest) -> Iterator[tuple[AppDriver, Claude, FunctionToolset[MemberDeps]]]:
+    """Marcel on one of the Claude models a family gets when it names none, with the stand-in address behind it, and
+    the tools of a connection, to which a test adds one."""
     claude = Claude()
     client = AsyncAnthropic(api_key='not-a-real-key', http_client=claude.client(), max_retries=0)
     name = str(request.param).partition(':')[2]
     model = AnthropicModel(name, provider=AnthropicProvider(anthropic_client=client))
+    connection = FunctionToolset[MemberDeps]()
     with (
-        start_marcel(Settings()) as marcel,
+        start_marcel(Settings(), connections=[Toolset(connection)]) as marcel,
         marcel.agent.override(model=model),
         models.override_allow_model_requests(True),
         warnings.catch_warnings(),
     ):
         # The library says aloud that it asked again. That is what is wanted here.
         warnings.simplefilter('ignore', AnthropicStaleThinkingBlockWarning)
-        yield marcel, claude
+        yield marcel, claude, connection
 
 
-def test_a_member_who_renames_their_assistant_gets_one_answer_and_no_error(
-    with_claude: tuple[AppDriver, Claude],
+def _gets_a_tool_more(connection: FunctionToolset[MemberDeps]) -> None:
+    """As after a restart with a newer Marcel, or a connection service that can do one thing more: the tools Claude is
+    offered are no longer those its earlier thought was made under."""
+
+    @connection.tool_plain
+    def water_the_plants() -> str:
+        """Water the plants."""
+        return 'watered'
+
+
+def test_a_thought_that_no_longer_fits_is_dropped_and_the_member_gets_one_answer_and_no_error(
+    with_claude: tuple[AppDriver, Claude, FunctionToolset[MemberDeps]],
 ) -> None:
-    marcel, claude = with_claude
+    marcel, claude, connection = with_claude
     assert _said(marcel, 'What is for dinner?')[0] == 'Answer 1.'
     assert claude.answers == [200]
 
-    renamed = marcel.client.patch('/settings/mine', json={'version': 1, 'changes': {'marcel.name': 'Otto'}}, headers=ANN)
-    assert renamed.status_code == 200, renamed.text
+    _gets_a_tool_more(connection)
     words, kinds = _said(marcel, 'And dessert?')
 
     # Claude refused the thought of the first answer, and was asked once more, to drop it.
     assert claude.answers == [200, 400, 200]
     _, refused, again = claude.requests
-    assert 'Otto' in json.dumps(refused['system'])
+    assert 'water_the_plants' in [tool['name'] for tool in refused['tools']]
     assert len(_thoughts(refused)) == 1
     assert not _drops_what_is_stale(refused)
     assert again['thinking']['block_binding'] == {'prefix_mismatch_behavior': 'drop_block'}
-    assert again['messages'] == refused['messages']
-    assert again['system'] == refused['system']
+    assert (again['messages'], again['system'], again['tools']) == (
+        refused['messages'],
+        refused['system'],
+        refused['tools'],
+    )
     # Ann saw nothing of it: one answer, ended as any other.
     assert words == 'Answer 2.'
     assert 'RUN_ERROR' not in kinds
     assert kinds[-1] == 'RUN_FINISHED'
     assert kinds.count('TEXT_MESSAGE_START') == 1
     shown = marcel.client.get('/conversation', headers=ANN).json()
-    assert [(message['role'], message['content']) for message in shown['messages']] == [
+    said = [(message['role'], message['content']) for message in shown['messages'] if message['role'] != 'reasoning']
+    assert said == [
         ('user', 'What is for dinner?'),
         ('assistant', 'Answer 1.'),
         ('user', 'And dessert?'),
@@ -163,10 +191,12 @@ def test_a_member_who_renames_their_assistant_gets_one_answer_and_no_error(
     ]
 
 
-def test_every_message_after_it_is_answered_at_the_first_try(with_claude: tuple[AppDriver, Claude]) -> None:
-    marcel, claude = with_claude
+def test_every_message_after_it_is_answered_at_the_first_try(
+    with_claude: tuple[AppDriver, Claude, FunctionToolset[MemberDeps]],
+) -> None:
+    marcel, claude, connection = with_claude
     _said(marcel, 'What is for dinner?')
-    marcel.client.patch('/settings/mine', json={'version': 1, 'changes': {'marcel.name': 'Otto'}}, headers=ANN)
+    _gets_a_tool_more(connection)
     _said(marcel, 'And dessert?')
 
     words, kinds = _said(marcel, 'And to drink?')
@@ -178,13 +208,30 @@ def test_every_message_after_it_is_answered_at_the_first_try(with_claude: tuple[
     assert 'RUN_ERROR' not in kinds
 
 
-def test_without_a_change_no_thought_is_refused_and_nothing_is_dropped(with_claude: tuple[AppDriver, Claude]) -> None:
-    marcel, claude = with_claude
+def test_a_member_who_renames_their_assistant_gets_one_answer_and_no_error(
+    with_claude: tuple[AppDriver, Claude, FunctionToolset[MemberDeps]],
+) -> None:
+    marcel, claude, _ = with_claude
     _said(marcel, 'What is for dinner?')
 
-    words, _ = _said(marcel, 'And dessert?')
+    _renamed(marcel)
+    words, kinds = _said(marcel, 'And dessert?')
 
-    assert claude.answers == [200, 200]
     assert words == 'Answer 2.'
-    assert len(_thoughts(claude.requests[-1])) == 1
-    assert not _drops_what_is_stale(claude.requests[-1])
+    assert 'RUN_ERROR' not in kinds
+    assert kinds.count('TEXT_MESSAGE_START') == 1
+    first, second, *again = claude.requests
+    assert 'Your name is Otto.' in json.dumps(second['messages'][-1])
+    assert len(_thoughts(second)) == 1
+    if 'haiku' in first['model']:
+        # Haiku is told a newer word in a frame of the server's own, and what that frame means is said once in the
+        # instructions, from the first newer word on. That is a change before the thought, so it is dropped once.
+        assert claude.answers == [200, 400, 200]
+        assert second['system'] != first['system']
+        assert _drops_what_is_stale(again[0])
+    else:
+        # The new name is told after the thought, as a newer word on the same thing: what stood before the thought
+        # is byte for byte what it was, so Claude has nothing to refuse, and reads from its cache as before.
+        assert claude.answers == [200, 200]
+        assert (second['system'], second['tools']) == (first['system'], first['tools'])
+        assert not _drops_what_is_stale(second)

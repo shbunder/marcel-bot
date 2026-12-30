@@ -478,7 +478,7 @@ def _summarising(first: str, *after: Step, sent: int = 270_000) -> tuple[Functio
     summaries: list[str] = []
 
     def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions == SUMMARY_INSTRUCTIONS:
+        if (info.instructions or '').startswith(SUMMARY_INSTRUCTIONS):
             summaries.append('written')
             return ModelResponse(parts=[TextPart('## People\nnone')])
         step = queue.pop(0) if queue else 'Done.'
