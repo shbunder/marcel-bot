@@ -554,6 +554,7 @@ def start_marcel(
             get_the_app=settings.get_the_app,
             public_url=settings.public_url,
             devices_seen=family.path.with_name('devices-seen.json'),
+            devices_offers=family.path.with_name('devices-offers.json'),
             cut_off_shown_within=CUT_OFF_SHOWN_WITHIN,
             # A test looks itself, with `look_at_the_cut_offs`.
             look_at_cut_offs_every=None,

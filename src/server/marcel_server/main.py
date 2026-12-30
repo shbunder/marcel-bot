@@ -231,6 +231,7 @@ def assemble(
             get_the_app=settings.get_the_app,
             public_url=settings.public_url,
             devices_seen=data / DEVICES_SEEN,
+            devices_offers=data / DEVICES_OFFERS,
         ),
         family=family,
         proofs=proofs,
@@ -244,6 +245,9 @@ def assemble(
 CONNECTIONS_KEPT = 'connections-kept.json'
 """The connection service's groups and tools as last read, for a start while it is out of reach (MAR-171)."""
 
+
+DEVICES_OFFERS = 'devices-offers.json'
+"""What each device last offered over its link, for the list of a member's devices while it is off."""
 
 DEVICES_SEEN = 'devices-seen.json'
 """When each device last asked the server something, for the list of a member's devices."""

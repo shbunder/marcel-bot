@@ -61,7 +61,7 @@ check-all: check other-provider mutation  ## Everything. Run before calling a st
 # connections then. Without it a stop would wait for every open phone to hang up.
 run:  ## Start marcel-server on this machine: make run PORT=<port> (needs ANTHROPIC_API_KEY and a data folder with family.json)
 	@test -n "$(PORT)" || { echo "Say which port: make run PORT=<port>"; exit 1; }
-	uv run uvicorn marcel_server.main:build --factory --host 127.0.0.1 --port $(PORT) --timeout-graceful-shutdown 5
+	uv run uvicorn marcel_server.main:build --factory --host 127.0.0.1 --port $(PORT) --timeout-graceful-shutdown 5 --ws-ping-interval 20 --ws-ping-timeout 20 --ws-max-size 2097152
 
 # From the repo root: make install-server EDITION=test. The edition's file says everything (src/editions/).
 install-service:  ## Install the server on this computer as a service of your own user [OWNER="Ann"]

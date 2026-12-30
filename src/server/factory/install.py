@@ -44,7 +44,7 @@ BACKUP_AT = (3, 30)
 _PARTS = ('marcel_server', 'pyproject.toml', 'uv.lock', '.python-version', 'data-form')
 _SERVE = (
     'exec .venv/bin/uvicorn marcel_server.main:build --factory --host "${MARCEL_HOST:-127.0.0.1}" '
-    '--port {port} --timeout-graceful-shutdown 5'
+    '--port {port} --timeout-graceful-shutdown 5 --ws-ping-interval 20 --ws-ping-timeout 20 --ws-max-size 2097152'
 )
 _PROGRAMS = {
     'serve': _SERVE,

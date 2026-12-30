@@ -256,7 +256,7 @@ def test_the_program_reads_the_editions_settings_and_then_this_computers_secrets
         'set +a\n'
         f'cd "{program}/versions/1a2b3c4d-1" || exit 1\n'
         'exec .venv/bin/uvicorn marcel_server.main:build --factory --host "${MARCEL_HOST:-127.0.0.1}" '
-        '--port 7521 --timeout-graceful-shutdown 5\n'
+        '--port 7521 --timeout-graceful-shutdown 5 --ws-ping-interval 20 --ws-ping-timeout 20 --ws-max-size 2097152\n'
     )
     assert mode(serve) == 0o755
     assert (

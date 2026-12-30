@@ -206,11 +206,15 @@ class Seen:
             self._write()
 
     def _write(self) -> None:
-        if self._file is None:
-            return
-        fresh = self._file.with_name(f'{self._file.name}.new')
-        fresh.unlink(missing_ok=True)
-        # Closed to everyone but Marcel from the moment it exists, as the family file is.
-        with os.fdopen(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as file:
-            json.dump({device: at.isoformat() for device, at in self._kept.items()}, file)
-        fresh.replace(self._file)
+        if self._file is not None:
+            keep_closed(self._file, {device: at.isoformat() for device, at in self._kept.items()})
+
+
+def keep_closed(file: Path, kept: object) -> None:
+    """Write this as JSON in a file only Marcel reads, whole or not at all."""
+    fresh = file.with_name(f'{file.name}.new')
+    fresh.unlink(missing_ok=True)
+    # Closed to everyone but Marcel from the moment it exists, as the family file is.
+    with os.fdopen(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as written:
+        json.dump(kept, written)
+    fresh.replace(file)
