@@ -16,9 +16,10 @@ Every next device is let in by a device that is signed in already. This is OAuth
 
 1. The new device asks `POST /device_authorization` (open, a form) with `client_id=marcel-app`, `device_name` and
    `device_kind`. It gets `device_code` (secret), `user_code` (like `WDJB-MJHT`), `verification_uri_complete`,
-   `expires_in` (600) and `interval` (3).
+   `expires_in` (600) and `interval` (3). The server builds the address from its own public one.
 2. It shows `verification_uri_complete` as a QR code, with the `user_code` under it.
-3. The signed-in device scans it and asks `GET /sign-in-requests/{user_code}`: `{"device": {"name", "kind"}, "asked_at"}`.
+3. The member scans it inside the app of a signed-in device. That app takes only the `user_code` from it and asks its own
+   server, never the address in the QR code. The code can also be typed. It asks `GET /sign-in-requests/{user_code}`: `{"device": {"name", "kind"}, "asked_at"}`.
    It shows that name and the code, and asks "Is this you?".
 4. `POST /sign-in-requests/{user_code}` with `{"approve": true}` or `false`: `204`.
 5. The new device asks `POST /token` (open, a form) every `interval` seconds, with `client_id`, `device_code` and
@@ -32,15 +33,21 @@ A code works once. Ten wrong codes from one device in ten minutes close steps 3 
 
 | Request | Answer |
 |---|---|
-| `GET /devices` | `{"devices": [{"id", "name", "kind", "on", "seen_at", "this_one", "offers": ["folders"]}]}`, the member's own |
+| `GET /devices` | `{"devices": [{"id", "name", "kind", "on", "seen_at", "this_one", "offers": ["list_files", "list_folders"]}]}`, the member's own. `offers`: the names of the tools of the device's last `tools/list`, sorted, also while it is off |
 | `DELETE /devices/{id}` | Signs it out: its token stops and its link closes. `204` |
 
 ## The link: what a device can do
 
-A signed-in device opens a WebSocket at `/devices/link`. Over it the **device is an MCP server and Marcel's server is the
+A signed-in device opens a WebSocket at `/devices/link`, with the same `Authorization` header as every request. Over it the **device is an MCP server and Marcel's server is the
 client**: each text frame is one JSON-RPC message of MCP. So a device names its tools itself, and a new kind of
 device needs no new contract. The device opens the link again after 1, 2, 4 and at most 30 seconds. A second link of the
-same device closes the first. A device is `on` while its link is open; the server pings every 20 seconds.
+same device closes the first. A device is `on` while its link is open.
+
+- **Still there?** The server sends a WebSocket ping frame every 20 seconds. Without a pong within 20 seconds it closes the
+  link and the device is off.
+- **Not signed in.** With a token the server does not know, the WebSocket is not opened: the answer is `401`. When a
+  device is signed out while its link is open, the link closes with code `4401`. After either the app does not try again
+  but asks the member to sign in.
 
 | Tool | Offered by | Arguments | Result (`structuredContent`) |
 |---|---|---|---|
