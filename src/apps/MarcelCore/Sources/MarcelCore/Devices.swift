@@ -55,6 +55,8 @@ public struct BackendDevices: DevicesClient {
                 var kind: String
                 var seen_at: String?
                 var this_one: Bool?
+                var on: Bool?
+                var offers: [String]?
             }
             var devices: [Device]
         }
@@ -63,7 +65,7 @@ public struct BackendDevices: DevicesClient {
         }
         return listed.devices.map {
             SignedInDevice(id: $0.id, name: $0.name, kind: $0.kind, seenAt: ServerTime.date($0.seen_at),
-                           thisOne: $0.this_one ?? false)
+                           thisOne: $0.this_one ?? false, on: $0.on ?? false, offers: $0.offers ?? [])
         }
     }
 

@@ -1,0 +1,90 @@
+# MarcelLink
+
+What a device lends its member's Marcel, and the link the server asks it over. The rules are in
+`docs/contract.md`, under "The link".
+
+It has two parts.
+
+- **`LentFolders`** reads the folders a member lent on a Mac, and refuses everything else. It uses nothing from
+  outside, so the part that guards the member's files is small.
+- **`MarcelLink`** keeps the link to the server open and answers over it. It speaks MCP (the Model Context
+  Protocol), an open standard for offering tools to an AI, with the official MCP Swift SDK.
+
+## What a device lends
+
+| Device | What | When |
+|---|---|---|
+| Mac | The folders its member lent: listing, reading and searching, never writing | While the app is open |
+| iPhone | Where it is | While the app is open, and only after the member turned it on in Marcel |
+
+A device tells the server only about what its member lent. A Mac with no lent folder offers nothing, and neither
+does an iPhone whose member did not turn its place on. So the list of devices says of each one what is true now.
+
+## What a lent folder never gives
+
+The Mac checks every request itself, whatever the server asks.
+
+- Nothing outside the folder, also not through a link inside it. This is checked on the file that was really
+  opened, not on its name before opening.
+- No file that holds secrets. The contract names `.env*`, private keys, `.ssh` and `.git/config`. The Mac also
+  refuses these, because they are of the same kind:
+  - the folders `.gnupg`, `.aws`, `.kube`, `.docker` and `Keychains`;
+  - the files `.netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `.pgpass` and `.htpasswd`;
+  - files that end in `.pem`, `.key`, `.p12`, `.pfx`, `.p8`, `.ppk`, `.jks`, `.keystore` or `.kdbx`;
+  - everything in the `Library` folder of somebody's home, where apps keep their own sign-ins;
+  - any file that starts as a private key, under whatever name.
+- Names are compared without capitals, so `.ENV` and `ID_RSA` are refused like `.env` and `id_rsa`.
+- A secret file's **name** shows in the list of its folder. Its content is never read, and a search never finds a
+  line of it.
+- A file that is only in iCloud is not fetched. The answer says it is not on this Mac.
+- A folder that is itself a place of secrets, such as `.ssh`, cannot be lent at all.
+
+A folder that was taken back is gone at once, also for a request that is under way. A Mac that is signed out takes
+every folder back: whoever signs in next lends their own.
+
+## What it brings from outside
+
+Only `MarcelLink` uses code from outside, and no other package of the apps may. Every version is written down in
+`Package.resolved`, here and beside each Xcode project, and the build takes no other
+(`-disableAutomaticPackageResolution`). A test holds the files to each other
+(`../mac/scripts/test_project.py`).
+
+Five packages end up in the app:
+
+| Package | Version | Licence | What it is for |
+|---|---|---|---|
+| [swift-sdk](https://github.com/modelcontextprotocol/swift-sdk) (the MCP Swift SDK) | 1.0.0 | Apache-2.0, with older parts still under MIT | Speaks MCP |
+| [swift-system](https://github.com/apple/swift-system) | 1.9.1 | Apache-2.0 | Used by the SDK |
+| [swift-log](https://github.com/apple/swift-log) | 1.18.0 | Apache-2.0 | Used by the SDK |
+| [swift-crypto](https://github.com/apple/swift-crypto) | 5.4.0 | Apache-2.0 | Used by the SDK |
+| [yams](https://github.com/jpsim/Yams) | 6.4.1 | MIT | Used by the SDK |
+
+Four more are fetched when the app is built, because the SDK's own examples and tests name them. They are **not**
+built into the app:
+
+| Package | Version | Licence |
+|---|---|---|
+| [swift-nio](https://github.com/apple/swift-nio) | 2.106.1 | Apache-2.0 |
+| [swift-collections](https://github.com/apple/swift-collections) | 1.7.8 | Apache-2.0 |
+| [swift-atomics](https://github.com/apple/swift-atomics) | 1.3.1 | Apache-2.0 |
+| [swift-asn1](https://github.com/apple/swift-asn1) | 1.8.1 | Apache-2.0 |
+
+The first build fetches these from GitHub, so it needs the internet once.
+
+### Taking a newer version
+
+1. Change the version in `Package.swift`.
+2. Run `swift package resolve` in this folder.
+3. Copy `Package.resolved` to `../mac/MarcelMac.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/` and run
+   `swift package resolve` in `../mac/Window`.
+4. Change the versions in the two tables above.
+5. Run `make check-apps EDITION=test` from the top of the repository.
+
+## Tests
+
+```
+swift test
+```
+
+They run on this Mac, with no simulator and no real server: a test plays the server over a real WebSocket. The
+search over 100,000 files takes about half a minute.

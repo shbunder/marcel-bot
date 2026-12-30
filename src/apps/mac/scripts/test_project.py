@@ -6,6 +6,7 @@ Reads the names the way Xcode does, with the helpers of the iPhone app's own tes
 
 from __future__ import annotations
 
+import json
 import plistlib
 import sys
 import unittest
@@ -116,15 +117,54 @@ class NoEditionIsWrittenInTheProject(unittest.TestCase):
                     self.assertNotIn(value, text, (file.name, value))
 
 
+class WhatComesFromOutside(unittest.TestCase):
+    """The link uses the MCP Swift SDK (../MarcelLink/README.md). Which version of it, and of everything it brings,
+    is written down once and is the same wherever the app or a test is built."""
+
+    LINK = MAC.parent / 'MarcelLink'
+
+    def pins(self, file):
+        return {pin['identity']: pin['state'] for pin in json.loads(file.read_text())['pins']}
+
+    def test_the_app_and_its_tests_are_built_at_the_versions_the_link_wrote_down(self):
+        written = self.pins(self.LINK / 'Package.resolved')
+        self.assertEqual(written['swift-sdk']['version'], '1.0.0')
+        beside_the_project = MAC / 'MarcelMac.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved'
+        for file in (beside_the_project, MAC / 'Window/Package.resolved'):
+            self.assertEqual(self.pins(file), written, file)
+
+    def test_the_sdk_is_asked_for_at_one_exact_version_and_only_by_the_link(self):
+        self.assertIn('swift-sdk.git", exact: "1.0.0")', (self.LINK / 'Package.swift').read_text())
+        for manifest in MAC.parent.rglob('Package.swift'):
+            if '.build' in manifest.parts or manifest.parent == self.LINK:
+                continue
+            self.assertNotIn('https://', manifest.read_text(), manifest)
+
+    def test_the_build_takes_no_other_version_than_the_ones_written_down(self):
+        self.assertIn('-disableAutomaticPackageResolution', (MAC / 'Makefile').read_text())
+
+    def test_the_readme_names_every_package_that_ends_up_in_the_app(self):
+        readme = (self.LINK / 'README.md').read_text()
+        for identity, state in self.pins(self.LINK / 'Package.resolved').items():
+            self.assertIn(identity, readme.lower(), identity)
+            self.assertIn(state['version'], readme, identity)
+
+
 class WhatTheAppMayDoOnThisMac(unittest.TestCase):
-    def test_macos_keeps_it_in_its_own_folder_and_it_may_only_reach_the_network(self):
-        """Every further permission is a decision: it is added here when it is built, never by the way."""
+    def test_macos_keeps_it_in_its_own_folder_and_it_may_only_reach_the_network_and_read_what_the_member_lent(self):
+        """Every further permission is a decision: it is added here when it is built, never by the way.
+
+        Lent folders (step 4) added one: folders the member chose in the system's folder window, read only. macOS
+        writes it as two lines, the second to find such a folder again after the app opens again. Never the line
+        that also lets it write (`user-selected.read-write`)."""
         for configuration in (0, 1):
             resolved = settings('test', configuration)
             with open(MAC / resolved['CODE_SIGN_ENTITLEMENTS'], 'rb') as file:
                 entitlements = plistlib.load(file)
             self.assertEqual(entitlements, {'com.apple.security.app-sandbox': True,
-                                            'com.apple.security.network.client': True})
+                                            'com.apple.security.network.client': True,
+                                            'com.apple.security.files.user-selected.read-only': True,
+                                            'com.apple.security.files.bookmarks.app-scope': True})
             self.assertEqual(resolved['ENABLE_HARDENED_RUNTIME'], 'YES')
 
     def test_the_app_that_is_installed_lets_no_other_program_look_inside_it(self):

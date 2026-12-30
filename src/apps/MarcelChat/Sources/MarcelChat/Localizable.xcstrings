@@ -828,6 +828,26 @@
         }
       }
     },
+    "Lends folders, read only. Marcel can reach it now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leent mappen uit, alleen lezen. Marcel kan het nu bereiken."
+          }
+        }
+      }
+    },
+    "Lends folders, read only. Marcel cannot reach it now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leent mappen uit, alleen lezen. Marcel kan het nu niet bereiken."
+          }
+        }
+      }
+    },
     "Let a new device in": {
       "localizations": {
         "nl": {
@@ -1336,6 +1356,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "De naam bewaren"
+          }
+        }
+      }
+    },
+    "Says where it is, while its app is open. Marcel cannot reach it now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zegt waar het is, zolang de app open is. Marcel kan het nu niet bereiken."
+          }
+        }
+      }
+    },
+    "Says where it is. Marcel can reach it now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zegt waar het is. Marcel kan het nu bereiken."
           }
         }
       }

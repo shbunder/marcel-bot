@@ -43,8 +43,8 @@ public enum Secrets {
 
     /// Whether the start of a file is a private key, under whatever name: `-----BEGIN … PRIVATE KEY-----`.
     public static func isPrivateKey(start: Data) -> Bool {
-        guard let begin = start.range(of: Data("-----BEGIN ".utf8)) else { return false }
+        guard let begin = start.range(of: Data("-----BEGIN ".utf8)) else { return false } // not shown: a key's start
         let after = start[begin.upperBound...].prefix(64)
-        return after.range(of: Data("PRIVATE KEY-----".utf8)) != nil
+        return after.range(of: Data("PRIVATE KEY-----".utf8)) != nil // not shown: a key's start
     }
 }

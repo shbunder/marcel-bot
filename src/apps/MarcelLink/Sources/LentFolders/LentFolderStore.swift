@@ -164,6 +164,18 @@ public final class LentFolderStore: @unchecked Sendable {
         if taken { changed?() }
     }
 
+    /// Takes every folder back: the Mac is signed out, and lends nothing to whoever signs in next.
+    public func takeAllBack() {
+        let taken: Bool = lock.withLock {
+            guard !all.isEmpty else { return false }
+            for folder in all { folder.url?.stopAccessingSecurityScopedResource() }
+            all = []
+            save()
+            return true
+        }
+        if taken { changed?() }
+    }
+
     /// Looks again for the folders that could not be found: when the page opens, and when the app comes to the front.
     public func lookAgain() {
         lock.withLock { findMissing() }

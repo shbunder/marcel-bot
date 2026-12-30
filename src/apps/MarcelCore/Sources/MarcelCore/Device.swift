@@ -54,13 +54,36 @@ public struct SignedInDevice: Equatable, Sendable, Identifiable {
     public var seenAt: Date?
     /// The device that asked for the list.
     public var thisOne: Bool
+    /// Whether its link is open: the member's Marcel can ask it something now.
+    public var on: Bool
+    /// The names of the tools it offered last, also while it is off (docs/contract.md, "The link").
+    public var offers: [String]
 
-    public init(id: String, name: String, kind: String, seenAt: Date? = nil, thisOne: Bool = false) {
+    public init(id: String, name: String, kind: String, seenAt: Date? = nil, thisOne: Bool = false, on: Bool = false,
+                offers: [String] = []) {
         self.id = id
         self.name = name
         self.kind = kind
         self.seenAt = seenAt
         self.thisOne = thisOne
+        self.on = on
+        self.offers = offers
+    }
+
+    /// What a device lends its member's Marcel, by the tools it offers.
+    public enum Lends: Equatable, Sendable {
+        /// A Mac's folders, read only.
+        case folders
+        /// Where a phone is.
+        case place
+    }
+
+    /// Nil for a device that lends nothing, or only what this version does not know.
+    public var lends: Lends? {
+        let folders: Set = ["list_folders", "list_files", "read_file", "search_files"] // not shown: names of tools
+        if !folders.isDisjoint(with: offers) { return .folders }
+        if offers.contains("where_am_i") { return .place } // not shown: a name of a tool
+        return nil
     }
 }
 

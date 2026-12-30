@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Cannot be found now: it was moved or deleted, or its disk is not connected. It was at %@.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu niet te vinden: de map is verplaatst of verwijderd, of haar schijf is niet aangesloten. Ze stond in %@."
+          }
+        }
+      }
+    },
     "Connect": {
       "localizations": {
         "nl": {
@@ -51,12 +61,82 @@
         }
       }
     },
+    "Lend a folder…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een map uitlenen…"
+          }
+        }
+      }
+    },
+    "Lent folders": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitgeleende mappen"
+          }
+        }
+      }
+    },
+    "Marcel can reach this Mac now, for as long as this app is open.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel kan deze Mac nu bereiken, zolang deze app open is."
+          }
+        }
+      }
+    },
+    "Marcel can read what is in these folders, and nothing else on this Mac. Read only: it cannot change, add or delete anything. It never reads files that hold secrets, such as passwords and keys.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel kan lezen wat in deze mappen staat, en niets anders op deze Mac. Alleen lezen: Marcel kan niets wijzigen, toevoegen of verwijderen. Bestanden met geheimen, zoals wachtwoorden en sleutels, leest Marcel nooit."
+          }
+        }
+      }
+    },
+    "Marcel cannot reach this Mac now. This app keeps trying.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel kan deze Mac nu niet bereiken. Deze app blijft het proberen."
+          }
+        }
+      }
+    },
+    "Marcel reaches this Mac through another open copy of this app. Close that one, then open this app again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel bereikt deze Mac via een andere open kopie van deze app. Sluit die, en open deze app daarna opnieuw."
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Naam"
+          }
+        }
+      }
+    },
+    "No folder is lent.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is geen map uitgeleend."
           }
         }
       }
@@ -87,6 +167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plekken"
+          }
+        }
+      }
+    },
+    "Read only · %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen lezen · %@"
           }
         }
       }
@@ -147,6 +237,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze Mac afmelden?"
+          }
+        }
+      }
+    },
+    "Take %@ back": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ terugnemen"
+          }
+        }
+      }
+    },
+    "Take back": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terugnemen"
           }
         }
       }

@@ -1,0 +1,111 @@
+import Foundation
+import LentFolders
+import MarcelCore
+import MarcelLink
+import Observation
+
+/// The folders this Mac lends, as the page needs them: the real ones (`LentFolderStore`), or made-up ones in the demo.
+public protocol FolderLending: AnyObject, Sendable {
+    var lent: [LentFolderStore.Lent] { get }
+    /// What the link reads from.
+    var folders: [LentFolder] { get }
+    @discardableResult func lend(_ chosen: URL) throws -> LentFolder
+    func takeBack(_ id: String)
+    func takeAllBack()
+    func lookAgain()
+}
+
+extension LentFolderStore: FolderLending {}
+
+/// What this Mac lends its member's Marcel: the folders, and the link the server asks them over.
+///
+/// The link is open for as long as the app runs and this Mac is signed in. A Mac that is signed out takes every folder
+/// back: whoever signs in next lends their own.
+@MainActor
+@Observable
+public final class LentFoldersModel {
+    public private(set) var lent: [LentFolderStore.Lent]
+    /// Why the last folder was not lent, in one sentence.
+    public private(set) var problem: String?
+    public let link = LinkKeeper()
+
+    @ObservationIgnored private let store: any FolderLending
+    /// The sign-in for the link to a server. Nil where there is no server to link to: the demo.
+    @ObservationIgnored private let token: ((PairedBackend) -> @Sendable () -> String?)?
+    /// What the demo says of the link it does not have.
+    @ObservationIgnored private let pretended: DeviceLink.State?
+    @ObservationIgnored private var linked: Linked?
+
+    private struct Linked: Equatable {
+        var address: URL
+        var since: Date?
+    }
+
+    public init(store: any FolderLending = LentFolderStore(),
+                token: ((PairedBackend) -> @Sendable () -> String?)? = nil, pretending: DeviceLink.State? = nil) {
+        self.store = store
+        self.token = token
+        pretended = pretending
+        lent = store.lent
+    }
+
+    /// Whether Marcel can reach this Mac, for the page to say. Nil while nothing is lent: there is nothing to reach.
+    public var reach: DeviceLink.State? {
+        if lent.isEmpty { return nil }
+        return token == nil ? pretended : link.state
+    }
+
+    /// The member chose a folder in the system's folder window.
+    public func lend(_ chosen: URL) {
+        do {
+            try store.lend(chosen)
+            problem = nil
+        } catch let refused as LendRefused {
+            problem = refused.sentence
+        } catch {
+            problem = LendRefused.notAllowed.sentence
+        }
+        show()
+    }
+
+    /// The system's folder window gave no folder, and not because the member closed it.
+    public func couldNotChoose() {
+        problem = LendRefused.notAllowed.sentence
+    }
+
+    /// From now on nothing in the folder is given, also not to a request that is under way.
+    public func takeBack(_ id: String) {
+        store.takeBack(id)
+        problem = nil
+        show()
+    }
+
+    /// When the page opens: a folder on a disk that was connected since is found again.
+    public func lookAgain() {
+        store.lookAgain()
+        lent = store.lent
+    }
+
+    /// This Mac is signed in to `backend`, or to nothing. Told at the start and at every change.
+    public func signedIn(_ backend: PairedBackend?) {
+        guard let backend else {
+            linked = nil
+            link.close()
+            store.takeAllBack()
+            lent = store.lent
+            problem = nil
+            return
+        }
+        let now = Linked(address: backend.address, since: backend.pairedAt)
+        guard linked != now, let token else { return }
+        linked = now
+        let store = store
+        link.open(server: backend.address, token: token(backend),
+                  lending: .folders(FolderReader(folders: { store.folders })))
+    }
+
+    private func show() {
+        lent = store.lent
+        link.lendingChanged()
+    }
+}

@@ -67,6 +67,24 @@ final class LentFolderStoreTests: XCTestCase {
         XCTAssertEqual(self.store().lent.map(\.id), [other.id])
     }
 
+    func testAMacThatIsSignedOutLendsNothingToWhoeverSignsInNext() throws {
+        let store = store()
+        let lent = try store.lend(garden)
+        try store.lend(taxes)
+        let told = Counter()
+        store.changed = { told.add() }
+
+        store.takeAllBack()
+
+        XCTAssertEqual(store.lent, [])
+        XCTAssertNil(memory.load())
+        XCTAssertEqual(self.store().lent, [])
+        XCTAssertThrowsError(try reader(store).listFiles(folder: lent.id)) { XCTAssertEqual($0 as? Refused, .notLent) }
+        XCTAssertEqual(told.count, 1)
+        store.takeAllBack()
+        XCTAssertEqual(told.count, 1, "nothing changed")
+    }
+
     func testTheSameFolderIsLentOnce() throws {
         let store = store()
         let first = try store.lend(garden)

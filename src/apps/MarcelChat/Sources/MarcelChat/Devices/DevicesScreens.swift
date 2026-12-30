@@ -62,7 +62,8 @@ public struct DevicesContent: View {
     }
 }
 
-/// One device: its kind as a sign, its name, when it was last seen, and "Sign out" for another device than this one.
+/// One device: its kind as a sign, its name, when it was last seen, what it lends, and "Sign out" for another device
+/// than this one.
 struct DeviceRow: View {
     var device: SignedInDevice
     var signOut: (() -> Void)?
@@ -78,6 +79,9 @@ struct DeviceRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name).foregroundStyle(Neutral.text(scheme).color)
                 Text(Self.seen(device)).font(.subheadline).foregroundStyle(Neutral.quiet(scheme).color)
+                if let lends = Self.lends(device) {
+                    Text(lends).font(.subheadline).foregroundStyle(Neutral.quiet(scheme).color)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
@@ -103,6 +107,21 @@ struct DeviceRow: View {
             ? seen.formatted(date: .omitted, time: .shortened)
             : seen.formatted(date: .abbreviated, time: .omitted)
         return String(localized: "Last seen \(when)", bundle: .module)
+    }
+
+    /// What the device lends Marcel, in words, and whether Marcel can ask it now. Nothing for one that lends nothing.
+    static func lends(_ device: SignedInDevice) -> String? {
+        switch (device.lends, device.on) {
+        case (.folders, true):
+            String(localized: "Lends folders, read only. Marcel can reach it now.", bundle: .module)
+        case (.folders, false):
+            String(localized: "Lends folders, read only. Marcel cannot reach it now.", bundle: .module)
+        case (.place, true):
+            String(localized: "Says where it is. Marcel can reach it now.", bundle: .module)
+        case (.place, false):
+            String(localized: "Says where it is, while its app is open. Marcel cannot reach it now.", bundle: .module)
+        case (nil, _): nil
+        }
     }
 }
 

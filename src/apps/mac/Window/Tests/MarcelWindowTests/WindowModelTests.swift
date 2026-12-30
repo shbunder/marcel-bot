@@ -27,10 +27,12 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.page, .thisMac)
     }
 
-    func testAMacThatIsSignedInAlsoListsItsDevices() {
+    func testAMacThatIsSignedInAlsoListsItsLentFoldersAndItsDevices() {
         let window = model()
         window.signedIn = true
-        XCTAssertEqual(window.pages, [.thisMac, .devices])
+        XCTAssertEqual(window.pages, [.thisMac, .lentFolders, .devices])
+        window.open(.lentFolders)
+        XCTAssertEqual(window.page, .lentFolders)
         window.open(.devices)
         XCTAssertEqual(window.page, .devices)
     }
@@ -44,6 +46,16 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.pages, [.thisMac])
         XCTAssertEqual(window.page, .thisMac)
         XCTAssertFalse(window.lettingIn)
+    }
+
+    func testAMacThatIsNotSignedInHasNoPageForLentFolders() {
+        let window = model()
+        window.open(.lentFolders)
+        XCTAssertEqual(window.page, .thisMac)
+        window.signedIn = true
+        window.open(.lentFolders)
+        window.signedIn = false
+        XCTAssertEqual(window.page, .thisMac)
     }
 
     func testAPageThatIsNotInTheListCannotBeOpened() {

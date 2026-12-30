@@ -38,10 +38,12 @@ public enum DeviceTools {
     /// while a folder is lent.
     public static func mac(_ reader: FolderReader) async -> Server {
         let server = Server(name: "marcel-mac", version: version, capabilities: [.tools(listChanged: true)])
+        // not shown: read by the server's AI, not by the member
         await server.addTool(Tool(name: "list_folders", description: "The folders the member lent, read only.",
                                   annotations: [.readOnly])) { _, _ in
             try answer { Folders(folders: reader.listFolders().map { .init(id: $0.id, name: $0.name) }) }
         }
+        // not shown: read by the server's AI, not by the member
         await server.addTool(Tool(name: "list_files", description: "What is in a lent folder, or in a folder inside it.",
                                   inputSchema: schema(["folder": "string", "path": "string"], required: ["folder"]),
                                   annotations: [.readOnly])) { arguments, _ in
@@ -52,6 +54,7 @@ public enum DeviceTools {
                 }, more: listing.more)
             }
         }
+        // not shown: read by the server's AI, not by the member
         await server.addTool(Tool(name: "read_file", description: "Lines of a file in a lent folder.",
                                   inputSchema: schema(["folder": "string", "path": "string", "from_line": "integer",
                                                        "lines": "integer"], required: ["folder", "path"]),
@@ -64,6 +67,7 @@ public enum DeviceTools {
             }
         }
         await server.addTool(Tool(name: "search_files",
+                                  // not shown: read by the server's AI, not by the member
                                   description: "Lines that hold these words, in the files of a lent folder.",
                                   inputSchema: schema(["folder": "string", "words": "string", "path": "string"],
                                                       required: ["folder", "words"]),
@@ -84,6 +88,7 @@ public enum DeviceTools {
     public static func iphone(isOn: @escaping @Sendable () -> Bool = { true },
                               place: @escaping @Sendable () async throws -> Place) async -> Server {
         let server = Server(name: "marcel-iphone", version: version, capabilities: [.tools(listChanged: true)])
+        // not shown: read by the server's AI, not by the member
         await server.addTool(Tool(name: "where_am_i", description: "Where this phone is now.",
                                   annotations: [.readOnly])) { _, _ in
             do {

@@ -41,6 +41,16 @@
         }
       }
     },
+    "That folder holds secrets, such as passwords and keys. Marcel never reads those, so it cannot be lent.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die map bevat geheimen, zoals wachtwoorden en sleutels. Marcel leest die nooit, dus ze kan niet worden uitgeleend."
+          }
+        }
+      }
+    },
     "That folder is not lent.": {
       "localizations": {
         "nl": {
@@ -97,6 +107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De map ‘%@’ is niet te vinden: ze is verplaatst of verwijderd, of haar schijf is niet aangesloten."
+          }
+        }
+      }
+    },
+    "This Mac did not allow that folder to be lent.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze Mac liet niet toe die map uit te lenen."
           }
         }
       }

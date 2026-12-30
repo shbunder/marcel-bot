@@ -1,4 +1,5 @@
 import AvatarKit
+import LentFolders
 import MarcelChat
 import MarcelCore
 import SwiftUI
@@ -35,8 +36,11 @@ final class WindowSnapshotTests: XCTestCase {
         return phone
     }
 
-    private func window(_ model: WindowModel, _ phone: PhoneModel, newDevice: NewDeviceModel? = nil) -> MarcelWindow {
-        MarcelWindow(model: model, phone: phone, app: Self.app, signIn: NeverAnswers(), newDevice: newDevice)
+    private func window(_ model: WindowModel, _ phone: PhoneModel, newDevice: NewDeviceModel? = nil,
+                        lending: LentFoldersModel? = nil) -> MarcelWindow {
+        MarcelWindow(model: model, phone: phone,
+                     lending: lending ?? LentFoldersModel(store: MadeUpFolders(), pretending: .on), app: Self.app,
+                     signIn: NeverAnswers(), newDevice: newDevice)
     }
 
     func testNotSignedIn() {
@@ -69,6 +73,36 @@ final class WindowSnapshotTests: XCTestCase {
         await phone.member?.devices.load()
         XCTAssertEqual(phone.member?.devices.devices?.count, 2)
         Snapshot.assert(self.window(window, phone), named: "Devices", size: Self.size)
+    }
+
+    /// The folders this Mac lends: each with "Read only", its place, and the button that takes it back.
+    func testTheLentFolders() async {
+        let phone = await signedIn()
+        let window = model()
+        Snapshot.assert(self.window(window, phone), named: "LentFolders", size: Self.size,
+                        before: { window.signedIn = true; window.open(.lentFolders) })
+    }
+
+    func testNoFolderLent() async {
+        let phone = await signedIn()
+        let window = model()
+        let lending = LentFoldersModel(store: MadeUpFolders([]), pretending: .on)
+        Snapshot.assert(self.window(window, phone, lending: lending), named: "LentFoldersNone", size: Self.size,
+                        variants: [.light], before: { window.signedIn = true; window.open(.lentFolders) })
+    }
+
+    /// A folder that cannot be found says so, a folder that was refused says why, and so does a Mac out of reach.
+    func testALentFolderThatCannotBeFoundAndOneThatWasRefused() {
+        let lent: [LentFolderStore.Lent] = [
+            .init(id: "fld_garden", name: "Garden plans", path: "/Users/sam/Documents/Garden plans", isThere: true),
+            .init(id: "fld_photos", name: "Photos 2025", path: "/Volumes/Backup/Photos 2025", isThere: false),
+        ]
+        let page = LentFoldersContent(lent: lent, reach: .off, problem: LendRefused.holdsSecrets.sentence, lend: {},
+                                      takeBack: { _ in }, home: "/Users/sam")
+            .padding(28)
+            .frame(width: 520, alignment: .leading)
+            .background(WindowLook.sheet(.light))
+        Snapshot.assert(page, named: "LentFoldersProblems", size: CGSize(width: 576, height: 560), variants: [.light])
     }
 
     /// The member reads which device asks, with its code, before they say yes.

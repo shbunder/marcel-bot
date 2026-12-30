@@ -34,10 +34,12 @@ app-family:
 app-test:
 	@$(MAKE) --no-print-directory app EDITION=test
 
-# The app and its packages. Signed for this Mac only ("-"): it needs no Apple account.
+# The app and its packages. Signed for this Mac only ("-"): it needs no Apple account. What the link brings from outside
+# (../MarcelLink/README.md) is built at the versions written beside the project, and at no other.
 app:
 	@python3 ../scripts/edition.py xcconfig $(EDITION) $(EDITION_SETTINGS)
 	xcodebuild build -quiet -project MarcelMac.xcodeproj -target MarcelMac -configuration $(CONFIGURATION) \
+	  -disableAutomaticPackageResolution \
 	  -xcconfig $(EDITION_SETTINGS) SYMROOT=$(XCODE_OUT) ARCHS=$(ARCH) MARCEL_BUILT_FROM=$(BUILT_FROM) \
 	  SWIFT_ENABLE_EXPLICIT_MODULES=NO COMPILER_INDEX_STORE_ENABLE=NO
 
@@ -45,10 +47,13 @@ app:
 strings:
 	@python3 ../ios/scripts/strings.py --mac
 
-# The window's tests: what it remembers, and its pictures in light and dark.
+# The window's tests: what it remembers, and its pictures in light and dark. And the link's (../MarcelLink): what a
+# lent folder gives and refuses, and the link itself against a server the test plays. Both run on this Mac.
 test:
 	@echo "== MarcelWindow"
 	@swift test --quiet --package-path Window --scratch-path $(BUILD)/spm/MarcelWindow
+	@echo "== MarcelLink"
+	@swift test --quiet --package-path ../MarcelLink --scratch-path $(BUILD)/spm/MarcelLink
 
 # The tests of the install script. They touch no real Applications folder.
 test-scripts:

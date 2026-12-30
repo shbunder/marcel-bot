@@ -124,6 +124,13 @@ public struct Pairing: Sendable {
         PairingTokens(paired: backend, tokens: tokens, backends: backends)
     }
 
+    /// The same for the link (docs/contract.md, "The link"), which asks for it each time it opens: nil once the device
+    /// is no longer signed in as it was then.
+    public func token(for backend: PairedBackend) -> @Sendable () -> String? {
+        let tokens = tokens(for: backend)
+        return { (try? tokens.token()) ?? nil }
+    }
+
     /// "Disconnect this phone", or the backend no longer knows it: the token and the address are forgotten.
     public func forget() {
         // A token the Keychain will not delete is useless without its address, which is cleared either way.
