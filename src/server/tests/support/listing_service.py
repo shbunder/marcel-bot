@@ -80,13 +80,17 @@ class ListingService:
     waiting stream and the closing of its session.
     `opens_slowly`: whether it takes SLOW_OPENING_TAKES to open a session.
     `asked`: the MCP methods it was asked for, in order, DELETE when a session was closed, and LEFT when the
-    caller gave up on a slow opening."""
+    caller gave up on a slow opening.
+    `proofs`: for each of those methods that came with one, the method and the proof of who called, as it was sent.
+    `at`: each of those methods with the path it was asked at."""
 
     def __init__(self, *, era: Literal['modern', 'older'] = 'modern') -> None:
         """`era`: the older one opens a session with a handshake and closes it at the end."""
         self.goes_wrong: dict[str, Way | int] = {}
         self.opens_slowly = False
         self.asked: list[str] = []
+        self.proofs: list[tuple[str, str]] = []
+        self.at: list[tuple[str, str]] = []
         self._older = era == 'older'
         server = MCPServer('listing')
 
@@ -171,6 +175,10 @@ class ListingService:
         body = await _whole_body(receive) if scope['method'] == 'POST' else b''
         request = json.loads(body) if body else {}
         method = request.get('method', scope['method'])
+        sent = dict(scope['headers']).get(b'authorization', b'').decode()
+        if sent.startswith('Bearer '):
+            self.proofs.append((method, sent.removeprefix('Bearer ')))
+        self.at.append((method, scope['path']))
         self.asked.append(method)
         way = self.goes_wrong.get(method, 'answers')
         if way != 'answers':
