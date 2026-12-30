@@ -261,13 +261,40 @@ class Projects:
         return self.wait_again(member_id, project_id, waits)
 
     def wait_again(self, member_id: str, project_id: str, waits: Waiting) -> bool:
-        """Put back what was taken to be done: as it was, or for another device and with one more try."""
+        """Add to what waits, with the id and the tries given."""
         with self._changing:
             project = self.find(member_id, project_id)
             if project is None or len(project.waiting) >= MOST_WAITING:
                 return False
             self._replace(member_id, replace(project, waiting=(*project.waiting, waits)))
         return True
+
+    def still_waits(self, member_id: str, project_id: str, waiting_id: str) -> Waiting | None:
+        """One thing that waits, as it is kept now. None when the member took it away, or the project."""
+        project = self.find(member_id, project_id)
+        return next((one for one in project.waiting if one.id == waiting_id), None) if project else None
+
+    def waits_as(self, member_id: str, project_id: str, waits: Waiting) -> bool:
+        """Keep what waits as given: for another device, or with another number of tries. It stays where it is.
+        False when it waits no longer, and then nothing is kept."""
+        with self._changing:
+            project = self.find(member_id, project_id)
+            if project is None or all(one.id != waits.id for one in project.waiting):
+                return False
+            waiting = tuple(waits if one.id == waits.id else one for one in project.waiting)
+            self._replace(member_id, replace(project, waiting=waiting))
+        return True
+
+    def tried(self, member_id: str, project_id: str, waiting_id: str) -> Waiting | None:
+        """Count one more try of what waits, before it is tried: work that takes the server down with it is not
+        tried for ever. It keeps waiting. None when it waits no longer."""
+        with self._changing:
+            waits = self.still_waits(member_id, project_id, waiting_id)
+            if waits is None:
+                return None
+            waits = replace(waits, tries=waits.tries + 1)
+            self.waits_as(member_id, project_id, waits)
+        return waits
 
     def without_devices(self, member_id: str, project_id: str, macs: Sequence[str]) -> list[Waiting]:
         """Take out of a project the folders of devices that are no Mac of the member any more, and what waited

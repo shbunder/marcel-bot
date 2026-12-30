@@ -6,7 +6,9 @@ The helpers are those of `test_projects.py`.
 
 import asyncio
 import json
+import threading
 from collections.abc import AsyncIterator, Mapping
+from contextlib import ExitStack
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -18,7 +20,7 @@ from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls
 
 from marcel_server.config import Settings
 from marcel_server.link import DeviceOffError
-from marcel_server.projects import Projects
+from marcel_server.projects import MOST_TRIES, Projects
 from tests.support import app_driver
 from tests.support.app_driver import AppDriver, start_marcel, turn_body
 from tests.support.cached_steps import PRICED_MODEL
@@ -529,3 +531,122 @@ def test_two_folders_with_one_name_on_macs_with_one_name_are_numbered(marcel: Ap
     instructions, _ = marcel.model.sent[-1]
     assert instructions is not None
     assert 'by the names your tools take: "Documents (MacBook)", "Documents (MacBook) 2"' in instructions
+
+
+# MARK: A restart while what waits is being done
+
+
+class Held:
+    """A sidekick that stays at its first step until it is let go, and then answers."""
+
+    def __init__(self, marcel: AppDriver) -> None:
+        self.asked = 0
+        self.go_on = threading.Event()
+
+        async def stream(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
+            self.asked += 1
+            while not self.go_on.is_set():
+                await asyncio.sleep(0.01)
+            yield 'The stones cost 40 euros.'
+
+        marcel.sidekicks.agent.model = FunctionModel(stream_function=stream, model_name='sidekick-that-is-held')
+
+
+@pytest.mark.parametrize('ended', ['killed', 'stopped'])
+def test_what_waits_is_not_lost_when_the_server_restarts_while_it_is_being_done(
+    ended: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept, garden = tmp_path / 'members', tmp_path / 'garden'
+    kept.mkdir()
+    garden.mkdir()
+    monkeypatch.setattr(app_driver, 'members_folder', lambda: kept)
+    # The family too: the Mac is the same one after the restart.
+    family = app_driver.family_file(app_driver.FAMILY)
+    monkeypatch.setattr(app_driver, 'family_file', lambda members: family)
+    with ExitStack() as before:
+        marcel = before.enter_context(start_marcel())
+        mac, token = a_mac(marcel)
+        made = new_project(marcel, mac)
+        waits(marcel, made, mac)
+        held = Held(marcel)
+        before.enter_context(lent(garden).linked(marcel.client, token))
+        until(lambda: held.asked)
+        # It is still waiting, for an app too, and this try is counted before it ends.
+        assert [one['what'] for one in project(marcel, made)['waiting']] == ['Read the price of the stones']
+        assert tries(marcel) == [1]
+        if ended == 'stopped':
+            before.close()
+
+        with start_marcel() as restarted:
+            runs(restarted).seen_within = 0.05
+            assert [one['what'] for one in project(restarted, made)['waiting']] == ['Read the price of the stones']
+            assert notes(restarted, made) == []
+            assert tries(restarted) == [1]
+
+            sent = sidekick_does(restarted, READ_THE_QUOTE)
+            with lent(garden).linked(restarted.client, token):
+                until(lambda: notes(restarted, made))
+
+                assert project(restarted, made)['waiting'] == []
+                [line] = notes(restarted, made)
+                assert line['text'].startswith('Got: ')
+                assert len(sent) == 2
+
+
+def test_work_that_ended_the_server_three_times_is_given_up_with_one_line_and_not_tried_again(
+    quick: AppDriver, tmp_path: Path
+) -> None:
+    mac, token = a_mac(quick)
+    made = new_project(quick, mac)
+    waits(quick, made, mac)
+    [waiting] = projects(quick).of('ann')[0].waiting
+    assert projects(quick).waits_as('ann', made, replace(waiting, tries=MOST_TRIES))
+    sent = sidekick_does(quick, READ_THE_QUOTE)
+
+    with lent(tmp_path).linked(quick.client, token):
+        until(lambda: notes(quick, made))
+        quick.settle()
+
+    assert sent == []
+    assert project(quick, made)['waiting'] == []
+    [line] = notes(quick, made)
+    assert 'could not be done now that it is on: Read the price of the stones' in line['text']
+
+
+def test_a_line_kept_just_before_a_restart_is_not_written_a_second_time(quick: AppDriver, tmp_path: Path) -> None:
+    mac, token = a_mac(quick)
+    made = new_project(quick, mac)
+    waits(quick, made, mac)
+    [waiting] = projects(quick).of('ann')[0].waiting
+    sent = sidekick_does(quick, READ_THE_QUOTE)
+    with lent(tmp_path).linked(quick.client, token):
+        until(lambda: notes(quick, made))
+        until(lambda: project(quick, made)['waiting'] == [])
+        asked = len(sent)
+        # As it is when the server stops between keeping the line and taking out what waited.
+        assert projects(quick).wait_again('ann', made, replace(waiting, tries=1))
+
+        look(quick)
+
+        assert project(quick, made)['waiting'] == []
+        assert len(notes(quick, made)) == 1
+        assert len(sent) == asked
+
+
+def test_what_the_member_takes_away_while_it_is_being_done_is_not_written(quick: AppDriver, tmp_path: Path) -> None:
+    mac, token = a_mac(quick)
+    made = new_project(quick, mac)
+    waits(quick, made, mac)
+    held = Held(quick)
+    with lent(tmp_path).linked(quick.client, token):
+        until(lambda: held.asked)
+        [waiting] = project(quick, made)['waiting']
+        assert quick.client.delete(f'/projects/{made}/waiting/{waiting["id"]}', headers=ANN).status_code == 204
+
+        held.go_on.set()
+        until(lambda: not runs(quick).turns.running(made))
+        quick.settle()
+
+    assert project(quick, made)['waiting'] == []
+    assert notes(quick, made) == []
+    assert quick.pushed == []
