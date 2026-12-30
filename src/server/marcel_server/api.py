@@ -6,6 +6,7 @@ import os
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, NotRequired, TypedDict
 from urllib.parse import parse_qs
@@ -54,15 +55,17 @@ from marcel_server.jobs import Jobs, Outcome, UnreadableJobsError
 from marcel_server.link import Device, Links
 from marcel_server.live import Live
 from marcel_server.own_settings import NAME as MINE
-from marcel_server.own_settings import OwnSettings, SavedInBetweenError
+from marcel_server.own_settings import OwnSettings
 from marcel_server.project_runs import ProjectRuns, ProjectStates
+from marcel_server.project_settings import FILES as PROJECT_FILES
+from marcel_server.project_settings import GoneError, ProjectSettings
 from marcel_server.projects import Project, ProjectRefusedError, macs_of
 from marcel_server.projects import shown as project_shown
 from marcel_server.proofs import Proofs
 from marcel_server.push import ANSWERED, GO_ON, Push, PushAddress, PushAddresses
 from marcel_server.questions import Card, asked_in
 from marcel_server.sent_before import CannotKeepError, SentBefore
-from marcel_server.settings_text import MistakesError
+from marcel_server.settings_text import MistakesError, SavedInBetweenError
 from marcel_server.side_chats import LONGEST_NOTE, SideChats, WaitingForAnAnswerError
 from marcel_server.sidekick import Met, Sidekicks, deps_for
 from marcel_server.stopped import keep_what_was_written
@@ -968,7 +971,10 @@ def _know_what_is_their_own(app: FastAPI, family: FamilyFile, answering: Answeri
     app.include_router(_own_assistant(family))
     app.include_router(_avatar_drawings(family, answering.drawings))
     app.add_middleware(_InTheLanguageTheyChose, family=family, own=answering.own)
-    app.include_router(_settings(family, answering.own))
+    of_projects = ProjectSettings(answering.sidekicks.projects)
+    # Reachable from outside, so a test can save from two threads at one moment.
+    app.state.project_settings = of_projects
+    app.include_router(_settings(_SettingsDoor(family, answering.own, of_projects)))
 
 
 class _Changes(BaseModel):
@@ -985,44 +991,79 @@ class _Typed(BaseModel):
     text: str
 
 
-def _settings(family: FamilyFile, own: OwnSettings) -> APIRouter:
+@dataclass(frozen=True)
+class _Opened:
+    """One file of settings of one member: how it is shown, changed and typed."""
+
+    shown: Callable[[Language], dict[str, object]]
+    change: Callable[[int, dict[str, Any]], None]
+    typed: Callable[[int, str], None]
+
+
+_NO_FILE = Said('There is no file of settings with that name.', 'Er is geen bestand met instellingen met die naam.')
+
+
+@dataclass(frozen=True)
+class _SettingsDoor:
+    """What the settings requests share: who asks, and the files a member has."""
+
+    family: FamilyFile
+    own: OwnSettings
+    of_projects: ProjectSettings
+
+    def opened(self, file: str, credentials: HTTPAuthorizationCredentials | None) -> _Opened:
+        who = _member_for(self.family, credentials).id
+        own, of_projects = self.own, self.of_projects
+        if file == MINE:
+            return _Opened(partial(own.shown, who), partial(own.change, who), partial(own.typed, who))
+        if file in of_projects.files(who):
+            project = file.removeprefix(PROJECT_FILES)
+            return _Opened(
+                partial(of_projects.shown, who, project),
+                partial(of_projects.change, who, project),
+                partial(of_projects.typed, who, project),
+            )
+        # The same answer for another member's project as for no file at all: nothing is given away.
+        raise HTTPException(status_code=404, detail=_NO_FILE)
+
+
+def _settings_answered(language: Language, answer: Callable[[], dict[str, object]]) -> Response:
+    try:
+        return JSONResponse(answer())
+    except SavedInBetweenError:
+        raise HTTPException(status_code=409, detail=_SAVED_IN_BETWEEN) from None
+    except GoneError:
+        # Deleted since the file was found.
+        raise HTTPException(status_code=404, detail=_NO_FILE) from None
+    except MistakesError as wrong:
+        mistakes = [mistake.shown(language) for mistake in wrong.mistakes]
+        return JSONResponse({'mistakes': mistakes}, status_code=422)
+
+
+def _settings(settings: _SettingsDoor) -> APIRouter:
     """The settings a member may change, as a list and as a file they can type in (docs/contract.md, "Settings")."""
     door = APIRouter()
-
-    def mine(file: str, credentials: HTTPAuthorizationCredentials | None) -> Member:
-        member = _member_for(family, credentials)
-        if file != MINE:
-            raise HTTPException(status_code=404, detail='no such file of settings')
-        return member
-
-    def saved(member: Member, language: Language, save: Callable[[], None]) -> Response:
-        try:
-            save()
-        except SavedInBetweenError:
-            raise HTTPException(status_code=409, detail=_SAVED_IN_BETWEEN) from None
-        except MistakesError as wrong:
-            mistakes = [mistake.shown(language) for mistake in wrong.mistakes]
-            return JSONResponse({'mistakes': mistakes}, status_code=422)
-        return JSONResponse(own.shown(member.id, language))
+    opened, answered = settings.opened, _settings_answered
 
     @door.get('/settings')
     async def files(credentials: _Credentials) -> dict[str, list[str]]:
-        _member_for(family, credentials)
-        return {'files': [MINE]}
+        member = _member_for(settings.family, credentials)
+        return {'files': [MINE, *settings.of_projects.files(member.id)]}
 
     @door.get('/settings/{file:path}')
-    async def read(file: str, credentials: _Credentials, language: _InTheirLanguage) -> dict[str, object]:
-        return own.shown(mine(file, credentials).id, language)
+    async def read(file: str, credentials: _Credentials, language: _InTheirLanguage) -> Response:
+        file_ = opened(file, credentials)
+        return answered(language, lambda: file_.shown(language))
 
     @door.patch('/settings/{file:path}')
     async def change(file: str, sent: _Changes, credentials: _Credentials, language: _InTheirLanguage) -> Response:
-        member = mine(file, credentials)
-        return saved(member, language, lambda: own.change(member.id, sent.version, sent.changes))
+        file_ = opened(file, credentials)
+        return answered(language, lambda: (file_.change(sent.version, sent.changes), file_.shown(language))[1])
 
     @door.put('/settings/{file:path}')
     async def typed(file: str, sent: _Typed, credentials: _Credentials, language: _InTheirLanguage) -> Response:
-        member = mine(file, credentials)
-        return saved(member, language, lambda: own.typed(member.id, sent.version, sent.text))
+        file_ = opened(file, credentials)
+        return answered(language, lambda: (file_.typed(sent.version, sent.text), file_.shown(language))[1])
 
     return door
 

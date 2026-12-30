@@ -62,6 +62,10 @@ class Mistake:
         return {'line': self.line, 'key': self.key, 'says': self.says.in_(language)}
 
 
+class SavedInBetweenError(Exception):
+    """Somebody saved since this was read. Nothing is changed."""
+
+
 class MistakesError(Exception):
     """What was typed or sent cannot be saved. Nothing is changed."""
 
