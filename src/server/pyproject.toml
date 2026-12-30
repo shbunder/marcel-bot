@@ -46,6 +46,11 @@ filterwarnings = [
     # Except this one, which comes later so that it wins: the scripted test model has no price
     # list and counts as free, which is what tests want.
     "ignore::pydantic_ai_harness.spend_limits.UnpricedModelWarning",
+    # A test may end while Marcel still answers, as a server that is killed does. The test's event loop then
+    # cancels every task as it closes. One that a run had only just made, and that never got a turn, is cancelled
+    # before its first step, and Python says its coroutine "was never awaited". That is what was wanted: the
+    # step is not done. It came in about one full run in three, at a test that had nothing to do with it.
+    "ignore:coroutine '_GraphIterator._run_tracked_task' was never awaited:RuntimeWarning",
 ]
 
 # ---------------------------------------------------------------------------
