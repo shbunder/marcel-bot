@@ -23,7 +23,7 @@ from marcel_server.family import FamilyFile
 from marcel_server.family_settings import FamilySettings
 from marcel_server.files import MEMBERS, clear_staged, memory_store
 from marcel_server.helper_tasks import HelpWithTasks
-from marcel_server.hide_keys import WithoutKeys
+from marcel_server.hide_keys import WithoutKeys, keep_keys_out_of
 from marcel_server.jobs import Jobs
 from marcel_server.no_key import key_missing_for
 from marcel_server.own_settings import OwnSettings
@@ -173,6 +173,10 @@ class _ToStandardError(logging.Handler):
         sys.stderr.write(self.format(record) + '\n')
 
 
+UVICORNS = ('uvicorn', 'uvicorn.error', 'uvicorn.access')
+"""The loggers uvicorn writes with, each with handlers of its own."""
+
+
 def show_marcels_log() -> None:
     """Writes marcel_server's own lines, from INFO up, with their level and source. Uvicorn sets up only
     its own loggers; without this, Python prints warnings only and the usage lines are lost."""
@@ -183,6 +187,9 @@ def show_marcels_log() -> None:
         # A provider's error may quote the key it refused (hide_keys.py).
         handler.setFormatter(WithoutKeys('%(levelname)s %(name)s: %(message)s'))
         marcels.addHandler(handler)
+    # The web server lays out its own lines, and has set that up by now. A request's address or an error it writes
+    # may quote a key just the same.
+    keep_keys_out_of(*UVICORNS)
 
 
 def build_backend(settings: Settings | None = None) -> Backend:

@@ -285,8 +285,10 @@ class JobRuns:
     async def _run(self, member: Member, job: Job) -> tuple[str, str]:
         """What the job answered, and what the member's phone is told."""
         refusal = _Refusal(message=_REFUSED, question_message=_UNANSWERED)
-        answers = self.models.answers(member.id, 'job')
         try:
+            # Inside, with the run: when the family's accounts cannot be read, the job could not be done, and the
+            # member reads that.
+            answers = self.models.answers(member.id, 'job')
             async with asyncio.timeout(self.max_seconds):
                 result = await self.agent.run(
                     _PROMPT.format(instruction=job.instruction, due=_said(job.at), now=_said(self.jobs.now())),

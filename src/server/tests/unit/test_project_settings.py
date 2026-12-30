@@ -433,7 +433,8 @@ def test_one_save_is_told_once(marcel: AppDriver) -> None:
 
     assert len(of_projects(events)) == 2
     # The member's own file did not change.
-    assert [event['version'] for event in events if event['event'] == 'settings_changed'] == [1]
+    told = [(event['file'], event['version']) for event in events if event['event'] == 'settings_changed']
+    assert told == [('mine', 1), ('family', 1)]
 
 
 # MARK: What else a project allows

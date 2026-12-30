@@ -20,6 +20,7 @@ from pydantic_ai.models.function import FunctionModel
 
 from marcel_server.ai_accounts import Account, Level, parted
 from marcel_server.ai_file import FILE, FamilyAI, usual
+from marcel_server.costs import answers_in
 from marcel_server.export import export
 from marcel_server.main import show_marcels_log
 from marcel_server.which_model import Models, with_keys
@@ -476,3 +477,17 @@ def test_an_accounts_key_goes_to_its_provider_and_nowhere_else_also_when_the_pro
     assert ai_text
     for text in everything:
         assert 'not-a-real-key' not in text
+
+
+def test_the_log_says_which_answers_were_on_a_free_account_and_the_cost_report_reads_it(
+    marcel: AppDriver, caplog: pytest.LogCaptureFixture
+) -> None:
+    the_family_has(marcel, HOME, GIFT, ben=('gift', EVERY_LEVEL))
+
+    marcel.say('ann', 'Hello')
+    marcel.say('ben', 'Hello')
+
+    lines = [text for record in caplog.records if (text := record.getMessage()).startswith('model answered: ')]
+    assert [line.rpartition(' run=')[2] for line in lines] == ['message', 'message free=yes']
+    read = answers_in(f'2026-12-14T08:00:00Z INFO marcel_server.agent: {line}' for line in lines)
+    assert [(answer.member, answer.free) for answer in read] == [('ann', False), ('ben', True)]

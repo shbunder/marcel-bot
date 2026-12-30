@@ -4,8 +4,10 @@ import logging
 import sys
 
 import pytest
+import uvicorn
 
-from marcel_server.hide_keys import HIDDEN, WithoutKeys, hidden
+from marcel_server.hide_keys import HIDDEN, AlsoWithoutKeys, WithoutKeys, hidden
+from marcel_server.main import UVICORNS, show_marcels_log
 
 A_KEY = 'sk-ant-not-a-real-key-0123456789'
 
@@ -108,3 +110,40 @@ def test_a_line_of_the_log_and_its_traceback_hold_no_key(monkeypatch: pytest.Mon
     assert f'RuntimeError: 401 for {HIDDEN}, also known as {HIDDEN}' in line
     assert 'not-a-real-key' not in line
     assert 'Zq8' not in line
+
+
+def test_the_web_servers_own_lines_hold_no_key_and_look_as_they_did(capsys: pytest.CaptureFixture[str]) -> None:
+    uvicorn.Config('marcel_server.main:build', factory=True)
+    before = {name: [handler.formatter for handler in logging.getLogger(name).handlers] for name in UVICORNS}
+    assert sum(len(formatters) for formatters in before.values()) >= 2
+
+    show_marcels_log()
+    # Twice changes nothing more.
+    show_marcels_log()
+
+    for name in UVICORNS:
+        for handler, formatter in zip(logging.getLogger(name).handlers, before[name], strict=True):
+            assert isinstance(handler.formatter, AlsoWithoutKeys)
+            assert handler.formatter._as_before is formatter  # pyright: ignore[reportPrivateUsage]
+    access = ('127.0.0.1:5000', 'GET', f'/settings/family?key={A_KEY}', '1.1', 200)
+    logging.getLogger('uvicorn.access').info('%s - "%s %s HTTP/%s" %d', *access)
+    try:
+        raise RuntimeError(f'the provider refused {A_KEY}')
+    except RuntimeError:
+        logging.getLogger('uvicorn.error').exception('Exception in ASGI application')
+    logging.getLogger('uvicorn.error').info('Started server process [%d]', 12)
+
+    written = capsys.readouterr()
+    lines = written.out + written.err
+    assert A_KEY not in lines
+    assert A_KEY[:12] not in lines
+    # As uvicorn writes them: the address, the request, and the traceback.
+    assert '127.0.0.1:5000 - "GET /settings/family?key=[a key] HTTP/1.1" 200' in lines
+    assert 'RuntimeError: the provider refused [a key]' in lines
+    assert 'Started server process [12]' in lines
+
+
+def test_a_handler_without_a_layout_of_its_own_is_written_plainly_without_a_key() -> None:
+    record = logging.LogRecord('uvicorn', logging.INFO, __file__, 1, 'refused %s', (A_KEY,), None)
+
+    assert AlsoWithoutKeys(None).format(record) == 'refused [a key]'

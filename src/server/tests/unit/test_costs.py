@@ -324,3 +324,31 @@ def test_every_model_marcel_uses_when_a_family_names_none_has_a_price(model: str
 
 def test_the_models_of_the_levels_are_there_for_every_level() -> None:
     assert {tuple(levels) for levels in config.LEVEL_MODELS.values()} == {('quick', 'normal', 'deep')}
+
+
+def test_what_a_free_account_answers_costs_nothing_whatever_the_price_list_says() -> None:
+    lines = [
+        _usage('2026-12-14T08:00:00Z', 'claude-opus-5-5', 'ann', (1_000_000, 0, 0, 0), 'anthropic') + ' run=message',
+        _usage('2026-12-14T08:01:00Z', 'gpt-5', 'ann', (1_000_000, 0, 0, 0), 'openai') + ' run=message free=yes',
+        # A model the price list does not know needs no price there.
+        _usage('2026-12-14T08:02:00Z', 'some-new-model', 'ann', (1000, 0, 0, 10), 'openai') + ' run=job free=yes',
+        _usage('2026-12-14T08:03:00Z', 'gpt-5', 'ann', (0, 0, 0, 0), 'openai') + ' run=web searches=3 free=yes',
+    ]
+
+    answers = answers_in(lines)
+    printed = report(answers).splitlines()
+
+    assert [answer.free for answer in answers] == [False, True, True, True]
+    assert [answer.dollars for answer in answers[1:]] == [0, 0, 0]
+    assert (answers[2].job, answers[3].web, answers[3].searches) == (True, True, 3)
+    paid = answers[0].dollars
+    assert paid is not None and paid > 0
+    assert printed[4:6] == [
+        f'total: 4 answers, ${paid:.2f}',
+        'free: 3 answers on an account that costs nothing, counted as $0.00',
+    ]
+    assert not any(line.startswith('not priced') for line in printed)
+
+
+def test_a_report_without_a_free_account_says_nothing_of_one() -> None:
+    assert not any(line.startswith('free:') for line in report(answers_in(LOG.splitlines())).splitlines())

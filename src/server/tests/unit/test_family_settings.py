@@ -4,7 +4,9 @@ import json
 import logging
 import threading
 from collections.abc import Iterator
+from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -13,10 +15,24 @@ import pytest
 from marcel_server.ai_accounts import Account
 from marcel_server.export import export
 from marcel_server.family import CHANGES, FamilyFile
+from marcel_server.projects import MOST_TRIES
 from marcel_server.which_model import Models
 from tests.support.app_driver import AppDriver, start_marcel
 from tests.support.contract import example, form
-from tests.unit.test_projects import new_project, project
+from tests.unit.test_job_runs import BINS, NOW, job_notes
+from tests.unit.test_projects import (
+    a_mac,
+    can_be_asked,
+    lent,
+    look,
+    new_project,
+    notes,
+    project,
+    runs,
+    stream_of,
+    until,
+    waits,
+)
 from tests.unit.test_which_ai import TINY, answered_by, how_it_ended, scripted
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
@@ -41,6 +57,13 @@ def marcel() -> Iterator[AppDriver]:
         # From now on the family's accounts say which model answers, under the name of the model asked for.
         driver.models.now = Models(driver.ai, scripted(driver), driver.own.model)
         yield driver
+
+
+@pytest.fixture
+def quick(marcel: AppDriver) -> AppDriver:
+    """A Marcel whose stream looks often."""
+    marcel.server.state.live._tick = 0.01  # pyright: ignore[reportPrivateUsage]
+    return marcel
 
 
 def family(marcel: AppDriver, who: dict[str, str] = ANN) -> dict[str, Any]:
@@ -1138,3 +1161,142 @@ def test_a_key_typed_as_an_exact_model_is_not_kept_for_marcel_nor_for_a_sidekick
         ).status_code
         == 200
     )
+
+
+# MARK: Hearing of a change
+
+
+def _told(events: list[dict[str, Any]]) -> list[int]:
+    """The versions of the family's file a device was told, in their order."""
+    return [event['version'] for event in events if event['event'] == 'settings_changed' and event['file'] == 'family']
+
+
+def test_the_owner_and_a_parent_are_told_of_the_file_when_the_stream_opens_and_when_its_version_moves(
+    quick: AppDriver,
+) -> None:
+    is_a_parent(quick)
+
+    with stream_of(quick, 'ann-app-token') as anns, stream_of(quick, 'ben-app-token') as bens:
+        until(lambda: _told(anns) == [1] and _told(bens) == [1])
+        # Saved by the one, by a change and by typed text.
+        changed(quick, {'people.ben.levels': ['quick']}, BEN)
+        until(lambda: _told(anns) == [1, 2] and _told(bens) == [1, 2])
+        assert typed(quick, family(quick)['text']).status_code == 200
+        until(lambda: _told(anns) == [1, 2, 3] and _told(bens) == [1, 2, 3])
+        # By the owner's command, another program: a limit, and somebody new.
+        command = FamilyFile(quick.family.path)
+        command.change('ben', daily_budget_usd=Decimal('9'))
+        until(lambda: _told(anns) == [1, 2, 3, 4] and _told(bens) == [1, 2, 3, 4])
+        command.add(name='Cleo', role='member')
+        until(lambda: _told(anns)[-1] == 5 and _told(bens)[-1] == 5)
+        # A mistake and a save that came too late change nothing, and nothing is told.
+        assert change(quick, {'people.ben.web': 'no'}).status_code == 422
+        assert change(quick, {'people.ben.web': False}, version=1).status_code == 409
+        quick.own.change('ann', 1, {'look': 'dark'})
+        until(lambda: [event['version'] for event in anns if event.get('file') == 'mine'] == [1, 2])
+
+    assert _told(anns) == _told(bens) == [1, 2, 3, 4, 5]
+    assert family(quick)['version'] == 5
+
+
+def test_another_member_is_told_nothing_of_the_file(quick: AppDriver) -> None:
+    with stream_of(quick, 'ann-app-token') as anns, stream_of(quick, 'ben-app-token') as bens:
+        changed(quick, {'people.ben.levels': ['quick']})
+        until(lambda: _told(anns) == [1, 2])
+        quick.own.change('ben', 1, {'look': 'dark'})
+        until(lambda: [event['version'] for event in bens if event.get('file') == 'mine'] == [1, 2])
+
+    assert _told(bens) == []
+    assert all(event.get('file') != 'family' for event in bens)
+
+
+def test_who_becomes_a_parent_is_told_at_once_and_who_stops_being_one_no_longer(quick: AppDriver) -> None:
+    with stream_of(quick, 'ann-app-token') as anns, stream_of(quick, 'ben-app-token') as bens:
+        until(lambda: _told(anns) == [1])
+        assert _told(bens) == []
+
+        is_a_parent(quick)
+        until(lambda: _told(bens) == [1])
+
+        is_a_parent(quick, 'ben', 'member')
+        changed(quick, {'people.ben.levels': ['quick']})
+        until(lambda: _told(anns) == [1, 2])
+        changed(quick, {'people.ben.levels': ['deep']})
+        until(lambda: _told(anns) == [1, 2, 3])
+        assert _told(bens) == [1]
+
+        # A parent again: told how it stands now, also when that is what they were told last.
+        is_a_parent(quick)
+        until(lambda: _told(bens) == [1, 3])
+
+
+def test_while_the_accounts_cannot_be_read_the_stream_stays_open_and_tells_again_after(quick: AppDriver) -> None:
+    changed(quick, WORK)
+    kept = quick.ai.path.read_bytes()
+
+    with stream_of(quick, 'ann-app-token') as anns:
+        until(lambda: _told(anns) == [2])
+        quick.ai.path.write_text('{"saves": 1, "accou')
+        quick.own.change('ann', 1, {'look': 'dark'})
+        # The stream goes on: the member's own file is told.
+        until(lambda: [event['version'] for event in anns if event.get('file') == 'mine'] == [1, 2])
+        assert _told(anns) == [2]
+
+        quick.ai.path.write_bytes(kept)
+        quick.family.switch_web('ben', on=False)
+        until(lambda: _told(anns) == [2, 2, 3] or _told(anns) == [2, 3])
+
+    assert _told(anns)[-1] == 3
+
+
+# MARK: Work on its own while the accounts cannot be read
+
+
+def test_a_job_that_comes_due_while_the_accounts_cannot_be_read_could_not_be_done_and_says_so(
+    marcel: AppDriver, caplog: pytest.LogCaptureFixture
+) -> None:
+    changed(marcel, WORK)
+    kept = marcel.ai.path.read_bytes()
+    marcel.jobs.add('ann', BINS, NOW, 'daily')
+    marcel.ai.path.write_text('{"saves": 1, "accou')
+
+    with caplog.at_level(logging.ERROR, logger='marcel_server.job_runs'):
+        marcel.run_due_jobs()
+        marcel.run_due_jobs()
+
+    # Said once, as for any job that failed, and not tried again at once. Nobody was asked.
+    assert job_notes(marcel) == [{'instruction': BINS, 'text': f'This job could not be done this time: {BINS}'}]
+    assert [record.getMessage() for record in caplog.records] == ['A job could not be done']
+    assert marcel.model.sent == []
+    # Once the file can be read, the next time it is due it is done.
+    marcel.ai.path.write_bytes(kept)
+    marcel.clock.now += timedelta(days=1)
+    marcel.run_due_jobs()
+    assert len(job_notes(marcel)) == 2
+    assert len(marcel.model.sent) == 1
+
+
+def test_work_that_waited_while_the_accounts_cannot_be_read_could_not_be_done_and_says_so(
+    marcel: AppDriver, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    mac, token = a_mac(marcel)
+    garden = new_project(marcel, mac)
+    waits(marcel, garden, mac)
+    runs(marcel).seen_within = 0.05
+    changed(marcel, WORK)
+    marcel.ai.path.write_text('{"saves": 1, "accou')
+
+    with (
+        caplog.at_level(logging.ERROR, logger='marcel_server.project_runs'),
+        lent(tmp_path).linked(marcel.client, token),
+    ):
+        for _ in range(MOST_TRIES + 1):
+            can_be_asked(marcel, mac)
+            look(marcel)
+
+    # Each try is counted, and after the last one it is said and waits no longer.
+    said_of_it = 'This waited for the Mac, and could not be done now that it is on: Read the price of the stones'
+    assert [note['text'] for note in notes(marcel, garden)] == [said_of_it]
+    assert project(marcel, garden)['waiting'] == []
+    assert marcel.model.sent == []
+    assert {record.getMessage() for record in caplog.records} == {'What waited in a project could not be done'}
