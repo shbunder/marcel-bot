@@ -29,7 +29,7 @@ Tools/SimTestRunner/  a small program that runs the tests inside the simulator
 scripts/simulator.py  finds the simulator to use, or makes it
 scripts/hands.py      taps, types and reads the screen in the simulator (docs/testing-the-app.md)
 scripts/strings.py    checks that every text the app shows has Dutch ("Languages")
-scripts/journeys.py   the twenty-five fixed journeys through the app, on top of hands.py (docs/testing-the-app.md)
+scripts/journeys.py   the twenty-eight fixed journeys through the app, on top of hands.py (docs/testing-the-app.md)
 scripts/iphone.py     puts the app on an iPhone: `make install-iphone-app` (see "On an iPhone")
 ```
 
@@ -51,7 +51,7 @@ Run them from the repo root.
 | `make -C src/apps/ios test` | Builds and runs the tests of every package, inside the simulator |
 | `make -C src/apps/ios test-MarcelCore` | One package's tests. Also `test-PixelKit`, `test-AvatarKit`, `test-MarcelChat`, `test-MarcelWelcome`, `test-MarcelWidget` |
 | `make -C src/apps/ios test-scripts` | The tests of the scripts here and of `../scripts/edition.py`, no simulator needed |
-| `make -C src/apps/ios journeys` | The twenty-five fixed journeys through the app, against stand-in servers (docs/testing-the-app.md) |
+| `make -C src/apps/ios journeys` | The twenty-eight fixed journeys through the app, against stand-in servers (docs/testing-the-app.md) |
 | `make -C src/apps/ios strings` | Fails for any text the app shows without Dutch (see "Languages") |
 | `make -C src/apps/ios test-dutch` | The tests that read the screens in Dutch, as on a phone set to Dutch |
 | `make -C src/apps/ios check` | Builds both editions, then `strings`, `test-scripts`, `test` and `test-dutch`. `make check-apps` from the top folder runs it |
@@ -644,7 +644,7 @@ looks, record new pictures with `make -C src/apps/ios record-PixelKit` (or `reco
 `record-` command yet: use `SIMCTL_CHILD_MARCELCHAT_RECORD=1 make -C src/apps/ios test-MarcelChat`, then run the tests again.
 
 There is no picture test of the whole conversation screen yet (the blur cannot be drawn outside a real screen).
-Tapping through the app is not part of `make check`. Twenty-five fixed journeys do it on a simulator, each against a
+Tapping through the app is not part of `make check`. Twenty-eight fixed journeys do it on a simulator, each against a
 stand-in server of its own, with `make -C src/apps/ios journeys`; and a session can tap through the app by hand from
 the terminal with `scripts/hands.py`. Both always start the test Marcel. See
 [Using the app from the command line](../../../docs/testing-the-app.md).

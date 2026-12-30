@@ -899,6 +899,89 @@ class ADeviceTheRunnerPlays(unittest.TestCase):
             device.who_asks("NOPE-NOPE")
 
 
+class AMacTheStandInPlays(unittest.TestCase):
+    """The journeys of a project need a Mac that lends a folder and can be off. The server's stand-in device is that
+    Mac; the runner lets it in, starts it and stops it."""
+
+    SAID = ("The Mac is let in. Its id: dev_a1b2c3d4\nIts app token: the-macs-token\n"
+            "Start it with a folder to lend; while it runs the Mac is on:\n  uv run python -m tests.support.stand_in_device …\n")
+
+    def test_its_id_and_token_are_read_from_what_the_backend_printed(self):
+        self.assertEqual(journeys.StandInMac.let_in(self.SAID), ("dev_a1b2c3d4", "the-macs-token"))
+        with self.assertRaisesRegex(journeys.Failed, "did not say which Mac"):
+            journeys.StandInMac.let_in("Pair the app first: a new device is let in by one that is signed in.")
+
+    def mac(self, backend=None):
+        mac = journeys.StandInMac(backend or mock.Mock(port=50123), "MacBook", "dev_a1b2c3d4", "the-macs-token",
+                                  "Garden plans", {"quote.txt": "Stones: 1,240 euros\n"}, os.devnull)
+        self.addCleanup(mac.stop)
+        return mac
+
+    def test_it_lends_a_folder_of_that_name_with_the_files_in_it(self):
+        mac = self.mac()
+        self.assertEqual(os.path.basename(mac.lent), "Garden plans")
+        with open(os.path.join(mac.lent, "quote.txt")) as file:
+            self.assertEqual(file.read(), "Stones: 1,240 euros\n")
+        self.assertEqual(mac.folder_id, "fld_garden_plans", "as the stand-in device names a folder")
+
+    def test_it_is_on_when_the_backend_says_its_link_is_open(self):
+        backend = mock.Mock(port=50123)
+        mac = self.mac(backend)
+        backend.asked.return_value = {"devices": [{"id": "dev_other", "on": True}, {"id": "dev_a1b2c3d4", "on": False}]}
+        self.assertFalse(mac.is_on())
+        backend.asked.return_value = {"devices": [{"id": "dev_a1b2c3d4", "on": True}]}
+        self.assertTrue(mac.is_on())
+        backend.asked.assert_called_with("GET", "/devices", 200, token="the-macs-token")
+
+    def test_started_it_runs_the_stand_in_device_with_its_token_and_folder_and_stopped_it_is_gone(self):
+        backend = mock.Mock(port=50123)
+        mac = self.mac(backend)
+        started = []
+        popen = subprocess.Popen
+
+        def recorded(command, **options):
+            started.append(command)
+            return popen([sys.executable, "-c", "import time; time.sleep(60)"], **options)
+
+        backend.asked.return_value = {"devices": [{"id": "dev_a1b2c3d4", "on": True}]}
+        with mock.patch.object(subprocess, "Popen", recorded), mock.patch.object(journeys, "AGENT", os.getcwd()):
+            mac.on()
+            mac.on()
+        self.assertEqual(len(started), 1, "a Mac that is on is not started again")
+        self.assertEqual(started[0][2:], ["python", "-m", "tests.support.stand_in_device", "--server",
+                                          "http://127.0.0.1:50123", "--token", "the-macs-token", "--kind", "mac",
+                                          "--folder", mac.lent])
+        process = mac.process
+        backend.asked.return_value = {"devices": [{"id": "dev_a1b2c3d4", "on": False}]}
+        mac.off()
+        self.assertIsNotNone(process.poll(), "its process still runs")
+        self.assertIsNone(mac.process)
+        top = mac.top
+        mac.stop()
+        self.assertFalse(os.path.exists(top), "its folder is still there")
+
+    def test_a_mac_that_does_not_come_on_stops_the_journey(self):
+        backend = mock.Mock(port=50123)
+        mac = self.mac(backend)
+        backend.asked.return_value = {"devices": [{"id": "dev_a1b2c3d4", "on": False}]}
+        popen = subprocess.Popen
+        with mock.patch.object(subprocess, "Popen", lambda command, **options: popen(
+                [sys.executable, "-c", "import time; time.sleep(60)"], **options)), \
+                mock.patch.object(journeys, "AGENT", os.getcwd()), mock.patch.object(journeys, "MAC_ON", 1.0):
+            with self.assertRaisesRegex(journeys.Failed, "MacBook is not on"):
+                mac.on()
+
+    def test_a_backend_that_stops_stops_its_macs(self):
+        backend = journeys.Backend.__new__(journeys.Backend)
+        backend.folder = tempfile.mkdtemp()
+        backend.process = mock.Mock()
+        backend.process.poll.return_value = 0
+        mac = mock.Mock()
+        backend.macs = [mac]
+        backend.stop()
+        mac.stop.assert_called_once()
+
+
 class TheCodeOnScreen(unittest.TestCase):
     def test_is_read_from_how_the_app_says_it_letter_by_letter(self):
         self.assertEqual(journeys.code_on(["Let this device in", "The code to scan", "W D J B - M J H T",
@@ -1109,10 +1192,10 @@ class EnglishOnScreen(unittest.TestCase):
         self.assertEqual(found, ["Try again"])
 
 
-class TheTwentyFive(unittest.TestCase):
-    def test_are_twenty_five_with_different_names_and_each_says_what_it_checks(self):
-        self.assertEqual(len(journeys.JOURNEYS), 25)
-        self.assertEqual(len({journey.name for journey in journeys.JOURNEYS}), 25)
+class TheTwentyEight(unittest.TestCase):
+    def test_are_twenty_eight_with_different_names_and_each_says_what_it_checks(self):
+        self.assertEqual(len(journeys.JOURNEYS), 28)
+        self.assertEqual(len({journey.name for journey in journeys.JOURNEYS}), 28)
         for journey in journeys.JOURNEYS:
             self.assertTrue(journey.starts and journey.does and journey.must_see, journey.name)
 
@@ -1142,14 +1225,14 @@ class TheGuide(unittest.TestCase):
     def test_its_table_has_every_journey_under_the_runners_number_and_name(self):
         listed = [(row[0], row[1]) for row in self.rows()]
         self.assertEqual(listed, [(str(number), one.name) for number, one in enumerate(journeys.JOURNEYS, start=1)])
-        self.assertEqual(len(listed), 25)
+        self.assertEqual(len(listed), 28)
 
     def test_its_table_is_the_runners_own_word_for_word(self):
         self.assertIn(journeys.table() + "\n", self.guide, "Paste `journeys.py --table` into docs/testing-the-app.md")
 
     def test_it_says_how_many_there_are(self):
-        self.assertIn("## The twenty-five fixed journeys", self.guide)
-        self.assertEqual(len(journeys.JOURNEYS), 25)
+        self.assertIn("## The twenty-eight fixed journeys", self.guide)
+        self.assertEqual(len(journeys.JOURNEYS), 28)
 
     def test_the_journeys_it_names_in_its_text_are_the_runners(self):
         names = {one.name for one in journeys.JOURNEYS}
