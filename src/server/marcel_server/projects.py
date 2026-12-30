@@ -8,6 +8,7 @@ import json
 import re
 import secrets
 import threading
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -103,7 +104,11 @@ class Project:
     version: int = 1
 
 
-def text_of(given: Mapping[str, Any], key: str, *, longest: int, may_be_empty: bool = False) -> str:
+def text_of(
+    given: Mapping[str, Any], key: str, *, longest: int, may_be_empty: bool = False, one_line: bool = False
+) -> str:
+    """`one_line`: no line break and no other control sign in it, as for a name, which is one line in every list and
+    in what the sidekick is told."""
     value = given.get(key)
     if not isinstance(value, str):
         raise ProjectRefusedError(f'{key} is missing')
@@ -114,7 +119,18 @@ def text_of(given: Mapping[str, Any], key: str, *, longest: int, may_be_empty: b
         raise ProjectRefusedError(f'{key} is at most {longest} characters')
     if not _can_be_kept(value):
         raise ProjectRefusedError(f'{key} holds half a character')
+    if one_line and not _is_one_line(value):
+        raise ProjectRefusedError(f'{key} is 1 to {longest} characters on one line')
     return value
+
+
+_BREAKS_THE_LINE = {'Cc', 'Zl', 'Zp'}
+"""Unicode's kinds of sign that end a line or steer a screen: line breaks, tabs and the other control signs, and the
+line and paragraph separators. Not the signs that join an emoji, which a name may hold."""
+
+
+def _is_one_line(text: str) -> bool:
+    return not any(unicodedata.category(sign) in _BREAKS_THE_LINE for sign in text)
 
 
 def _can_be_kept(text: str) -> bool:
@@ -191,7 +207,7 @@ def folders_from(given: object, macs: Sequence[str], gone: Sequence[str] = ()) -
 def _with_what_is_given(project: Project, given: Mapping[str, Any], macs: Sequence[str]) -> Project:
     """The project with each of its fields that is given; the rest stays."""
     if 'name' in given:
-        project = replace(project, name=text_of(given, 'name', longest=LONGEST_NAME))
+        project = replace(project, name=text_of(given, 'name', longest=LONGEST_NAME, one_line=True))
     if 'goal' in given:
         project = replace(project, goal=text_of(given, 'goal', longest=LONGEST_GOAL, may_be_empty=True))
     if 'sidekick' in given:
@@ -241,7 +257,7 @@ class Projects:
                 raise ProjectRefusedError(_MOST_PROJECTS)
             project = Project(
                 f'prj_{secrets.token_hex(4)}',
-                text_of(given, 'name', longest=LONGEST_NAME),
+                text_of(given, 'name', longest=LONGEST_NAME, one_line=True),
                 text_of(given, 'goal', longest=LONGEST_GOAL, may_be_empty=True),
                 sidekick_from(given.get('sidekick')),
                 folders_from(given.get('folders', []), macs),

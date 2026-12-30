@@ -547,8 +547,8 @@ def test_the_introduction_is_in_the_language_of_the_phone_that_finished_create_y
     assert introduced(marcel, DUTCH) == (
         'Hoi, ik ben Marcel, je eigen assistent. Ik onthoud wat je me vertelt, en ik vraag het voor ik iets voor je '
         'verander.\n'
-        'Om te beginnen: tik bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met alles wat je daar '
-        'verbindt.'
+        'Om te beginnen: tik op je iPhone bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met '
+        'alles wat je daar verbindt.'
     )
 
 

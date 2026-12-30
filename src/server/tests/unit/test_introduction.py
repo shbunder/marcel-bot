@@ -20,8 +20,8 @@ BEN = {'Authorization': 'Bearer ben-app-token'}
 
 NOTHING_CONNECTED = (
     "Hi, I'm Marcel, your own assistant. I remember what you tell me, and I ask before I change anything for you.\n"
-    'One thing to start with: tap my picture at the top and open Connections, and I can help with whatever you '
-    'connect there.'
+    'One thing to start with: on your iPhone, tap my picture at the top and open Connections, and I can help with '
+    'whatever you connect there.'
 )
 
 
