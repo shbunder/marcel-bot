@@ -318,7 +318,13 @@ final class DemoSettingsTests: XCTestCase {
         let files = try await parent.files()
         XCTAssertEqual(files, ["mine", "family", "projects/prj_garden", "projects/prj_taxes"])
         let family = try await parent.file("family")
-        XCTAssertEqual(family.settings.count, 14)
+        XCTAssertEqual(family.settings.count, 20, "two accounts, the second without its key, and two members")
+        // The server says whom each setting is about, and what to do about a key that is not there.
+        XCTAssertEqual(Set(family.settings.compactMap(\.about)), ["home", "work", "Ann", "Ben"])
+        let noKey = try XCTUnwrap(family.settings.first { $0.key == "accounts.work.has_key" })
+        XCTAssertEqual(noKey.value, .yesNo(false))
+        XCTAssertTrue(noKey.changed, "it stands with what was changed, where a page begins")
+        XCTAssertEqual(noKey.says, "The server has no key for \"work\": put MARCEL_KEY_WORK in the server's secrets file")
     }
 
     func testAChangeIsAppliedAndTheVersionGoesUpAndAnOldVersionIsRefused() async throws {

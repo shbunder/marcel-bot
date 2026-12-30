@@ -177,8 +177,8 @@ whatever was changed. "And 9 more" shows the rest on the same page, in the serve
   the company, and a model for each level for who wants to give one. What the server refuses stands there, above
   the button, in its words.
 
-A heading with a member's name comes when the server says whom a setting is about; until then a member's settings
-stand together without one, and each line names the member.
+Above each group stands the name the server gives for it: a member's, or an account's. An account whose key the
+server does not have is in sight at once, with the server's own sentence about what to do.
 "As a list" and "As a file" are there for the family's file too.
 
 ## Lent folders

@@ -128,8 +128,13 @@ final class SettingsSnapshotTests: XCTestCase {
             SettingsOfAProjectContent(file: SettingsModel.family, model: model, showsAll: true, back: {}) {}
         }, named: "SettingsFamilyAll", variants: [.light], padding: 0)
         XCTAssertEqual(model.groups(SettingsModel.family, all: false).flatMap(\.settings).map(\.key), [
+            "accounts.work.has_key",
             "people.ann.dollars_a_day", "people.ann.web", "people.ben.levels", "people.ben.dollars_a_day", "people.ben.web",
-        ], "what most parents change, and what was changed")
+        ], "what most parents change, and what was changed: a key that is not there among it")
+        // The heading of a group is the name the server gives; who uses an account is told by name.
+        XCTAssertEqual(model.groups(SettingsModel.family, all: false).map(\.title), ["work", "Ann", "Ben"])
+        XCTAssertEqual(FamilyWords.whoUses(model.users(of: "home")), "Ann and Ben use this account now.")
+        XCTAssertEqual(FamilyWords.whoUses(model.users(of: "work")), "No member uses this account now.")
         // A parent has a row for it under their own settings; another member has none.
         Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, back: {}) },
                         named: "SettingsListOfAParent", variants: [.light], padding: 0)
