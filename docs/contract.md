@@ -309,7 +309,9 @@ Its keys come and go with the accounts and the members:
   it. No part of a key is ever in an answer, and neither is where the secrets file is. `has_key` is in `settings`
   only; in `text` it is a comment inside the account: `// has its key: yes`, or
   `// has its key: no, put MARCEL_KEY_WORK in the server's secrets file`. Its normal is `true`, so a key that is not
-  there stands with the changed settings, where a screen begins.
+  there stands with the changed settings, where a screen begins. When the key is not there, `says` of `has_key`
+  says what to do, as the comment does: `The server has no key for "work": put MARCEL_KEY_WORK in the server's
+  secrets file`. With its key, `says` is the question as for any setting.
 - **A model** is written without its provider. One the price list does not know is a mistake that names it, unless the
   account is `free`: what a free account answers counts in nobody's limit.
 - **A member** has their four settings from the day they are in the family, under their id; `says` names them by their
@@ -337,10 +339,13 @@ Its keys come and go with the accounts and the members:
 - `text` is JSON with comments: every setting, with its one line of explanation above it. The server writes it from the
   values, so the list, the search and the file can never differ. A key with a dot is nested: `marcel.model` is `model`
   inside `marcel`. A comment the member adds is not kept. In what the member types, a comma after the last one is no mistake.
-- A setting is `{"key", "says", "value", "normal", "changed", "kind", "choices", "risks", "fixed"}`. `kind` is `text`,
+- A setting is `{"key", "says", "value", "normal", "changed", "kind", "choices", "risks", "fixed", "about"}`. `kind` is `text`,
   `number`, `yes_no`, `choice`, `choices` or `time`. `choices` is a list for a `choice` and for `choices`, else `null`.
   For a `model` the choices are those this member may use; an exact model the member may use is taken as well. A screen
   of settings begins with those that are `changed`. `says` is in the member's language.
+- `about` is whose setting it is, in `family`: the name of the member, or the name of the account. An app puts it
+  above that member's or that account's settings. It is a name to show and not an id: the id is in the `key`. `null`
+  for every setting of `mine` and of a project.
 - `fixed` is true for a setting that only shows how things are. Naming it in `changes` or in typed text is a
   mistake, with its line: it cannot be changed here.
 - `version` is a whole number that goes up with every save, and with every change of a value of the file by another

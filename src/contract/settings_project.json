@@ -11,7 +11,8 @@
       "kind": "text",
       "choices": null,
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "goal",
@@ -22,7 +23,8 @@
       "kind": "text",
       "choices": null,
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "sidekick.name",
@@ -33,7 +35,8 @@
       "kind": "text",
       "choices": null,
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "sidekick.tone",
@@ -48,7 +51,8 @@
         "playful"
       ],
       "risks": [],
-      "fixed": false
+      "fixed": false,
+      "about": null
     },
     {
       "key": "sidekick.model",
@@ -65,7 +69,8 @@
       "risks": [
         "money"
       ],
-      "fixed": false
+      "fixed": false,
+      "about": null
     }
   ]
 }
