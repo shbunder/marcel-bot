@@ -164,3 +164,62 @@ def test_a_new_message_beside_a_late_answer_is_answered(marcel: AppDriver) -> No
 
 def test_an_answer_to_a_conversation_that_never_began_is_told_so(marcel: AppDriver) -> None:
     assert _refusal(_post(marcel, _place('never-asked', 'Gent'))) == ANSWERED_ALREADY
+
+
+# A yes or a no that comes again after the conversation went on
+
+
+def _yes_or_no(question: str, *, approve: bool) -> dict[str, Any]:
+    """The app's answer to a question that asks for a yes or a no."""
+    resume = [{'interruptId': question, 'status': 'resolved', 'payload': {'approved': approve}}]
+    return {**turn_body(''), 'messages': [], 'resume': resume}
+
+
+def _answered_and_went_on(marcel: AppDriver, *, approve: bool) -> Response:
+    """Answer Marcel's question about a mail, say something else, and send the same answer once more."""
+    answer = _yes_or_no(marcel.ask_marcel_to_send_a_mail('ann'), approve=approve)
+    with marcel.agent.override(model=TestModel(call_tools=['send_mail'])):
+        assert _post(marcel, answer).status_code == 200
+    marcel.say('ann', 'Next')
+    return _post(marcel, answer)
+
+
+def test_a_yes_sent_again_later_is_told_that_marcel_acted_on_it(marcel: AppDriver) -> None:
+    again = _answered_and_went_on(marcel, approve=True)
+
+    assert _refusal(again) == (
+        409,
+        {
+            'detail': 'Marcel already acted on a yes to this, and what it was for may have been done. '
+            'This answer was not carried out.'
+        },
+    )
+
+
+def test_a_no_sent_again_later_is_not_told_that_marcel_acted_on_a_yes(marcel: AppDriver) -> None:
+    again = _answered_and_went_on(marcel, approve=False)
+
+    # No yes to this ever began, so nothing is said of one.
+    assert _refusal(again) == (
+        409,
+        {
+            'detail': 'Marcel already has an answer to this, and this one was not carried out. '
+            'Load the conversation to see what was answered.'
+        },
+    )
+
+
+def test_a_yes_sent_after_a_no_is_not_carried_out(marcel: AppDriver) -> None:
+    question = marcel.ask_marcel_to_send_a_mail('ann')
+    with marcel.agent.override(model=TestModel(call_tools=['send_mail'])):
+        assert _post(marcel, _yes_or_no(question, approve=False)).status_code == 200
+    marcel.say('ann', 'Next')
+    before = _kept_answers(marcel)
+
+    with marcel.agent.override(model=TestModel(call_tools=['send_mail'])):
+        late = _post(marcel, _yes_or_no(question, approve=True))
+
+    # The turn fails, as the model library drops an answer to a question that is no longer open.
+    assert 'RUN_ERROR' in late.text
+    assert 'sent' not in _kept_answers(marcel)
+    assert _kept_answers(marcel) == before

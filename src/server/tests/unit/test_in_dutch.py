@@ -79,6 +79,13 @@ EVERY_SENTENCE = [
         'Marcel heeft al gedaan wat je hier ja op zei, en dat kan gebeurd zijn. Dit antwoord is niet uitgevoerd.',
     ),
     (
+        api._ANSWERED_BEFORE,
+        'Marcel already has an answer to this, and this one was not carried out. '
+        'Load the conversation to see what was answered.',
+        'Marcel heeft hier al een antwoord op, en dit antwoord is niet uitgevoerd. '
+        'Laad het gesprek om te zien wat er geantwoord is.',
+    ),
+    (
         api._NOT_WAITED_FOR,
         'Marcel no longer waits for this answer. Load the conversation to see what was answered.',
         'Marcel wacht niet meer op dit antwoord. Laad het gesprek om te zien wat er geantwoord is.',
