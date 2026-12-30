@@ -1,15 +1,16 @@
 import PixelKit
 import SwiftUI
 
-/// The places under the message box (ADR-025): the conversation, and the side chats. Icons only, with a pill behind the
-/// place the member is in. No field and no border around them.
+/// The places under the message box (ADR-025): the conversation, the side chats and the projects. Icons only, with a
+/// pill behind the place the member is in. No field and no border around them.
 enum ChatSection: Hashable, CaseIterable {
-    case conversation, sides
+    case conversation, sides, projects
 
     var title: String {
         switch self {
         case .conversation: String(localized: "Conversation", bundle: .module)
         case .sides: String(localized: "Side chats", bundle: .module)
+        case .projects: String(localized: "Projects", bundle: .module)
         }
     }
 
@@ -17,18 +18,21 @@ enum ChatSection: Hashable, CaseIterable {
         switch self {
         case .conversation: "bubble.left"
         case .sides: "bubble.left.and.bubble.right"
+        case .projects: "folder"
         }
     }
 }
 
 struct SectionBar: View {
     @Binding var section: ChatSection
+    /// The places there are: no projects where the app has none to show.
+    var places: [ChatSection] = ChatSection.allCases
     @Environment(\.colorScheme) private var scheme
     @Namespace private var pill
 
     var body: some View {
         HStack(spacing: PixelMetrics.steps(8)) {
-            ForEach(ChatSection.allCases, id: \.self) { place in
+            ForEach(places, id: \.self) { place in
                 Button {
                     withAnimation(.easeOut(duration: 0.2)) { section = place }
                 } label: {

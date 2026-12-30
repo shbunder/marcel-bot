@@ -1,10 +1,10 @@
-"""The twenty-five fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
+"""The twenty-nine fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
 
 Each journey starts the app in a simulator of its own, against a stand-in backend of its own (the real marcel-agent
 with the tests' scripted model, src/agent/tests/support/stand_in_backend.py), taps and types through hands.py, and
 checks what must be on screen. A journey that fails leaves a picture of the screen. See docs/testing-the-app.md.
 
-    python3 src/apps/ios/scripts/journeys.py                  all twenty-five
+    python3 src/apps/ios/scripts/journeys.py                  all twenty-nine
     python3 src/apps/ios/scripts/journeys.py comes-back       one or more, by name or number
     python3 src/apps/ios/scripts/journeys.py --list           what each one does
 
@@ -311,7 +311,30 @@ class Backend:
                           form={"client_id": CLIENT, "device_name": name, "device_kind": kind})
         return NewDevice(self, said["device_code"], said["user_code"], float(said.get("interval", 3)))
 
+    def add_mac(self, name: str, folder: str, files: dict[str, str]) -> "StandInMac":
+        """Lets a Mac in beside the running backend, as the member's, once the phone is paired. It lends one folder
+        with these files. It is off until `on()`."""
+        said = run_or_fail(["uv", "run", "--directory", AGENT, "python", "-m", "tests.support.stand_in_backend",
+                            "--folder", self.folder, "--port", str(self.port), "--add-mac", name])
+        device, token = StandInMac.let_in(said)
+        mac = StandInMac(self, name, device, token, folder, files, self.log + f".{device}")
+        self.macs = [*getattr(self, "macs", []), mac]
+        return mac
+
+    def make_project(self, mac: "StandInMac", name: str, sidekick: str, avatar: str) -> str:
+        """Makes a project with the Mac's folder, as the member would on a Mac, and gives its id."""
+        said = self.asked("POST", "/projects", 201, token=mac.token, body={
+            "name": name, "goal": "", "sidekick": {"name": sidekick, "avatar": avatar, "tone": "warm", "model": "auto"},
+            "folders": [{"device": mac.id, "folder": mac.folder_id, "name": mac.folder_name}]})
+        return said["id"]
+
+    def waiting(self, token: str, project: str) -> list[str]:
+        """What waits for a Mac in a project, each in its own words."""
+        return [one["what"] for one in self.asked("GET", f"/projects/{project}", 200, token=token)["waiting"]]
+
     def stop(self) -> None:
+        for mac in getattr(self, "macs", []):
+            mac.stop()
         if getattr(self, "gate", None) is not None:
             self.gate.close()
         if self.process.poll() is None:
@@ -388,6 +411,88 @@ class NewDevice:
             self.interval += 5.0
             return None
         raise Failed(f"The new device was not let in: the stand-in backend said {said.get('error', status)}.")
+
+
+def until(what: str, done: Callable[[], bool], timeout: float = 30.0) -> None:
+    waited = 0.0
+    while not done():
+        if waited >= timeout:
+            raise Failed(f"{what} after {timeout:g} s.")
+        time.sleep(0.5)
+        waited += 0.5
+
+
+MAC_ON = 60.0
+"""Seconds in which a stand-in Mac that was started surely has its link open, and one that was stopped has not. Long:
+starting it starts Python anew, which takes twenty seconds and more on a Mac that is busy."""
+
+
+class StandInMac:
+    """A Mac the server's stand-in device plays (docs/testing-the-app.md, "A stand-in for a device"): signed in as the
+    member, lending one folder. While its process runs the Mac is on; stopped, it is off; started again, it is back."""
+
+    def __init__(self, backend: Backend, name: str, device: str, token: str, folder: str, files: dict[str, str],
+                 log: str) -> None:
+        self.backend, self.name, self.id, self.token, self.log = backend, name, device, token, log
+        self.folder_name = folder
+        self.top = tempfile.mkdtemp(prefix="marcel-journey-mac-")
+        self.lent = os.path.join(self.top, folder)
+        os.mkdir(self.lent)
+        for file, text in files.items():
+            with open(os.path.join(self.lent, file), "w") as out:
+                out.write(text)
+        self.process: Optional[subprocess.Popen] = None
+
+    @staticmethod
+    def let_in(said: str) -> tuple[str, str]:
+        """The Mac's id and its app token, from what the stand-in backend printed when it let the Mac in."""
+        device = re.search(r"^The Mac is let in\. Its id: (\S+)$", said, re.M)
+        token = re.search(r"^Its app token: (\S+)$", said, re.M)
+        if device is None or token is None:
+            raise Failed(f"The stand-in backend did not say which Mac it let in:\n{said}")
+        return device[1], token[1]
+
+    @property
+    def folder_id(self) -> str:
+        """The lent folder's id, as the stand-in device makes it: small letters, `_` for a space."""
+        return "fld_" + self.folder_name.lower().replace(" ", "_")
+
+    def is_on(self) -> bool:
+        said = self.backend.asked("GET", "/devices", 200, token=self.token)
+        return any(device["id"] == self.id and device["on"] for device in said["devices"])
+
+    def on(self) -> None:
+        """Starts the Mac: its link opens, and the backend can read the folder."""
+        if self.process is not None and self.process.poll() is None:
+            return
+        command = ["uv", "run", "python", "-m", "tests.support.stand_in_device", "--server",
+                   f"http://127.0.0.1:{self.backend.port}", "--token", self.token, "--kind", "mac", "--folder", self.lent]
+        with open(self.log, "a") as out:
+            self.process = subprocess.Popen(command, cwd=AGENT, stdout=out, stderr=subprocess.STDOUT,
+                                            start_new_session=True)
+        until(f"The stand-in Mac {self.name} is not on", self.is_on, timeout=MAC_ON)
+
+    def off(self) -> None:
+        """Stops the Mac, as closing its lid does: its link closes."""
+        if self.process is not None and self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGTERM)
+            try:
+                self.process.wait(10)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+        self.process = None
+        until(f"The stand-in Mac {self.name} is still on", lambda: not self.is_on(), timeout=MAC_ON)
+
+    def stop(self) -> None:
+        """Off for good, with its folder gone: at the end of a journey, whatever the backend still answers."""
+        if self.process is not None and self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGTERM)
+            try:
+                self.process.wait(10)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+        self.process = None
+        shutil.rmtree(self.top, ignore_errors=True)
 
 
 SPOKEN_CODE = re.compile(r"^(?:[A-Z0-9] ){4}- (?:[A-Z0-9] ){3}[A-Z0-9]$")
@@ -976,7 +1081,7 @@ DUCK = "A yellow duck with an orange bill and a bow"
 GIRAFFE_IN_DUTCH = "Een goudgele giraf met kastanjebruine vlekken en een strik"
 
 
-# --- The twenty-five journeys -----------------------------------------------------------------------------------------
+# --- The twenty-nine journeys -----------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -1572,6 +1677,30 @@ def stop_a_reply(t: Tester) -> None:
     t.not_see("Last: Tell me a long story")
 
 
+def stop_in_a_side_chat(t: Tester) -> None:
+    """Each talk stops its own reply. A side chat's stop once went to the main conversation's."""
+    t.paired()
+    assert t.backend is not None
+    t.tap("Side chats")
+    t.tap("New side chat")
+    t.backend.hold_answers(after=1)
+    t.send("Tell me a long story")
+    t.see("Heard 1.")
+    t.tap("Stop")
+    t.see(STOPPED)
+    t.see("Send")
+    t.backend.let_answers_go()
+    # The side chat goes on from where it was stopped; nothing of the long story comes after all.
+    t.send("A short one then")
+    t.see("Heard 2. Last: A short one then")
+    t.not_see("Last: Tell me a long story")
+    # The main conversation was not touched: it has no stopped reply.
+    t.tap("Back to side chats")
+    t.tap("Back to the conversation")
+    t.see("Message to Marcel")
+    t.not_see(STOPPED)
+
+
 MAY_IT_LOOK = "access your calendar?"
 """What iOS's question about the member's calendar says. While it stands there, Marcel waits for the phone's answer."""
 
@@ -1824,15 +1953,6 @@ SIGN_IN_WAIT = 30.0
 """Seconds in which a yes on one device surely reached the other: a new device asks every three."""
 
 
-def until(what: str, done: Callable[[], bool], timeout: float = SIGN_IN_WAIT) -> None:
-    waited = 0.0
-    while not done():
-        if waited >= timeout:
-            raise Failed(f"{what} after {timeout:g} s.")
-        time.sleep(0.5)
-        waited += 0.5
-
-
 def let_a_device_in(t: Tester) -> None:
     t.paired()
     assert t.backend is not None
@@ -1930,6 +2050,104 @@ def sign_in_with_a_code(t: Tester) -> None:
     status, _ = backend.ask("GET", f"/sign-in-requests/{code}", token=mac.token)
     if status != 404:
         raise Failed(f"The code the phone signed in with is still known to the backend: {status}.")
+
+
+QUOTE = {"quote.txt": "Stones: 1,240 euros\nSand: 90 euros\n"}
+"""What is in the folder a journey's Mac lends."""
+ASKS_THE_FILE = "How much are the stones in quote.txt?"
+"""A message that names a file: the stand-in's sidekick reads that file in the project's first folder."""
+THE_FILE_SAYS = "quote.txt says: Stones: 1,240 euros"
+WAITS = "Waits: Read quote.txt"
+"""The line under the sidekick while the reading waits for the Mac."""
+ANSWERED_BY_ITSELF = 30.0
+"""Seconds in which work that waited is surely done once its Mac is back: the backend looks every few seconds."""
+
+
+def a_project(t: Tester, mac_on: bool) -> tuple["StandInMac", str]:
+    """Paired, in the conversation, with a project "Garden" whose sidekick Moss reads "Garden plans" on a Mac."""
+    t.paired()
+    assert t.backend is not None
+    mac = t.backend.add_mac("MacBook", "Garden plans", QUOTE)
+    # On once, so that the backend knows what it lends.
+    mac.on()
+    project = t.backend.make_project(mac, "Garden", "Moss", "frog")
+    if not mac_on:
+        mac.off()
+    return mac, project
+
+
+def open_the_project(t: Tester) -> None:
+    t.tap("Projects")
+    t.see("With Moss")
+    t.tap("Garden, With Moss")
+    t.see("Message to Moss")
+
+
+def times_on_screen(t: Tester, words: str) -> int:
+    elements, _ = t.phone.screen()
+    return sum(1 for element in elements if element.kind == "StaticText" and element.says(words))
+
+
+def project_answer(t: Tester) -> None:
+    mac, project = a_project(t, mac_on=True)
+    assert t.backend is not None
+    open_the_project(t)
+    t.see("Reads “Garden plans” on MacBook.")
+    t.send(ASKS_THE_FILE, to="Moss")
+    t.see(THE_FILE_SAYS, timeout=20.0)
+    t.not_see("Waits")
+    if t.backend.waiting(mac.token, project):
+        raise Failed(f"Something waits though the Mac is on: {t.backend.waiting(mac.token, project)}")
+    # What was said to the sidekick is the project's, not the main conversation's.
+    t.tap("Back to projects")
+    t.tap("Back to the conversation")
+    t.see("Message to Marcel")
+    t.not_see(THE_FILE_SAYS)
+
+
+def project_waits(t: Tester) -> None:
+    mac, project = a_project(t, mac_on=False)
+    assert t.backend is not None
+    open_the_project(t)
+    t.see("“Garden plans” is on MacBook, which is off now.")
+    t.send(ASKS_THE_FILE, to="Moss")
+    t.see("Garden plans is on a Mac that is off. I read quote.txt once it is on.", timeout=20.0)
+    t.see(WAITS)
+    # Closed and opened again: the question is kept by the backend, and the list says so.
+    t.restart()
+    t.see("Message to Marcel")
+    t.tap("Projects")
+    t.see("With Moss · something waits for a Mac")
+    t.tap("Garden, With Moss")
+    t.see(WAITS)
+    t.not_see(THE_FILE_SAYS)
+    # The Mac is back: the answer comes by itself, once, and nothing waits any more.
+    mac.on()
+    t.see(THE_FILE_SAYS, timeout=ANSWERED_BY_ITSELF)
+    t.gone(WAITS)
+    t.see("Reads “Garden plans” on MacBook.")
+    time.sleep(LOADED)
+    if times_on_screen(t, THE_FILE_SAYS) != 1:
+        raise Failed(f"The answer is not on screen once.\n{t.on_screen()}")
+    if t.backend.waiting(mac.token, project):
+        raise Failed(f"Something still waits: {t.backend.waiting(mac.token, project)}")
+
+
+def project_cancel(t: Tester) -> None:
+    mac, project = a_project(t, mac_on=False)
+    assert t.backend is not None
+    open_the_project(t)
+    t.send(ASKS_THE_FILE, to="Moss")
+    t.see(WAITS, timeout=20.0)
+    t.tap("Cancel: Read quote.txt")
+    t.gone(WAITS)
+    until("The backend still keeps what was cancelled", lambda: not t.backend.waiting(mac.token, project), timeout=10.0)
+    # The Mac is back: no answer comes for what was cancelled.
+    mac.on()
+    t.see("Reads “Garden plans” on MacBook.", timeout=20.0)
+    time.sleep(ANSWERED_BY_ITSELF / 2)
+    t.not_see(THE_FILE_SAYS)
+    t.not_see("Waits")
 
 
 JOURNEYS = [
@@ -2124,6 +2342,37 @@ JOURNEYS = [
         '"Heard 1. Last: Hello from the new phone"; Devices shows this device and the Mac; the code works no '
         "second time", sign_in_with_a_code,
     ),
+    Journey(
+        "project-answer", "A project's sidekick reads a file on a Mac that is on",
+        "Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is on",
+        'Projects, Garden, say "How much are the stones in quote.txt?", Back to projects, Back to the conversation',
+        '"Reads “Garden plans” on MacBook."; "quote.txt says: Stones: 1,240 euros"; nothing waits; the main '
+        "conversation does not hold the answer", project_answer,
+    ),
+    Journey(
+        "project-waits", "A question for a Mac that is off waits, and is answered by itself when the Mac is back",
+        "Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off",
+        'Projects, Garden, say "How much are the stones in quote.txt?"; close and open the app, Projects, Garden; '
+        "the Mac comes back",
+        '"“Garden plans” is on MacBook, which is off now."; "Garden plans is on a Mac that is off. I read quote.txt '
+        'once it is on."; "Waits: Read quote.txt", also after opening again, with "something waits for a Mac" in the '
+        'list; then "quote.txt says: Stones: 1,240 euros" once, and nothing waits', project_waits,
+    ),
+    Journey(
+        "project-cancel", "What waits for a Mac is cancelled, and no answer comes when the Mac is back",
+        "Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off",
+        'Projects, Garden, say "How much are the stones in quote.txt?", Cancel; the Mac comes back',
+        '"Waits: Read quote.txt" goes at Cancel, with no second question; the backend keeps nothing waiting; with '
+        'the Mac back, "Reads “Garden plans” on MacBook." and no answer about the file', project_cancel,
+    ),
+    Journey(
+        "stop-in-a-side-chat", "A reply in a side chat is stopped there, and the conversation is left alone",
+        "Paired, in the conversation",
+        'Side chats, New side chat, say "Tell me a long story", tap Stop while it answers, say "A short one then", '
+        "Back to side chats, Back to the conversation",
+        'The side chat says it was stopped and takes the next message: "Heard 2. Last: A short one then"; the main '
+        "conversation has no stopped reply", stop_in_a_side_chat,
+    ),
 ]
 
 
@@ -2231,7 +2480,7 @@ def shut_down(phone: hands.Phone) -> None:
 
 def main(argv: list[str], run: Callable[[List[str]], str] = run_or_fail, new_backend=None) -> int:
     parser = argparse.ArgumentParser(prog="journeys.py", description=__doc__.split("\n")[0])
-    parser.add_argument("journeys", nargs="*", help="names or numbers; all twenty-five when left out")
+    parser.add_argument("journeys", nargs="*", help="names or numbers; all twenty-nine when left out")
     parser.add_argument("--list", action="store_true", help="say what each journey does and stop")
     parser.add_argument("--table", action="store_true", help="print the journeys as the table of the guide and stop")
     parser.add_argument("--pictures", default=PICTURES, help=f"where pictures and logs go (default {PICTURES})")

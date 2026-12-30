@@ -26,6 +26,8 @@ public struct ChatScreen: View {
     var sides: SideChatsModel?
     /// The member's signed-in devices, for "Your Marcel". Nil: no row for them.
     var devices: DevicesModel?
+    /// The member's projects, behind the bar's third place. Nil: no such place.
+    var projects: ProjectsModel?
     var opensYourMarcel: Bool
     var disconnect: () -> Void
 
@@ -43,6 +45,9 @@ public struct ChatScreen: View {
     /// Whether the side chats sheet is up, and the side chat open in it, if one is.
     @State private var showsSides = false
     @State private var sidePath: [SideChat] = []
+    /// Whether the projects sheet is up, and the project open in it, if one is.
+    @State private var showsProjects = false
+    @State private var openProject: Project.ID?
     /// Where the avatar ends on the screen, and where the screen ends: the side chats sheet stands under the avatar.
     @State private var avatarEnd: CGFloat = 0
     @State private var screenHeight: CGFloat = 0
@@ -56,8 +61,9 @@ public struct ChatScreen: View {
     public init(model: ChatModel, phone: PairedBackend? = nil, connections: ConnectionsModel? = nil,
                 yours: YourMarcelModel, settings: PhoneSettings = .standIn(), inbox: AskInbox = .shared,
                 showsYourMarcel: Bool = false, sides: SideChatsModel? = nil, devices: DevicesModel? = nil,
-                opensYourMarcel: Bool = true, disconnect: @escaping () -> Void = {}) {
+                projects: ProjectsModel? = nil, opensYourMarcel: Bool = true, disconnect: @escaping () -> Void = {}) {
         self.devices = devices
+        self.projects = projects
         self.opensYourMarcel = opensYourMarcel
         self.model = model
         self.phone = phone
@@ -73,6 +79,7 @@ public struct ChatScreen: View {
     public var body: some View {
         screen
             .sheet(isPresented: $showsSides, onDismiss: { sidePath = [] }) { sidesSheet }
+            .sheet(isPresented: $showsProjects, onDismiss: { openProject = nil }) { projectsSheet }
             .wholeScreen(item: $place) { open in fullScreen(open) }
             .onOpenURL(perform: openedFromWidget)
             .onChange(of: inbox.arrivals, initial: true) { askedMarcel() }
@@ -95,7 +102,7 @@ public struct ChatScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Gone while the keyboard is up: the keyboard has the room (ADR-025).
                 if sides != nil, !typing {
-                    SectionBar(section: section)
+                    SectionBar(section: section, places: projects == nil ? [.conversation, .sides] : ChatSection.allCases)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -120,6 +127,16 @@ public struct ChatScreen: View {
         }
     }
 
+    /// The projects, as tall as the screen allows: a project's talk has its own sidekick on top.
+    @ViewBuilder private var projectsSheet: some View {
+        if let projects {
+            ProjectsSheet(projects: projects, devices: devices, open: $openProject) { showsProjects = false }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .memberAvatar(avatar)
+        }
+    }
+
     private func fullScreen(_ open: Place) -> some View {
         Group {
             switch open {
@@ -138,8 +155,16 @@ public struct ChatScreen: View {
 
     /// The place the bar shows: the side chats while their sheet is up. Choosing one opens or closes the sheet.
     private var section: Binding<ChatSection> {
-        Binding(get: { showsSides ? .sides : .conversation }, set: { now in
-            if now == .sides { openSides() } else { showsSides = false }
+        Binding(get: { showsSides ? .sides : showsProjects ? .projects : .conversation }, set: { now in
+            switch now {
+            case .sides: openSides()
+            case .projects:
+                typing = false
+                showsProjects = true
+            case .conversation:
+                showsSides = false
+                showsProjects = false
+            }
         })
     }
 

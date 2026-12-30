@@ -28,12 +28,8 @@ struct ThisMacPage: View {
         }
     }
 
-    private var title: some View {
-        Text(Page.thisMac.title)
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(WindowLook.text(scheme))
-            .accessibilityAddTraits(.isHeader)
-    }
+    /// The same title, in the same place, as every page has.
+    private var title: some View { ScreenHeader(title: Page.thisMac.title) }
 
     @ViewBuilder private func signedIn(_ member: MemberModel) -> some View {
         title

@@ -30,8 +30,9 @@ final class WindowSnapshotTests: XCTestCase {
     }
 
     /// A Mac that is signed in, with its conversation loaded: a picture never shows it half there.
-    private func signedIn() async -> PhoneModel {
-        let phone = WindowStart.demo(asked: Self.asked).phone
+    private func signedIn(projects: Bool = false) async -> PhoneModel {
+        // Without projects unless a picture is about them: the strip then holds Marcel alone, as before.
+        let phone = WindowStart.demo(asked: Self.asked, projects: projects).phone
         await phone.member?.chat.reload()
         return phone
     }
@@ -103,6 +104,52 @@ final class WindowSnapshotTests: XCTestCase {
             .frame(width: 520, alignment: .leading)
             .background(WindowLook.sheet(.light))
         Snapshot.assert(page, named: "LentFoldersProblems", size: CGSize(width: 576, height: 560), variants: [.light])
+    }
+
+    /// A project chosen in the strip: its own page in the middle, and the talk with its sidekick at the right.
+    func testAProject() async throws {
+        let phone = await signedIn(projects: true)
+        let member = try XCTUnwrap(phone.member)
+        await member.projects.reload()
+        await member.devices.load()
+        let garden = try XCTUnwrap(member.projects.project("prj_garden"))
+        await member.projects.chat(garden).reload()
+        let places = member.projects.projects.map { Place(id: $0.id, name: $0.name, avatar: $0.sidekick.assistant.look) }
+        XCTAssertEqual(places.map(\.name), ["Garden", "Taxes 2026"])
+        let window = model()
+        // The sidekick stands still for its picture: its talk loads as it shows, and would catch it mid-breath.
+        Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "Project",
+                        size: Self.size, before: {
+            window.signedIn = true
+            window.show(places)
+            window.choose("prj_garden")
+        })
+        // With the projects in the strip, Marcel's own place looks as before but for the two animals under it.
+        Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "ProjectsInTheStrip",
+                        size: Self.size, variants: [.light],
+                        before: {
+                            window.signedIn = true
+                            window.show(places)
+                            window.choose("marcel")
+                        })
+    }
+
+    func testAProjectsPageSaysWhichMacAFolderIsOnAndWhatWaits() {
+        let folder = ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: false)
+        let devices = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac")]
+        XCTAssertEqual(ProjectPageContent.where_(folder, devices), "Read only · on MacBook, which is off now")
+        var on = folder
+        on.on = true
+        XCTAssertEqual(ProjectPageContent.where_(on, devices), "Read only · on MacBook, which is on now")
+        XCTAssertEqual(ProjectPageContent.where_(on, nil), "Read only · on a Mac, which is on now")
+        // The Mac you are looking at has no need of its name, and is on while you look at it.
+        let here = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac", thisOne: true)]
+        XCTAssertEqual(ProjectPageContent.where_(on, here), "Read only · on this Mac")
+        XCTAssertEqual(ProjectPageContent.where_(folder, here), "Read only · on this Mac, which Marcel cannot reach now")
+        XCTAssertEqual(ProjectPageContent.waits(Waiting(id: "w", device: "dev_mac1", what: "Read quote.txt"), devices),
+                       "Done by itself once MacBook is on")
+        XCTAssertEqual(ProjectPageContent.with(Sidekick(name: "Moss", avatar: "frog", tone: "warm", model: "auto")),
+                       "With Moss, its sidekick.")
     }
 
     /// The member reads which device asks, with its code, before they say yes.

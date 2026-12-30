@@ -14,18 +14,29 @@ final class SectionBarVoiceOverTests: XCTestCase {
     func testOnlyTheChosenPlaceIsSelected() {
         let onConversation = bar(.conversation)
         XCTAssertEqual(onConversation.filter(\.isSelected).map(\.label), ["Conversation"], "\(onConversation)")
-        XCTAssertEqual(onConversation.filter(\.isButton).map(\.label), ["Conversation", "Side chats"], "\(onConversation)")
+        XCTAssertEqual(onConversation.filter(\.isButton).map(\.label), ["Conversation", "Side chats", "Projects"],
+                       "\(onConversation)")
 
         let onSides = bar(.sides)
         XCTAssertEqual(onSides.filter(\.isSelected).map(\.label), ["Side chats"], "\(onSides)")
+
+        let onProjects = bar(.projects)
+        XCTAssertEqual(onProjects.filter(\.isSelected).map(\.label), ["Projects"], "\(onProjects)")
+    }
+
+    /// Where the app has no projects to show, the bar has no place for them.
+    func testWithoutProjectsTheBarHasTwoPlaces() {
+        let two = VoiceOverTree.elements(of: BarHost(start: .conversation, places: [.conversation, .sides]))
+        XCTAssertEqual(two.filter(\.isButton).map(\.label), ["Conversation", "Side chats"], "\(two)")
     }
 }
 
 /// The bar with its own place, for the tree of one view.
 private struct BarHost: View {
     @State var start: ChatSection
+    var places = ChatSection.allCases
 
     var body: some View {
-        SectionBar(section: $start)
+        SectionBar(section: $start, places: places)
     }
 }

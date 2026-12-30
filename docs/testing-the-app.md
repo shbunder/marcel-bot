@@ -132,9 +132,9 @@ hands stop
 
 A pairing link works once. For another run from a fresh install, start the stand-in server again for a new link.
 
-## The twenty-five fixed journeys
+## The twenty-nine fixed journeys
 
-Twenty-three journeys through what a member does most, and what would hurt most when broken. Run them after a change
+Twenty-nine journeys through what a member does most, and what would hurt most when broken. Run them after a change
 to the app. They are not part of `make check`. One command runs them all, from the repo root:
 
 ```sh
@@ -172,11 +172,11 @@ FAIL   7 out-of-reach         A message the home server never got can be sent ag
       …
       Picture: src/apps/ios/.build/journeys/07-out-of-reach.png
 …
-23 of 25 journeys passed.
+27 of 29 journeys passed.
 ```
 
 A journey that fails says which step, prints what was on screen, and leaves a picture. It exits with 1 when any
-journey failed. All twenty-five take about twenty minutes, and half an hour on a Mac that is busy with other work.
+journey failed. All twenty-nine take about twenty minutes, and half an hour on a Mac that is busy with other work.
 A journey that fails on a busy Mac may only have been too slow: run it again by itself before you look further.
 
 One of them, `in-dutch`, starts the app as on a phone set to Dutch (`-AppleLanguages (nl)`) and walks from pairing
@@ -229,6 +229,10 @@ simulator's language, and the stand-in model answers in English: neither is the 
 | 23 | in-dutch | The app never installed, in Dutch | Type the link by pasting it, "Create your Marcel", say "Hallo van de tester", open "Your Marcel", Look and name, This phone, Connections, then say "Ben je daar" while the home server is out of reach | Each screen in Dutch, with no English text of the app's catalogs on it; a picture of each under .build/journeys/in-dutch |
 | 24 | let-a-device-in | Paired, in the conversation; a Mac the runner plays shows a code | Avatar, Devices, "Let a new device in", type the Mac's code, Continue, "Yes, let it in", Done, "Sign out" beside the Mac, Sign out | "Is this you?" with the Mac's own name and its code, letter by letter; the Mac is signed in only after the yes; it shows in Devices; after signing it out the backend no longer knows its sign-in and it is gone from the list |
 | 25 | sign-in-with-a-code | The app never installed, with no link; a Mac the runner plays is the member's first device | "Sign in with another device", type the stand-in's address, "Show the code"; the Mac says yes to the code on screen; "Create your Marcel" as it is offered, say "Hello from the new phone", avatar, Devices | "Waiting for your yes…" with a code of eight letters; no conversation before the yes; then "Heard 1. Last: Hello from the new phone"; Devices shows this device and the Mac; the code works no second time |
+| 26 | project-answer | Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is on | Projects, Garden, say "How much are the stones in quote.txt?", Back to projects, Back to the conversation | "Reads “Garden plans” on MacBook."; "quote.txt says: Stones: 1,240 euros"; nothing waits; the main conversation does not hold the answer |
+| 27 | project-waits | Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off | Projects, Garden, say "How much are the stones in quote.txt?"; close and open the app, Projects, Garden; the Mac comes back | "“Garden plans” is on MacBook, which is off now."; "Garden plans is on a Mac that is off. I read quote.txt once it is on."; "Waits: Read quote.txt", also after opening again, with "something waits for a Mac" in the list; then "quote.txt says: Stones: 1,240 euros" once, and nothing waits |
+| 28 | project-cancel | Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off | Projects, Garden, say "How much are the stones in quote.txt?", Cancel; the Mac comes back | "Waits: Read quote.txt" goes at Cancel, with no second question; the backend keeps nothing waiting; with the Mac back, "Reads “Garden plans” on MacBook." and no answer about the file |
+| 29 | stop-in-a-side-chat | Paired, in the conversation | Side chats, New side chat, say "Tell me a long story", tap Stop while it answers, say "A short one then", Back to side chats, Back to the conversation | The side chat says it was stopped and takes the next message: "Heard 2. Last: A short one then"; the main conversation has no stopped reply |
 
 "Paired, in the conversation" means: a fresh install, paired with a new stand-in server through `-MarcelPairingLink`, through
 "Create your Marcel" as offered.

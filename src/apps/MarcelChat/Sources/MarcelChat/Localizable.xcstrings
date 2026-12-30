@@ -215,6 +215,16 @@
         }
       }
     },
+    "A project is one thing you work on, with a sidekick of its own that reads the folders you lend it from your Mac. You make one in Marcel on your Mac.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een project is één ding waar je aan werkt, met een eigen sidekick die de mappen leest die je vanaf je Mac uitleent. Je maakt er een in Marcel op je Mac."
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "nl": {
@@ -251,6 +261,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adres van de server"
+          }
+        }
+      }
+    },
+    "And %lld more": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En nog %lld"
           }
         }
       }
@@ -335,6 +355,16 @@
         }
       }
     },
+    "Back to projects": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terug naar projecten"
+          }
+        }
+      }
+    },
     "Back to side chats": {
       "localizations": {
         "nl": {
@@ -391,6 +421,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marcel thuis is onbereikbaar. Je berichten zijn veilig. Opnieuw aan het proberen."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuleer"
+          }
+        }
+      }
+    },
+    "Cancel: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuleer: %@"
           }
         }
       }
@@ -1024,6 +1074,16 @@
         }
       }
     },
+    "No folder is lent to this project. Lend one in Marcel on your Mac.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aan dit project is geen map uitgeleend. Leen er een uit in Marcel op je Mac."
+          }
+        }
+      }
+    },
     "No side chats yet. Start one, and it stays here until you delete it.": {
       "localizations": {
         "nl": {
@@ -1234,6 +1294,16 @@
         }
       }
     },
+    "Opens the talk with its sidekick": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opent het gesprek met de sidekick"
+          }
+        }
+      }
+    },
     "Picture": {
       "localizations": {
         "nl": {
@@ -1264,6 +1334,16 @@
         }
       }
     },
+    "Projects": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projecten"
+          }
+        }
+      }
+    },
     "Puts these words in your message. Nothing is sent.": {
       "localizations": {
         "nl": {
@@ -1290,6 +1370,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regen vanaf drie uur. Je paraplu heeft hier lang op gewacht."
+          }
+        }
+      }
+    },
+    "Reads “%@” on %@.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leest ‘%1$@’ op %2$@."
           }
         }
       }
@@ -1506,6 +1596,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kort en bondig."
+          }
+        }
+      }
+    },
+    "Show fewer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minder tonen"
           }
         }
       }
@@ -2028,6 +2128,26 @@
         }
       }
     },
+    "Waits for %@: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht op %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Waits: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht: %@"
+          }
+        }
+      }
+    },
     "Warm": {
       "localizations": {
         "nl": {
@@ -2134,6 +2254,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wie is jouw Marcel?"
+          }
+        }
+      }
+    },
+    "With %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met %@"
           }
         }
       }
@@ -2334,6 +2464,16 @@
         }
       }
     },
+    "a Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "een Mac"
+          }
+        }
+      }
+    },
     "answering": {
       "localizations": {
         "nl": {
@@ -2370,6 +2510,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "liep vast"
+          }
+        }
+      }
+    },
+    "something waits for a Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "er wacht iets op een Mac"
+          }
+        }
+      }
+    },
+    "this Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deze Mac"
+          }
+        }
+      }
+    },
+    "“%@” is on %@, which is off now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%1$@’ staat op %2$@, en die staat nu uit."
           }
         }
       }

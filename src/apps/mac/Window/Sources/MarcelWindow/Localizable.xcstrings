@@ -1,6 +1,36 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "About": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Over"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuleer"
+          }
+        }
+      }
+    },
+    "Cancel: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuleer: %@"
+          }
+        }
+      }
+    },
     "Cannot be found now: it was moved or deleted, or its disk is not connected. It was at %@.": {
       "localizations": {
         "nl": {
@@ -27,6 +57,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apparaten"
+          }
+        }
+      }
+    },
+    "Done by itself once %@ is on": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebeurt vanzelf zodra %@ aan staat"
+          }
+        }
+      }
+    },
+    "Folders": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappen"
           }
         }
       }
@@ -151,6 +201,16 @@
         }
       }
     },
+    "No folder is lent to this project.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aan dit project is geen map uitgeleend."
+          }
+        }
+      }
+    },
     "No folder is lent.": {
       "localizations": {
         "nl": {
@@ -197,6 +257,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alleen lezen · %@"
+          }
+        }
+      }
+    },
+    "Read only · on %@, which is off now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen lezen · op %@, die nu uit staat"
+          }
+        }
+      }
+    },
+    "Read only · on %@, which is on now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen lezen · op %@, die nu aan staat"
+          }
+        }
+      }
+    },
+    "Read only · on this Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen lezen · op deze Mac"
+          }
+        }
+      }
+    },
+    "Read only · on this Mac, which Marcel cannot reach now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen lezen · op deze Mac, die Marcel nu niet kan bereiken"
           }
         }
       }
@@ -387,6 +487,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Versie"
+          }
+        }
+      }
+    },
+    "Waiting for a Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht op een Mac"
+          }
+        }
+      }
+    },
+    "What it is for": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waarvoor het is"
+          }
+        }
+      }
+    },
+    "With %@, its sidekick.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met %@, de sidekick."
           }
         }
       }

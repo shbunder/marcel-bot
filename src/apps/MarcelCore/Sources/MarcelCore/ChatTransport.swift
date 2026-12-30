@@ -55,6 +55,10 @@ public protocol ChatTransport: Sendable {
     /// the app loads the conversation for those. Ends when the connection ends; throws `signedOut` for a token taken
     /// back. Nil for a transport with no live stream.
     func liveChanges() -> AsyncThrowingStream<Int, Error>?
+
+    /// The same stream with everything it tells: that it opened, the main conversation's numbers, and which project
+    /// changed (docs/contract.md, "Hearing of changes"). Nil for a transport with no live stream.
+    func liveEvents() -> AsyncThrowingStream<LiveEvent, Error>?
 }
 
 extension ChatTransport {
@@ -74,6 +78,22 @@ extension ChatTransport {
     public func forget() {}
     public func stopTurn() async {}
     public func liveChanges() -> AsyncThrowingStream<Int, Error>? { nil }
+
+    /// A transport that only tells the main conversation's numbers tells those.
+    public func liveEvents() -> AsyncThrowingStream<LiveEvent, Error>? {
+        guard let numbers = liveChanges() else { return nil }
+        let (stream, continuation) = AsyncThrowingStream<LiveEvent, Error>.makeStream()
+        let task = Task {
+            do {
+                for try await number in numbers { continuation.yield(.changed(number)) }
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return stream
+    }
 }
 
 /// A transport that can also say what changed in the conversation after a mark, for the phone's copy (ADR-026).

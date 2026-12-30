@@ -24,6 +24,8 @@ public final class PhoneModel {
     @ObservationIgnored private let sideTransport: (PairedBackend, String) -> any ChatTransport
     @ObservationIgnored private let disconnecting: (PairedBackend) -> any DisconnectTelling
     @ObservationIgnored private let devices: (PairedBackend) -> any DevicesClient
+    @ObservationIgnored private let projects: (PairedBackend) -> any ProjectsClient
+    @ObservationIgnored private let projectTransport: (PairedBackend, String) -> any ChatTransport
 
     /// The last three make what talks to the backend this phone is paired with. `creates` starts with "Create your
     /// Marcel" on a phone that is already paired, for a screenshot.
@@ -39,8 +41,12 @@ public final class PhoneModel {
                 disconnecting: @escaping (PairedBackend) -> any DisconnectTelling = {
                     BackendDisconnect(address: $0.address, device: $0.device)
                 },
-                devices: @escaping (PairedBackend) -> any DevicesClient = { _ in NoDevices() }) {
+                devices: @escaping (PairedBackend) -> any DevicesClient = { _ in NoDevices() },
+                projects: @escaping (PairedBackend) -> any ProjectsClient = { _ in NoProjects() },
+                projectTransport: @escaping (PairedBackend, String) -> any ChatTransport = { _, _ in CannedTransport() }) {
         self.devices = devices
+        self.projects = projects
+        self.projectTransport = projectTransport
         self.pairing = pairing
         self.unsent = unsent
         self.sideUnsent = sideUnsent
@@ -114,6 +120,7 @@ public final class PhoneModel {
         // First, so that a message still being sent is not kept for whoever pairs next.
         member?.chat.forgetEverything()
         member?.sides.forget()
+        member?.projects.forget()
         sideUnsent.forgetAll()
         pairing.forget()
         member = nil
@@ -131,7 +138,8 @@ public final class PhoneModel {
             // A deletion still waiting for "Undo" is sent now, so a restart finds the side chat as the member left it.
             Task { await member.sides.wentAway() }
         }
-        return phase == .active ? Task { await chat.cameBack(); await member.sides.cameBack() } : nil
+        return phase == .active
+            ? Task { await chat.cameBack(); await member.sides.cameBack(); await member.projects.cameBack() } : nil
     }
 
     private func member(for backend: PairedBackend, creates: Bool) -> MemberModel {
@@ -149,9 +157,16 @@ public final class PhoneModel {
         }
         // The note shows in the conversation once it has loaded again (SIDE-1b).
         sides.answerSent = { [weak chat] in Task { await chat?.reload() } }
+        // The talk with a project's sidekick speaks to the server as a side chat does, as that sidekick. What it kept
+        // unsent is kept by the project's id, which no side chat has.
+        let projectTransport = projectTransport
+        let projects = ProjectsModel(client: projects(backend)) { project in
+            ChatModel(transport: projectTransport(backend, project.id), unsent: sideUnsent.store(for: project.id),
+                      assistant: project.sidekick.assistant)
+        }
         return MemberModel(backend: backend, chat: chat, connections: ConnectionsModel(client: connections(backend)),
                            assistant: assistant(backend), sides: sides, devices: DevicesModel(client: devices(backend)),
-                           creates: creates)
+                           projects: projects, creates: creates)
     }
 }
 
@@ -170,10 +185,15 @@ public final class MemberModel {
     public let sides: SideChatsModel
     /// The member's signed-in devices, and letting a new one in.
     public let devices: DevicesModel
+    /// The member's projects, and the talk with each one's sidekick.
+    public let projects: ProjectsModel
 
     init(backend: PairedBackend, chat: ChatModel, connections: ConnectionsModel, assistant: any AssistantClient,
-         sides: SideChatsModel, devices: DevicesModel, creates: Bool) {
+         sides: SideChatsModel, devices: DevicesModel, projects: ProjectsModel, creates: Bool) {
         self.devices = devices
+        self.projects = projects
+        // The one stream is the conversation's; what it tells of a project goes on to the projects.
+        chat.heard = { [weak projects] in projects?.heard($0) }
         self.backend = backend
         self.chat = chat
         self.connections = connections
@@ -192,5 +212,7 @@ public final class MemberModel {
 
     public func created() { create = nil }
 
-    var signedOut: Bool { chat.signedOut || connections.signedOut || yours.signedOut || devices.signedOut }
+    var signedOut: Bool {
+        chat.signedOut || connections.signedOut || yours.signedOut || devices.signedOut || projects.signedOut
+    }
 }

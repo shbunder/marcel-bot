@@ -2,9 +2,9 @@ import AvatarKit
 import PixelKit
 import SwiftUI
 
-/// The strip at the left: one avatar for each place, Marcel first. An avatar stands on the window's ground with no
-/// colour behind it; the chosen one lies on a sheet. Only places that work are here: there is no button that does
-/// nothing yet.
+/// The strip at the left: one avatar for each place, Marcel first, then each project with its sidekick's avatar. An
+/// avatar stands on the window's ground with no colour behind it; the chosen one lies on a sheet. Only places that
+/// work are here: there is no button that does nothing yet.
 struct Strip: View {
     var model: WindowModel
     /// Marcel as the member made it: its name and look.

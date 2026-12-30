@@ -1,0 +1,127 @@
+import MarcelChat
+import MarcelCore
+import PixelKit
+import SwiftUI
+
+/// A project's own page, in the middle: what it is for, who its sidekick is, the folders lent to it with whether
+/// their Mac is on, and what waits for a Mac. The talk with the sidekick is at the right.
+struct ProjectPage: View {
+    var project: Project
+    var projects: ProjectsModel
+    var devices: [SignedInDevice]?
+
+    var body: some View {
+        ScrollView {
+            ProjectPageContent(project: project, devices: devices, problem: projects.problem) { waiting in
+                Task { await projects.takeAway(waiting, in: project) }
+            }
+            .padding(28)
+            .frame(maxWidth: 520, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// What the page shows, with nothing behind it: the tests draw it as it is.
+struct ProjectPageContent: View {
+    var project: Project
+    var devices: [SignedInDevice]?
+    var problem: String?
+    var cancel: (Waiting) -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            ScreenHeader(title: project.name, subtitle: Self.with(project.sidekick))
+            if let problem { WarningBox(text: problem) }
+            if !project.goal.isEmpty {
+                part(String(localized: "What it is for", bundle: .module)) {
+                    Text(project.goal)
+                        .foregroundStyle(WindowLook.text(scheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+            part(String(localized: "Folders", bundle: .module)) {
+                if project.folders.isEmpty {
+                    Text("No folder is lent to this project.", bundle: .module).foregroundStyle(WindowLook.quiet(scheme))
+                } else {
+                    RowCard(items: project.folders) { folder in
+                        row("folder", folder.name, Self.where_(folder, devices))
+                    }
+                }
+            }
+            if !project.waiting.isEmpty {
+                part(String(localized: "Waiting for a Mac", bundle: .module)) {
+                    RowCard(items: project.waiting) { waiting in
+                        HStack(spacing: 12) {
+                            row("clock", waiting.what, Self.waits(waiting, devices))
+                            Button(String(localized: "Cancel", bundle: .module)) { cancel(waiting) }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(WindowLook.text(scheme))
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 30)
+                                .background(WindowLook.sheet(scheme), in: Capsule())
+                                .padding(.trailing, 16)
+                                .accessibilityLabel(String(localized: "Cancel: \(waiting.what)", bundle: .module))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(WindowLook.text(scheme))
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
+    private func row(_ symbol: String, _ title: String, _ under: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(WindowLook.quiet(scheme))
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(WindowLook.text(scheme))
+                Text(under).font(.subheadline).foregroundStyle(WindowLook.quiet(scheme))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: 52)
+    }
+
+    static func with(_ sidekick: Sidekick) -> String {
+        String(localized: "With \(sidekick.assistant.name), its sidekick.", bundle: .module)
+    }
+
+    /// Which Mac a folder is on, and whether the sidekick can read it now. The Mac you are looking at is "this Mac",
+    /// and is on while you look at it.
+    static func where_(_ folder: ProjectFolder, _ devices: [SignedInDevice]?) -> String {
+        if devices?.first(where: { $0.id == folder.device })?.thisOne == true {
+            return folder.on
+                ? String(localized: "Read only · on this Mac", bundle: .module)
+                : String(localized: "Read only · on this Mac, which Marcel cannot reach now", bundle: .module)
+        }
+        let mac = name(folder.device, devices)
+        return folder.on
+            ? String(localized: "Read only · on \(mac), which is on now", bundle: .module)
+            : String(localized: "Read only · on \(mac), which is off now", bundle: .module)
+    }
+
+    static func waits(_ waiting: Waiting, _ devices: [SignedInDevice]?) -> String {
+        String(localized: "Done by itself once \(name(waiting.device, devices)) is on", bundle: .module)
+    }
+
+    static func name(_ device: String, _ devices: [SignedInDevice]?) -> String { ProjectNotes.mac(device, devices) }
+}

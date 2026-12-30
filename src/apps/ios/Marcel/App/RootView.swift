@@ -47,7 +47,8 @@ struct RootView: View {
                                                 transport: start.transport, connections: start.connections,
                                                 assistant: start.assistant, sideChats: start.sideChats,
                                                 sideTransport: start.sideTransport, sideUnsent: start.sideUnsent,
-                                                disconnecting: start.disconnecting, devices: start.devices))
+                                                disconnecting: start.disconnecting, devices: start.devices,
+                                                projects: start.projects, projectTransport: start.projectTransport))
     }
 
     var body: some View {
@@ -105,7 +106,7 @@ struct RootView: View {
             } else {
                 ChatScreen(model: member.chat, phone: member.backend, connections: member.connections,
                            yours: member.yours, settings: settings, showsYourMarcel: start.showsYourMarcel,
-                           sides: member.sides, devices: member.devices,
+                           sides: member.sides, devices: member.devices, projects: member.projects,
                            disconnect: { Task { await phone.disconnect() } })
                     // The camera that reads a new device's code, for "Devices" behind the avatar.
                     .environment(\.codeScanner, CodeScanner { read in AnyView(CodeCamera { read($0) }) })

@@ -2,12 +2,13 @@
 
 One window, from left to right:
 
-1. **The strip**: one avatar for each place. Today that is Marcel, with the look you gave it. A project will add its
-   sidekick's animal here.
-2. **The list** of the place you chose: "This Mac", and "Lent folders" and "Devices" once this Mac is signed in.
+1. **The strip**: one avatar for each place. Marcel first, with the look you gave it, then each of your projects
+   with its sidekick's animal.
+2. **The list** of the place you chose. For Marcel: "This Mac", and "Lent folders" and "Devices" once this Mac is
+   signed in. For a project: "About".
 3. **The middle**: what the chosen line opens.
 4. **The talk**: the conversation, with the animal on top. It is the iPhone's own conversation screen, from the same
-   code (`../MarcelChat`).
+   code (`../MarcelChat`). With a project chosen it is the talk with that project's sidekick.
 
 The list folds away with ⌘B and the talk with ⌥⌘B, also from the View menu and with the two buttons in the bar on
 top. The window remembers what was folded away.
@@ -64,6 +65,21 @@ because neither does anything yet. The middle of the bar on top is kept free for
 A short conversation stands at the top of the talk, not at the bottom as on the iPhone.
 
 It is written in Swift 6 and SwiftUI for macOS 15 or later. To build it you need a Mac with Xcode.
+
+## Projects
+
+A project is one thing you work on, with a sidekick of its own that reads the folders lent to it
+(docs/contract.md, "Projects").
+
+- **"About"** says what the project is for, lists its folders with which Mac each is on and whether that Mac is on
+  now, and lists what waits for a Mac that is off. "Cancel" takes one of those away, with no second question.
+- **The talk** at the right is with the sidekick. A question about a folder whose Mac is off is answered at once,
+  kept by the server, and answered by itself when that Mac is back.
+- A project that changes, also on another device, changes here by itself. One that is deleted leaves the strip.
+- The project's conversation is asked of the server only while its talk shows: the server takes a device that was
+  given it as one that showed it, and sends that device no notification.
+
+This Mac is "this Mac" on these pages; another Mac has its name.
 
 ## Lent folders
 
@@ -157,9 +173,10 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 40 tests: what the window shows and remembers, what it lends, what
-it reads about itself, and twenty-one pictures of the window in light and dark (not signed in, waiting with its
-code, a conversation, the lent folders, the devices, letting a device in, a part folded away, the smallest size).
+`make -C src/apps/mac test` runs the window's 47 tests: what the window shows and remembers, what it lends, what
+it reads about itself, and twenty-four pictures of the window in light and dark (not signed in, waiting with its
+code, a conversation, the lent folders, the devices, letting a device in, a project, a part folded away, the
+smallest size).
 Then it runs the 86 tests of `../MarcelLink`: what a lent folder gives and refuses, and the link itself.
 
 The pictures are in `Window/Tests/MarcelWindowTests/__Snapshots__` and match one macOS version, the one in
