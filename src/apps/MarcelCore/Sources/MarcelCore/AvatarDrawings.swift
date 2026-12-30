@@ -1,7 +1,7 @@
 import Foundation
 
 /// A drawing of an avatar that the AI made from a member's words (docs/contract.md, "Avatars").
-public struct AvatarDrawing: Equatable, Sendable {
+public struct AvatarDrawing: Equatable, Sendable, Codable {
     public var id: String
     /// The member's own words.
     public var words: String
@@ -40,6 +40,22 @@ public enum AvatarDrawingsError: Error, Equatable, Sendable {
     /// Another member's drawing, an unknown one, or one older than a day.
     case gone
     case unexpected(Int)
+
+    /// What a screen says when a drawing could not be made. The server's own sentence as it comes.
+    public var sentence: String {
+        switch self {
+        case .signedOut: TransportError.signedOut.sentence(assistant: Assistant.marcel.name)
+        case .outOfReach: ConnectionsError.outOfReach.sentence
+        case .said(let sentence): sentence
+        case .noMoreTries, .otherWords: Self.refused(409)
+        case .gone: Self.refused(404)
+        case .unexpected(let status): Self.refused(status)
+        }
+    }
+
+    private static func refused(_ status: Int) -> String {
+        TransportError.refused(status).sentence(assistant: Assistant.marcel.name)
+    }
 }
 
 /// The drawings of avatars on the server.
