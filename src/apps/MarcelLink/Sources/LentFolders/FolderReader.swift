@@ -85,6 +85,19 @@ public struct FolderReader: Sendable {
     public func listFolders() -> [LentFolder] { folders() }
 
     public func listFiles(folder: String, path: String = "") throws -> Listing {
+        try Self.fetchingNothing { try list(folder, path) }
+    }
+
+    public func readFile(folder: String, path: String, fromLine: Int = 1, lines: Int = FolderReader.mostLines)
+        throws -> Reading {
+        try Self.fetchingNothing { try read(folder, path, fromLine: fromLine, lines: lines) }
+    }
+
+    public func searchFiles(folder: String, words: String, path: String = "") throws -> Found {
+        try Self.fetchingNothing { try search(folder, words: words, path: path) }
+    }
+
+    private func list(_ folder: String, _ path: String) throws -> Listing {
         let opened = try open(folder, path, as: .folder)
         defer { close(opened.descriptor) }
         guard let directory = fdopendir(dup(opened.descriptor)) else { throw Refused.cannotBeRead }
@@ -113,8 +126,7 @@ public struct FolderReader: Sendable {
         return Listing(entries: entries, more: names.count > Self.mostEntries)
     }
 
-    public func readFile(folder: String, path: String, fromLine: Int = 1, lines: Int = FolderReader.mostLines)
-        throws -> Reading {
+    private func read(_ folder: String, _ path: String, fromLine: Int, lines: Int) throws -> Reading {
         let opened = try open(folder, path, as: .file)
         defer { close(opened.descriptor) }
         let first = max(1, fromLine)
@@ -146,7 +158,7 @@ public struct FolderReader: Sendable {
         return Reading(text: given.map { $0 + "\n" }.joined(), fromLine: first, lines: given.count, more: more)
     }
 
-    public func searchFiles(folder: String, words: String, path: String = "") throws -> Found {
+    private func search(_ folder: String, words: String, path: String) throws -> Found {
         let start = try open(folder, path, as: .folder)
         close(start.descriptor)
         let wanted = words.lowercased()
@@ -236,7 +248,6 @@ public struct FolderReader: Sendable {
         guard path.utf8.first != Paths.slash, !path.utf8.contains(0) else { throw Refused.leavesTheFolder }
         let parts = Paths.parts(path)
         guard !parts.contains(where: Paths.isDots) else { throw Refused.leavesTheFolder }
-        Self.neverFetch()
         // Where the folder is, in the form the Mac itself gives for what is open: the same form as for the file below.
         guard let root = lent.url.flatMap({ Self.place(of: $0.path) }) else { throw Refused.folderGone(lent.name) }
         let asked = parts.isEmpty ? root : (Paths.same(root, "/") ? "" : root) + "/" + parts.joined(separator: "/")
@@ -257,7 +268,7 @@ public struct FolderReader: Sendable {
             switch errno {
             case ENOENT, ENOTDIR: throw Refused.notThere
             case ELOOP: throw Refused.leavesTheFolder
-            // It, or a folder on the way to it, is only in iCloud, and nothing is fetched (`neverFetch`).
+            // It, or a folder on the way to it, is only in iCloud, and nothing is fetched (`fetchingNothing`).
             case EDEADLK: throw Refused.notOnThisMac
             default: throw Refused.cannotBeRead
             }
@@ -304,14 +315,26 @@ public struct FolderReader: Sendable {
         return Self.path(of: descriptor)
     }
 
-    /// From here on this thread fetches nothing that is only in iCloud: not the file that is asked for, and not a
-    /// folder on the way to it. Opening such a thing then fails, and the answer says it is not on this Mac.
-    static func neverFetch() {
+    /// While `reading` runs, this thread fetches nothing that is only in iCloud: not the file that is asked for, and
+    /// not a folder on the way to it. Opening such a thing then fails, and the answer says it is not on this Mac.
+    /// Afterwards the thread is as it was: it is borrowed from a pool, and whatever runs on it next may fetch again.
+    /// The whole reading stays on this one thread: nothing in it waits for anything else.
+    static func fetchingNothing<Read>(_ reading: () throws -> Read) rethrows -> Read {
         #if os(macOS)
+        let before = fetching
         _ = setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD,
                            IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+        defer {
+            if before >= 0 { _ = setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, before) }
+        }
         #endif
+        return try reading()
     }
+
+    #if os(macOS)
+    /// Whether this thread fetches what is only in iCloud, as macOS names it.
+    static var fetching: Int32 { getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD) }
+    #endif
 
     /// The path with every link followed; nil when it is not there.
     static func real(_ path: String) -> String? {

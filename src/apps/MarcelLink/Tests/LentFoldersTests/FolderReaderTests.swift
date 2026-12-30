@@ -295,6 +295,31 @@ final class FolderReaderTests: XCTestCase {
 
     // MARK: Found in the review of step 4
 
+    #if os(macOS)
+    /// Reading borrows a thread that others use after it. While it reads, that thread fetches nothing from iCloud;
+    /// when the reading is done, also with a refusal, the thread is as it was.
+    func testNothingIsFetchedWhileItReadsAndTheThreadIsAsItWasAfterwards() throws {
+        let seen = Policies()
+        let lent = lent!
+        let watching = FolderReader(folders: {
+            seen.note(FolderReader.fetching)
+            return [LentFolder(id: "fld_garden", name: "Garden plans", url: lent)]
+        })
+        let before = FolderReader.fetching
+        XCTAssertNotEqual(before, IOPOL_MATERIALIZE_DATALESS_FILES_OFF, "a thread fetches, until it reads for Marcel")
+
+        _ = try watching.readFile(folder: "fld_garden", path: "quote.txt")
+        _ = try watching.listFiles(folder: "fld_garden")
+        _ = try watching.searchFiles(folder: "fld_garden", words: "stones")
+        XCTAssertThrowsError(try watching.readFile(folder: "fld_garden", path: "../outside/private.txt"))
+        XCTAssertThrowsError(try watching.listFiles(folder: "fld_garden", path: "no-such-folder"))
+
+        XCTAssertGreaterThan(seen.all.count, 4)
+        XCTAssertTrue(seen.all.allSatisfy { $0 == IOPOL_MATERIALIZE_DATALESS_FILES_OFF }, "\(seen.all)")
+        XCTAssertEqual(FolderReader.fetching, before)
+    }
+    #endif
+
     func testATextIsCountedAsItIsWrittenOnTheLink() {
         XCTAssertEqual(FolderReader.onTheLink("plain words"), 11)
         XCTAssertEqual(FolderReader.onTheLink("\"\\/"), 6)
@@ -597,6 +622,14 @@ final class FolderReaderTests: XCTestCase {
 }
 
 /// The folders that are lent, as the test changes them.
+final class Policies: @unchecked Sendable {
+    private let lock = NSLock()
+    private var noted: [Int32] = []
+
+    func note(_ policy: Int32) { lock.withLock { noted.append(policy) } }
+    var all: [Int32] { lock.withLock { noted } }
+}
+
 final class Opening: @unchecked Sendable {
     private let lock = NSLock()
     private var opened = false
