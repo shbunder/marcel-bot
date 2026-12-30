@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelRequest, UserPromptPart
 from pydantic_ai.models import ModelRequestParameters
@@ -24,7 +25,8 @@ from tests.support.app_driver import (
     reply_text,
     turn_body,
 )
-from tests.support.stand_in_backend import HELD, PHONE_SAID, PUSHED, HeldBack, main, start
+from tests.support.stand_in_backend import HELD, PHONE_SAID, PUSHED, HeldBack, _came_of, add_mac, main, start
+from tests.support.stand_in_device import StandInDevice
 
 
 def test_pairs_a_phone_and_answers_with_the_scripted_model(tmp_path: Path) -> None:
@@ -344,3 +346,182 @@ def test_whoever_asks_the_stand_in_for_an_avatar_gets_the_contracts_frog(tmp_pat
 
     assert drawn.status_code == 201, drawn.text
     assert drawn.json()['recipe']['words'] == 'a green frog with a scarf'
+
+
+# MARK: A sidekick that reads a file in a lent folder
+
+
+class _Garden:
+    """Tess's phone, a Mac that lends "Garden plans" with a quote in it, and a project with that folder."""
+
+    def __init__(self, client: TestClient, app: FastAPI, link: str, folder: Path, lent: Path) -> None:
+        self.client = client
+        self.runs = app.state.project_runs
+        phone = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
+        self.headers = {'Authorization': f'Bearer {phone}'}
+        said = add_mac(folder, 'MacBook')
+        self.mac = said.split('Its id: ')[1].splitlines()[0]
+        self.token = said.split('Its app token: ')[1].splitlines()[0]
+        lent.mkdir()
+        (lent / 'quote.txt').write_text('Stones: 40 euros a square metre\nSand: 12 euros\n')
+        (lent / 'keys.pem').write_text('nobody reads this')
+        self.device = StandInDevice(folders={'Garden plans': lent})
+        made = client.post(
+            '/projects',
+            json={
+                'name': 'Garden',
+                'goal': 'A new terrace',
+                'sidekick': {'name': 'Moss', 'avatar': 'frog', 'tone': 'warm', 'model': 'auto'},
+                'folders': [{'device': self.mac, 'folder': 'fld_garden_plans', 'name': 'Garden plans'}],
+            },
+            headers=self.headers,
+        )
+        assert made.status_code == 201, made.text
+        self.project = made.json()['id']
+
+    def say(self, text: str) -> str:
+        answer = self.client.post(f'/projects/{self.project}/agent', json=turn_body(text), headers=self.headers)
+        assert answer.status_code == 200, answer.text
+        return reply_text(answer.text)
+
+    def can_be_asked(self) -> None:
+        _until(lambda: self.runs.ready(self.mac))
+
+    def waiting(self) -> list[str]:
+        shown = self.client.get(f'/projects/{self.project}', headers=self.headers).json()
+        return [one['what'] for one in shown['waiting']]
+
+    def said(self) -> list[str]:
+        """Every line of the project's conversation, the member's and the sidekick's."""
+        shown = self.client.get(f'/projects/{self.project}/conversation', headers=self.headers).json()
+        return [str(message.get('text', message)) for message in shown['messages']]
+
+
+def _until(holds: Callable[[], object]) -> None:
+    deadline = time.monotonic() + 30
+    while not holds():
+        assert time.monotonic() < deadline, 'it did not come to hold'
+        time.sleep(0.02)
+
+
+def test_with_the_mac_on_the_sidekick_reads_the_file_the_message_names(tmp_path: Path) -> None:
+    app, link = start(tmp_path / 'data', port=7466)
+    with TestClient(app) as client:
+        garden = _Garden(client, app, link, tmp_path / 'data', tmp_path / 'lent')
+        with garden.device.linked(client, garden.token):
+            garden.can_be_asked()
+
+            assert garden.say('How much are the stones in quote.txt?') == (
+                'quote.txt says: Stones: 40 euros a square metre'
+            )
+            assert garden.device.calls == ['read_file']
+            # Anything else is answered as in the main conversation.
+            assert garden.say('Thank you') == 'Heard 2. Last: Thank you'
+            assert garden.device.calls == ['read_file']
+            assert garden.waiting() == []
+
+
+def test_with_the_mac_off_the_reading_waits_and_is_done_once_when_the_mac_is_back(tmp_path: Path) -> None:
+    app, link = start(tmp_path / 'data', port=7466)
+    with TestClient(app) as client:
+        garden = _Garden(client, app, link, tmp_path / 'data', tmp_path / 'lent')
+
+        assert garden.say('How much are the stones in quote.txt?') == (
+            'Garden plans is on a Mac that is off. I read quote.txt once it is on.'
+        )
+        assert garden.waiting() == ['Read quote.txt']
+        before = len(garden.said())
+
+        with garden.device.linked(client, garden.token):
+            _until(lambda: garden.waiting() == [] and len(garden.said()) > before)
+            # Nothing more comes of it: one answer, and nothing waits.
+            time.sleep(0.5)
+
+        assert garden.waiting() == []
+        assert len(garden.said()) == before + 1
+        assert 'quote.txt says: Stones: 40 euros a square metre' in garden.said()[-1]
+        assert garden.device.calls == ['read_file']
+
+
+def test_a_file_that_is_not_there_or_that_the_mac_refuses_is_told_in_the_tools_own_sentence(tmp_path: Path) -> None:
+    app, link = start(tmp_path / 'data', port=7466)
+    with TestClient(app) as client:
+        garden = _Garden(client, app, link, tmp_path / 'data', tmp_path / 'lent')
+        with garden.device.linked(client, garden.token):
+            garden.can_be_asked()
+
+            missing = garden.say('What is in plans/nothing.txt?')
+            refused = garden.say('Read keys.pem for me')
+
+    assert garden.device.calls == ['read_file', 'read_file']
+    assert missing == 'The device refused: Error executing tool read_file: There is no file at that path.'
+    assert refused == 'The device refused: Error executing tool read_file: That file holds secrets.'
+    assert garden.waiting() == []
+
+
+def test_a_project_without_a_folder_and_a_message_without_a_file_are_answered_as_always(tmp_path: Path) -> None:
+    app, link = start(tmp_path / 'data', port=7466)
+    with TestClient(app) as client:
+        garden = _Garden(client, app, link, tmp_path / 'data', tmp_path / 'lent')
+        bare = client.post(
+            '/projects',
+            json={'name': 'Bare', 'goal': '', 'sidekick': {'name': 'Moss', 'avatar': 'frog'}, 'folders': []},
+            headers=garden.headers,
+        ).json()['id']
+        answer = client.post(f'/projects/{bare}/agent', json=turn_body('Read quote.txt'), headers=garden.headers)
+
+        assert reply_text(answer.text) == 'Heard 1. Last: Read quote.txt'
+        assert garden.say('Hello. How are you') == 'Heard 1. Last: Hello. How are you'
+
+
+def test_a_sidekicks_answer_about_a_file_is_held_back_as_long_as_the_file_says(tmp_path: Path) -> None:
+    app, link = start(tmp_path / 'data', port=7466)
+    (tmp_path / 'data' / HELD).write_text('0')
+    with TestClient(app) as client:
+        garden = _Garden(client, app, link, tmp_path / 'data', tmp_path / 'lent')
+        with ThreadPoolExecutor() as pool:
+            answer = pool.submit(garden.say, 'How much are the stones in quote.txt?')
+            _until(lambda: garden.waiting() == ['Read quote.txt'])
+            time.sleep(0.3)
+            assert not answer.done()
+            (tmp_path / 'data' / HELD).unlink()
+
+            assert answer.result(timeout=30) == 'Garden plans is on a Mac that is off. I read quote.txt once it is on.'
+
+
+def test_a_mac_is_let_in_from_the_command_line_once_a_phone_is_paired(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app, link = start(tmp_path, port=7466)
+
+    with pytest.raises(SystemExit):
+        main(['--folder', str(tmp_path), '--add-mac', 'MacBook'])
+    assert 'Pair the app first' in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(['--add-mac', 'MacBook'])
+    assert '--add-mac needs --folder' in capsys.readouterr().err
+
+    with TestClient(app) as client:
+        client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE})
+        main(['--folder', str(tmp_path), '--add-mac', 'MacBook', '--port', '7470'])
+        said = capsys.readouterr().out
+        token = said.split('Its app token: ')[1].splitlines()[0]
+        devices = client.get('/devices', headers={'Authorization': f'Bearer {token}'}).json()['devices']
+
+    [mac] = [device for device in devices if device['kind'] == 'mac']
+    assert mac['name'] == 'MacBook'
+    assert f'Its id: {mac["id"]}\n' in said
+    assert (
+        f'  uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7470 --token {token} '
+        '--kind mac --folder <a folder>\n'
+    ) in said
+
+
+def test_reading_that_waited_and_waits_again_is_said_in_one_line() -> None:
+    again = 'This is what waited, and it waits again: the Mac went off. Say so in one line.'
+
+    assert _came_of(again, 'Garden plans', 'quote.txt') == (
+        'Garden plans is on a Mac that went off again. I read quote.txt once it is on.'
+    )
+    assert _came_of('{"text": ""}', 'Garden plans', 'empty.txt') == 'empty.txt says: '
+    assert _came_of('[1]', 'Garden plans', 'quote.txt') == '[1]'

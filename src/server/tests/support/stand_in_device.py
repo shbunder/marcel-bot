@@ -115,7 +115,10 @@ class StandInDevice:
     async def read_file(self, folder: str, path: str, from_line: int = 1, lines: int = MOST_LINES) -> dict[str, Any]:
         """Lines of a file in a lent folder."""
         await self._called('read_file')
-        every = self._inside(folder, path).read_text(errors='replace').splitlines()
+        wanted = self._inside(folder, path)
+        if not wanted.is_file():
+            raise ToolError('There is no file at that path.')
+        every = wanted.read_text(errors='replace').splitlines()
         given = every[from_line - 1 : from_line - 1 + min(lines, MOST_LINES)]
         text = ''.join(f'{_cut(line)}\n' for line in given)
         return {

@@ -43,6 +43,7 @@ class Backend:
     services: tuple[KitService, ...] = ()
     push: Push | None = None
     drawings: AvatarDrawings | None = None
+    sidekicks: Sidekicks | None = None
 
 
 def build() -> FastAPI:
@@ -250,7 +251,7 @@ def assemble(
         services=services,
         push=push,
     )
-    return Backend(app=app, agent=agent, services=tuple(services), push=push, drawings=drawings)
+    return Backend(app=app, agent=agent, services=tuple(services), push=push, sidekicks=sidekicks, drawings=drawings)
 
 
 CONNECTIONS_KEPT = 'connections-kept.json'

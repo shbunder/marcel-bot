@@ -283,6 +283,28 @@ curl -s -X POST http://127.0.0.1:7466/projects -H "Authorization: Bearer <app to
 `GET /projects` shows the folder `on` while the stand-in runs. Stop the stand-in, and what the sidekick could not
 read shows under `waiting`; start it again, and the answer is added to `GET /projects/<id>/conversation`.
 
+Against the stand-in server a Mac can be let in without a Mac app, once the phone is paired. This prints the
+Mac's id, its app token, and the line above with that token filled in:
+
+```sh
+cd src/server && uv run python -m tests.support.stand_in_backend --folder <its folder> --add-mac "MacBook"
+```
+
+While the stand-in device runs, the Mac is on. Stop it with Ctrl-C and the Mac is off; start it again and it is back.
+
+The stand-in server's sidekick is scripted. A message that names a file, a word with a dot in it, makes it read that
+file in the project's first folder:
+
+| The message, and the Mac | The sidekick |
+|---|---|
+| "How much are the stones in quote.txt?", the Mac on | Answers "quote.txt says: " and the file's first line |
+| The same, the Mac off | Keeps "Read quote.txt" under `waiting` and answers "Garden plans is on a Mac that is off. I read quote.txt once it is on." |
+| The Mac back on | The server reads the file, adds "quote.txt says: …" to the conversation, and nothing waits |
+| A file that is not there, or one the Mac refuses, such as `keys.pem` | Says the tool's own sentence |
+| Anything else | "Heard 1. Last: …", as in the main conversation |
+
+The file `held` in the server's folder holds these answers back too.
+
 ## An avatar drawing without an AI
 
 The server the app tests run against has no real AI. Whoever asks it for an avatar drawing gets the frog of
