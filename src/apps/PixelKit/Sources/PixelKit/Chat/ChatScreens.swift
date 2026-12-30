@@ -385,6 +385,19 @@ public struct ChatComposerField<Accessory: View>: View {
         .foregroundStyle((look == nil ? palette.ink : Neutral.text(scheme)).color)
         .tint((look?.sign ?? ChatCardKind.done.label(in: palette)).color)
         .accessibilityLabel(fieldLabel)
+        .asOnAMac(send: { if lit { (stop ?? send)() } })
+    }
+}
+
+private extension View {
+    /// A Mac draws a frame of its own around a text field, and sends on Return: the round field is the frame here,
+    /// and Return presses the button beside it. An iPhone does neither.
+    @ViewBuilder func asOnAMac(send: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        textFieldStyle(.plain).onSubmit(send)
+        #else
+        self
+        #endif
     }
 }
 

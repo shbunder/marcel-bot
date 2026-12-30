@@ -17,6 +17,8 @@ MARCEL_APP_NAME=Marcel Sample
 MARCEL_APP_ID=org.example.sample
 MARCEL_LINK_SCHEME=sample
 MARCEL_APP_ICON=sample
+MARCEL_APPLE_TEAM=ABCDE12345
+MARCEL_SERVER_ADDRESS=http://127.0.0.1:1
 """
 
 
@@ -31,7 +33,7 @@ class ReadingTheSettings(unittest.TestCase):
         settings = edition.read('sample', folder_with())
         self.assertEqual(settings['MARCEL_APP_NAME'], 'Marcel Sample')
         self.assertEqual(settings['MARCEL_PORT'], '1')
-        self.assertEqual(len(settings), 5)
+        self.assertEqual(len(settings), 7)
 
     def test_an_edition_without_a_file_is_refused_in_one_sentence(self):
         with self.assertRaises(edition.Refused) as refused:
@@ -59,6 +61,22 @@ class TheNamesOfAnApp(unittest.TestCase):
         names = self.names()
         self.assertEqual(names['MARCEL_APP_GROUP'], 'group.org.example.sample')
         self.assertEqual(names['MARCEL_KEYCHAIN_SERVICE'], 'org.example.sample.app-token')
+
+    def test_the_team_that_signs_and_the_server_to_look_for_come_along(self):
+        names = self.names()
+        self.assertEqual(names['DEVELOPMENT_TEAM'], 'ABCDE12345')
+        self.assertEqual(names['MARCEL_SERVER_ADDRESS'], 'http://127.0.0.1:1')
+
+    def test_a_server_address_that_is_no_address_is_refused(self):
+        for bad in ('127.0.0.1:1', 'ftp://example.org', 'http://', 'http://exam ple.org', 'https://example.org/$(HOME)',
+                    'https://example.org//twice', 'https://example.org/a;b'):
+            with self.assertRaises(edition.Refused, msg=bad):
+                self.names(SETTINGS.replace('http://127.0.0.1:1', bad))
+
+    def test_a_team_that_is_no_team_is_refused(self):
+        for bad in ('abcde12345', 'ABCDE1234', 'ABCDE 12345'):
+            with self.assertRaises(edition.Refused, msg=bad):
+                self.names(SETTINGS.replace('ABCDE12345', bad))
 
     def test_a_missing_setting_is_named(self):
         with self.assertRaises(edition.Refused) as refused:
@@ -91,6 +109,11 @@ class TheFileXcodeIsGiven(unittest.TestCase):
         lines = [line for line in text.splitlines() if not line.startswith('//')]
         self.assertEqual(lines, ['MARCEL_BUNDLE_ID = org.example.sample', 'MARCEL_DISPLAY_NAME = Marcel Sample'])
 
+    def test_the_two_slashes_of_an_address_do_not_start_a_comment(self):
+        """Xcode reads `//` as the start of a comment. `/$()/` is how its settings files write two slashes."""
+        text = edition.xcconfig({'MARCEL_SERVER_ADDRESS': 'https://marcel.example.org'})
+        self.assertIn('MARCEL_SERVER_ADDRESS = https:/$()/marcel.example.org\n', text)
+
     def test_writing_it_again_unchanged_leaves_the_file_alone(self):
         """Xcode builds everything again when the file is newer; a build that changes nothing must stay quick."""
         folder = folder_with()
@@ -113,7 +136,8 @@ class TheEditionsOfThisRepository(unittest.TestCase):
         family, test = (edition.names(edition.read(name)) for name in ('family', 'test'))
         self.assertEqual(set(family), set(test))
         for key in family:
-            self.assertNotEqual(family[key], test[key], key)
+            if key != 'DEVELOPMENT_TEAM':  # one owner signs both
+                self.assertNotEqual(family[key], test[key], key)
 
 
 if __name__ == '__main__':

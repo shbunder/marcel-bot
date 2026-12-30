@@ -57,11 +57,11 @@
 		4DE300000000000000000001 /* MarcelCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = MarcelCore; path = ../MarcelCore; sourceTree = "<group>"; };
 		4DE300000000000000000002 /* PixelKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = PixelKit; path = ../PixelKit; sourceTree = "<group>"; };
 		4DE300000000000000000003 /* AvatarKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = AvatarKit; path = ../AvatarKit; sourceTree = "<group>"; };
-		4DE300000000000000000004 /* Chat */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = Chat; path = Marcel/Chat; sourceTree = "<group>"; };
+		4DE300000000000000000004 /* Chat */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = MarcelChat; path = ../MarcelChat; sourceTree = "<group>"; };
 		4DE300000000000000000005 /* Welcome */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = Welcome; path = Marcel/Welcome; sourceTree = "<group>"; };
 		4DA100000000000000000003 /* MarcelWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MarcelWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DA100000000000000000004 /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widget-Info.plist"; sourceTree = "<group>"; };
-		4DE300000000000000000006 /* Widget */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = Widget; path = Marcel/Widget; sourceTree = "<group>"; };
+		4DE300000000000000000006 /* Widget */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = MarcelWidget; path = ../MarcelWidget; sourceTree = "<group>"; };
 		4DA100000000000000000005 /* MarcelShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MarcelShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DA100000000000000000006 /* Share-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -272,9 +272,9 @@
 				4DE400000000000000000001 /* XCLocalSwiftPackageReference "../MarcelCore" */,
 				4DE400000000000000000002 /* XCLocalSwiftPackageReference "../PixelKit" */,
 				4DE400000000000000000003 /* XCLocalSwiftPackageReference "../AvatarKit" */,
-				4DE400000000000000000004 /* XCLocalSwiftPackageReference "Marcel/Chat" */,
+				4DE400000000000000000004 /* XCLocalSwiftPackageReference "../MarcelChat" */,
 				4DE400000000000000000005 /* XCLocalSwiftPackageReference "Marcel/Welcome" */,
-				4DE400000000000000000006 /* XCLocalSwiftPackageReference "Marcel/Widget" */,
+				4DE400000000000000000006 /* XCLocalSwiftPackageReference "../MarcelWidget" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 4DA400000000000000000002 /* Products */;
@@ -405,7 +405,6 @@
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 2J8S6TV93P;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Marcel-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(MARCEL_DISPLAY_NAME)";
@@ -441,7 +440,6 @@
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 2J8S6TV93P;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Marcel-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(MARCEL_DISPLAY_NAME)";
@@ -478,7 +476,6 @@
 				CODE_SIGN_ENTITLEMENTS = Marcel/MarcelWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 2J8S6TV93P;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Widget-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(MARCEL_DISPLAY_NAME)";
@@ -507,7 +504,6 @@
 				CODE_SIGN_ENTITLEMENTS = Marcel/MarcelWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 2J8S6TV93P;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Widget-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(MARCEL_DISPLAY_NAME)";
@@ -536,7 +532,6 @@
 				CODE_SIGN_ENTITLEMENTS = Marcel/MarcelShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 2J8S6TV93P;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Share-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(MARCEL_DISPLAY_NAME)";
@@ -565,7 +560,6 @@
 				CODE_SIGN_ENTITLEMENTS = Marcel/MarcelShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 2J8S6TV93P;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Share-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(MARCEL_DISPLAY_NAME)";
@@ -641,17 +635,17 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../AvatarKit;
 		};
-		4DE400000000000000000004 /* XCLocalSwiftPackageReference "Marcel/Chat" */ = {
+		4DE400000000000000000004 /* XCLocalSwiftPackageReference "../MarcelChat" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Marcel/Chat;
+			relativePath = ../MarcelChat;
 		};
 		4DE400000000000000000005 /* XCLocalSwiftPackageReference "Marcel/Welcome" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Marcel/Welcome;
 		};
-		4DE400000000000000000006 /* XCLocalSwiftPackageReference "Marcel/Widget" */ = {
+		4DE400000000000000000006 /* XCLocalSwiftPackageReference "../MarcelWidget" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Marcel/Widget;
+			relativePath = ../MarcelWidget;
 		};
 /* End XCLocalSwiftPackageReference section */
 
@@ -673,7 +667,7 @@
 		};
 		4DE200000000000000000004 /* MarcelChat */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 4DE400000000000000000004 /* XCLocalSwiftPackageReference "Marcel/Chat" */;
+			package = 4DE400000000000000000004 /* XCLocalSwiftPackageReference "../MarcelChat" */;
 			productName = MarcelChat;
 		};
 		4DE200000000000000000005 /* MarcelWelcome */ = {
@@ -683,7 +677,7 @@
 		};
 		4DE200000000000000000006 /* MarcelWidget */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 4DE400000000000000000006 /* XCLocalSwiftPackageReference "Marcel/Widget" */;
+			package = 4DE400000000000000000006 /* XCLocalSwiftPackageReference "../MarcelWidget" */;
 			productName = MarcelWidget;
 		};
 		4DE200000000000000000007 /* MarcelCore */ = {

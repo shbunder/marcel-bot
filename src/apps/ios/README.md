@@ -8,20 +8,20 @@ It is written in Swift 6 and SwiftUI for iOS 18 or later. To build it you only n
 
 ## What is here
 
-The iPhone app is in this folder, `src/apps/ios`. The three packages the Mac app shares with it are one folder up.
+The iPhone app is in this folder, `src/apps/ios`. The packages it shares with the Mac app are one folder up.
 
 ```
 ../PixelKit/        the design kit: colours, fonts, components (see its README.md)
 ../AvatarKit/       the avatars, drawn and moved by code (see its README.md)
 ../MarcelCore/      what an app knows about the server (package MarcelCore)
+../MarcelChat/      the conversation, the connection screens, "Create your Marcel" and "Your Marcel"
+../MarcelWidget/    what the home-screen widget draws
 ../scripts/edition.py  gives each build its names from src/editions/ (see "The two editions")
 Marcel.xcodeproj    the app project: the app `Marcel`, and inside it the widget extension `MarcelWidgetExtension` and the
                     share extension `MarcelShareExtension`
 Marcel/App/         the app itself: start-up, and which screen shows
 Marcel/WidgetExtension/  the home-screen widget's extension: reads the card, hands it to MarcelWidget
 Marcel/ShareExtension/   the app in the share sheet: leaves what was shared in the App Group for the app
-Marcel/Widget/      what the home-screen widget draws (package MarcelWidget)
-Marcel/Chat/        the conversation, the connection screens, "Create your Marcel" and "Your Marcel" (package MarcelChat)
 Marcel/Welcome/     the welcome screen and the Face ID lock (package MarcelWelcome)
 Config/             the Info.plist additions: the app's (the icon, its link), the widget's and the share extension's
 Tools/SimTestRunner/  a small program that runs the tests inside the simulator
@@ -127,6 +127,8 @@ Everything that tells them apart is in the edition's settings file, `src/edition
 | `MARCEL_APP_ID` | How the iPhone tells this app from another. The widget and the share extension add `.widget` and `.share` |
 | `MARCEL_LINK_SCHEME` | The start of the links that open this app, as in `<scheme>://conversation` |
 | `MARCEL_APP_ICON` | Which icon: the PNGs called `Icon-<this>…` in `Marcel/App/AppIcon/`. The other edition's are left out of the app |
+| `MARCEL_APPLE_TEAM` | The Apple developer team that signs the app for a real iPhone. Change it to your own |
+| `MARCEL_SERVER_ADDRESS` | The server the app looks for first. The iPhone app does not use it yet |
 
 Two more names follow from the app's id, so the two editions share nothing: the App Group the app and its extensions
 keep things in is `group.<id>`, and the place in the Keychain for the sign-in is `<id>.app-token`. So installing,
@@ -203,9 +205,9 @@ change; there is no Settings screen and no sheet any more.
   phone", which asks first. Quiet hours come with the backend that keeps them.
 
 **The home-screen widget (APP-WIDGET).** One small widget, "Ask your Marcel" in the gallery: the member's avatar on the
-soft tint of its main colour (the bubble's), and "Ask Juno" under it. Tapping it opens `marcel://conversation`: the app
-closes whatever sheet or screen was open and shows the conversation. The app keeps a card for it in the App Group
-`group.com.shbunder.marcel` (`WidgetCard` in MarcelCore: the assistant's name and avatar code, nothing else) and
+soft tint of its main colour (the bubble's), and "Ask Juno" under it. Tapping it opens `<the edition's link scheme>://conversation`: the app
+closes whatever sheet or screen was open and shows the conversation. The app keeps a card for it in its App Group
+(`group.<the app's id>`; `WidgetCard` in MarcelCore: the assistant's name and avatar code, nothing else) and
 writes it when it pairs, when the name or the avatar changes (here or on another phone), and when it disconnects, then
 tells WidgetKit to draw again. A phone that is not paired shows the stand-in and "Ask Marcel". "This phone" has a row
 "Home Screen widget" that opens a short screen with the widget and the three steps to add it. Adding
@@ -219,11 +221,11 @@ soon as it shows, after pairing and Face ID too: it closes whatever sheet or scr
 message box, keyboard up, after anything already typed there. Nothing is sent by itself: the member sees what Siri heard
 and taps send.
 
-**"Ask Marcel" in the share sheet (MAR-233).** A share extension, `MarcelShareExtension` (`Marcel/ShareExtension`), for
+**The app in the share sheet (MAR-233).** A share extension, `MarcelShareExtension` (`Marcel/ShareExtension`), for
 words, a web link, and photos or PDFs, from Safari, Photos, Files or any app that shares them. The share
-sheet shows it in its row of apps with the app's icon and name, "Marcel"; its own name is "Ask Marcel". It shows nothing of its
-own: it leaves what was shared in the `ShareTray` (MarcelCore), a folder in the App Group `group.com.shbunder.marcel`,
-one file a share and nothing else, and opens the app with `marcel://share`. The app takes the tray when the conversation
+sheet shows it in its row of apps with the app's icon and name. It shows nothing of its
+own: it leaves what was shared in the `ShareTray` (MarcelCore), a folder in the app's App Group,
+one file a share and nothing else, and opens the app with `<link scheme>://share`. The app takes the tray when the conversation
 shows and whenever it comes to the front while it does, so a share made before pairing waits on the phone until then.
 Words and links go in the message box, one a line, after anything already typed; photos (as JPEG) and PDFs wait above
 the field with their cross, as the plus's do, and one the backend would refuse says why there. Nothing is sent by
@@ -594,7 +596,7 @@ The October 2026 app (its code is in git history, about 42,000 lines) was the so
 **Written new**
 
 - `MarcelCore`: the message type, `ChatTransport` and its real and canned versions, the pairing link reader, pairing.
-- The conversation's model and screen in `Marcel/Chat`, and `Marcel/App`.
+- The conversation's model and screen in `MarcelChat`, and `Marcel/App`.
 - `Makefile` and `scripts/simulator.py`.
 
 **Left behind**

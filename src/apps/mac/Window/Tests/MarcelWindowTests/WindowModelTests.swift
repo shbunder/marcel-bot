@@ -1,0 +1,111 @@
+import AvatarKit
+import SwiftUI
+import XCTest
+@testable import MarcelWindow
+
+/// What the window remembers, in memory.
+final class Remembered: WindowMemory, @unchecked Sendable {
+    var kept: [String: Bool]
+
+    init(_ kept: [String: Bool] = [:]) { self.kept = kept }
+
+    func remembered(_ key: String) -> Bool? { kept[key] }
+    func remember(_ value: Bool, _ key: String) { kept[key] = value }
+}
+
+@MainActor
+final class WindowModelTests: XCTestCase {
+    private func model(_ memory: Remembered = Remembered()) -> WindowModel {
+        WindowModel(marcel: .marcel(name: "Marcel"), memory: memory)
+    }
+
+    func testTheStripHoldsOnlyMarcelAndItIsChosen() {
+        let window = model()
+        XCTAssertEqual(window.places.map(\.name), ["Marcel"])
+        XCTAssertEqual(window.place.id, "marcel")
+        XCTAssertEqual(window.pages, [.thisMac])
+        XCTAssertEqual(window.page, .thisMac)
+    }
+
+    func testANewWindowShowsEveryPart() {
+        let window = model()
+        XCTAssertTrue(window.showsList)
+        XCTAssertTrue(window.showsTalk)
+    }
+
+    func testTheListAndTheTalkFoldAwayEachByItself() {
+        let window = model()
+        window.foldList()
+        XCTAssertFalse(window.showsList)
+        XCTAssertTrue(window.showsTalk)
+        window.foldTalk()
+        XCTAssertFalse(window.showsTalk)
+        window.foldList()
+        XCTAssertTrue(window.showsList)
+        XCTAssertFalse(window.showsTalk)
+    }
+
+    func testWhatWasFoldedAwayStaysSoAtTheNextStart() {
+        let memory = Remembered()
+        model(memory).foldTalk()
+        let next = model(memory)
+        XCTAssertTrue(next.showsList)
+        XCTAssertFalse(next.showsTalk)
+        next.foldList()
+        XCTAssertFalse(model(memory).showsList)
+    }
+
+    func testAPlaceThatIsNotInTheStripCannotBeChosen() {
+        let window = model()
+        window.choose("prj_garden")
+        XCTAssertEqual(window.chosen, "marcel")
+        window.choose("marcel")
+        XCTAssertEqual(window.chosen, "marcel")
+    }
+
+    func testAPlaceTakesAnAvatarOfTheMembersOwnAsWellAsAReadyMadeOne() throws {
+        let duck = try XCTUnwrap(AvatarLook(code: "duck"))
+        XCTAssertEqual(Place.marcel(name: "Juno", avatar: duck).avatar, duck)
+        let own = AvatarLook.read(recipeJSON: "{}")
+        XCTAssertEqual(Place(id: "prj_garden", name: "Moss", avatar: own).avatar, own)
+    }
+
+    func testTheKeysAreCommandBAndOptionCommandB() {
+        XCTAssertEqual(Fold.list.shortcut, KeyboardShortcut("b", modifiers: .command))
+        XCTAssertEqual(Fold.talk.shortcut, KeyboardShortcut("b", modifiers: [.command, .option]))
+    }
+
+    func testTheButtonAndTheMenuSayWhatPressingDoesNow() {
+        XCTAssertEqual(Fold.list.title(shown: true), "Hide the list")
+        XCTAssertEqual(Fold.list.title(shown: false), "Show the list")
+        XCTAssertEqual(Fold.talk.title(shown: true), "Hide the conversation")
+        XCTAssertEqual(Fold.talk.title(shown: false), "Show the conversation")
+    }
+}
+
+final class ThisAppTests: XCTestCase {
+    func testItReadsWhatTheBuildWrote() {
+        let app = ThisApp(info: ["CFBundleDisplayName": "Marcel Sample", "CFBundleShortVersionString": "1.0",
+                                 "MarcelBuiltFrom": "a1b2c3d", "MarcelServerAddress": "http://127.0.0.1:1"])
+        XCTAssertEqual(app.name, "Marcel Sample")
+        XCTAssertEqual(app.version, "1.0 (a1b2c3d)")
+        XCTAssertEqual(app.server, URL(string: "http://127.0.0.1:1"))
+    }
+
+    func testWhatTheBuildDidNotFillInCountsAsNotGiven() {
+        let app = ThisApp(info: ["CFBundleName": "Marcel Sample", "MarcelBuiltFrom": "$(MARCEL_BUILT_FROM)",
+                                 "MarcelServerAddress": "$(MARCEL_SERVER_ADDRESS)"])
+        XCTAssertEqual(app.name, "Marcel Sample")
+        XCTAssertEqual(app.version, "")
+        XCTAssertNil(app.server)
+    }
+
+    func testWithoutAnInfoPlistItIsMarcelWithNoServer() {
+        XCTAssertEqual(ThisApp(info: nil), ThisApp(name: "Marcel", version: "", server: nil))
+    }
+
+    func testAnAddressThatIsNoAddressIsNoServer() {
+        XCTAssertNil(ThisApp(info: ["MarcelServerAddress": "not an address"]).server)
+        XCTAssertNil(ThisApp(info: ["MarcelServerAddress": 7521]).server)
+    }
+}
