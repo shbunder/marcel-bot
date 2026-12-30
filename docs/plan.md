@@ -14,6 +14,7 @@ your question about the file is answered by itself once the Mac is back.
 | 3 | Devices: signing in with a code, the list, signing one out | Signing in on the iPhone and the Mac, and approving a new device | |
 | 4 | The link to a device, and the tools a device offers | The Mac lends folders, read only. The iPhone gives its place | |
 | 5 | Projects with a sidekick, and work that waits for a device | Projects and the talk with a sidekick, on both | |
+| 6 | An avatar of your own from a description: the AI writes the recipe | The app checks, draws and offers it, for Marcel and for a sidekick | |
 
 Not in the first version: changing files on a Mac, tasks, flows, workers, GitHub, routines, the family's costs page, the web.
 
