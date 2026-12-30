@@ -99,7 +99,7 @@ struct CreateStepButtons: View {
 /// One row of "Your Marcel": a title, and on the same line what it is now. A row whose page does not exist yet is not
 /// there: Memory comes with MAR-240, Family with MAR-286 (ADR-030).
 struct YourMarcelRow: Identifiable, Equatable {
-    enum ID: Hashable { case lookAndName, behaviour, connections, devices, thisPhone }
+    enum ID: Hashable { case lookAndName, behaviour, connections, devices, settings, thisPhone }
 
     var id: ID
     var title: String
@@ -108,8 +108,9 @@ struct YourMarcelRow: Identifiable, Equatable {
     var needsYou = false
 
     /// `needsYou` is how many connections need signing in again; nil when this member has no connections to show.
-    /// `devices`: whether the member's devices can be shown.
-    static func rows(_ assistant: Assistant, needsYou: Int?, devices: Bool = false) -> [YourMarcelRow] {
+    /// `devices`: whether the member's devices can be shown. `settings`: whether their settings can.
+    static func rows(_ assistant: Assistant, needsYou: Int?, devices: Bool = false, settings: Bool = false)
+        -> [YourMarcelRow] {
         let animal = assistant.look.isStandIn ? "" : assistant.look.shortName
         var rows = [
             YourMarcelRow(id: .lookAndName, title: String(localized: "Look and name", bundle: .module),
@@ -122,6 +123,9 @@ struct YourMarcelRow: Identifiable, Equatable {
         }
         if devices {
             rows.append(YourMarcelRow(id: .devices, title: String(localized: "Devices", bundle: .module), value: ""))
+        }
+        if settings {
+            rows.append(YourMarcelRow(id: .settings, title: String(localized: "Settings", bundle: .module), value: ""))
         }
         rows.append(YourMarcelRow(id: .thisPhone, title: String(localized: "This phone", bundle: .module), value: ""))
         return rows
@@ -147,6 +151,10 @@ enum YourMarcelPlace: Hashable {
     case devices
     /// Letting a new device in, from the list of devices.
     case letIn
+    /// The member's own settings, with a row for each project's.
+    case settings
+    /// The settings of one project: its file.
+    case settingsOf(String)
 }
 
 /// "Your Marcel" (PROFILE-1, ADR-030): a full page behind the avatar, with the animal and its name, then one card of
@@ -157,6 +165,10 @@ public struct YourMarcelScreen: View {
     var phone: PairedBackend?
     var settings: PhoneSettings
     var devices: DevicesModel?
+    /// The member's settings on the server. Nil: no row for them.
+    var memberSettings: SettingsModel?
+    /// The member's projects, for the name above a project's settings.
+    var projects: ProjectsModel?
     var disconnect: () -> Void
     /// Back to the conversation.
     var close: () -> Void
@@ -165,16 +177,18 @@ public struct YourMarcelScreen: View {
     @Environment(\.colorScheme) private var scheme
 
     public init(model: YourMarcelModel, connections: ConnectionsModel?, phone: PairedBackend?,
-                settings: PhoneSettings, devices: DevicesModel? = nil, disconnect: @escaping () -> Void,
-                close: @escaping () -> Void) {
+                settings: PhoneSettings, devices: DevicesModel? = nil, memberSettings: SettingsModel? = nil,
+                projects: ProjectsModel? = nil, disconnect: @escaping () -> Void, close: @escaping () -> Void) {
         self.init(model: model, connections: connections, phone: phone, settings: settings, devices: devices,
-                  path: [], disconnect: disconnect, close: close)
+                  memberSettings: memberSettings, projects: projects, path: [], disconnect: disconnect, close: close)
     }
 
     /// Starts further in than the page, for the tests.
     init(model: YourMarcelModel, connections: ConnectionsModel?, phone: PairedBackend?, settings: PhoneSettings,
-         devices: DevicesModel? = nil, path: [YourMarcelPlace], disconnect: @escaping () -> Void,
-         close: @escaping () -> Void) {
+         devices: DevicesModel? = nil, memberSettings: SettingsModel? = nil, projects: ProjectsModel? = nil,
+         path: [YourMarcelPlace], disconnect: @escaping () -> Void, close: @escaping () -> Void) {
+        self.memberSettings = memberSettings
+        self.projects = projects
         self.devices = devices
         self.model = model
         self.connections = connections
@@ -189,7 +203,7 @@ public struct YourMarcelScreen: View {
         NavigationStack(path: $path) {
             ScrollView {
                 YourMarcelContent(assistant: model.assistant, needsYou: connections.map(\.needsYou),
-                                  devices: devices != nil, back: close) { row in
+                                  devices: devices != nil, settings: memberSettings != nil, back: close) { row in
                     path.append(Self.place(of: row))
                 }
                 .padding(ConnectionMetrics.inset)
@@ -209,6 +223,7 @@ public struct YourMarcelScreen: View {
         case .behaviour: .page(.behaviour)
         case .connections: .connections
         case .devices: .devices
+        case .settings: .settings
         case .thisPhone: .thisPhone
         }
     }
@@ -260,6 +275,33 @@ public struct YourMarcelScreen: View {
                 .screenFrame(scheme)
                 .onAppear { devices.startOver() }
             }
+        case .settings:
+            if let memberSettings {
+                ScrollView {
+                    SettingsListContent(model: memberSettings, projects: projects?.projects ?? [], back: back) {
+                        path.append(.settingsOf($0))
+                    }
+                    .padding(ConnectionMetrics.inset)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .refreshable { await memberSettings.reload() }
+                .task {
+                    await memberSettings.reload()
+                    await memberSettings.open(SettingsModel.mine)
+                }
+                .screenFrame(scheme)
+            }
+        case .settingsOf(let file):
+            if let memberSettings {
+                ScrollView {
+                    SettingsOfAProjectContent(file: file, model: memberSettings, projects: projects?.projects ?? [],
+                                              back: back)
+                        .padding(ConnectionMetrics.inset)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .task { await memberSettings.open(file) }
+                .screenFrame(scheme)
+            }
         }
     }
 }
@@ -269,6 +311,7 @@ struct YourMarcelContent: View {
     var assistant: Assistant
     var needsYou: Int?
     var devices = false
+    var settings = false
     var back: () -> Void
     var open: (YourMarcelRow.ID) -> Void
     @Environment(\.colorScheme) private var scheme
@@ -287,7 +330,7 @@ struct YourMarcelContent: View {
                     .accessibilityAddTraits(.isHeader)
             }
             .frame(maxWidth: .infinity)
-            RowCard(items: YourMarcelRow.rows(assistant, needsYou: needsYou, devices: devices)) { row in
+            RowCard(items: YourMarcelRow.rows(assistant, needsYou: needsYou, devices: devices, settings: settings)) { row in
                 ValueRow(title: row.title, value: row.value, needsYou: row.needsYou) { open(row.id) }
             }
         }

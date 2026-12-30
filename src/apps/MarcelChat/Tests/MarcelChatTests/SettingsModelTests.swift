@@ -121,12 +121,61 @@ final class SettingsModelTests: XCTestCase {
                 normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
     ])
 
+    private var rememberedLook: String?
+
     override func setUp() async throws {
         client = FakeSettings()
         client.files_ = ["mine", "projects/prj_garden"]
         client.put(mine)
         client.put(garden)
-        model = SettingsModel(client: client)
+        rememberedLook = nil
+        model = SettingsModel(client: client, look: lookMemory)
+    }
+
+    private var lookMemory: SettingsModel.LookMemory {
+        SettingsModel.LookMemory(read: { self.rememberedLook }, write: { self.rememberedLook = $0 })
+    }
+
+    // MARK: The look
+
+    /// `look` is the one setting the app itself follows: light, dark, or as the device is.
+    func testTheLookIsTheMembersOwnSettingAndFollowsTheDeviceUntilItIsKnown() async {
+        XCTAssertEqual(model.look, "device")
+        XCTAssertNil(SettingsModel.scheme(model.look), "as the device is")
+
+        await model.reload()
+        await model.open("mine")
+
+        XCTAssertEqual(model.look, "dark")
+        XCTAssertEqual(SettingsModel.scheme(model.look), .dark)
+        XCTAssertEqual(SettingsModel.scheme("light"), .light)
+        XCTAssertNil(SettingsModel.scheme("sepia"), "a look this version does not know: as the device is")
+
+        await model.change("look", to: .text("light"), in: "mine")
+        XCTAssertEqual(model.look, "light")
+    }
+
+    /// The app starts in the look it had, before the server has said anything.
+    func testTheLookIsRememberedForTheNextStart() async {
+        await model.reload()
+        await model.open("mine")
+        XCTAssertEqual(rememberedLook, "dark")
+
+        let next = SettingsModel(client: client, look: lookMemory)
+        XCTAssertEqual(next.look, "dark")
+    }
+
+    /// The member's own file is read as soon as the stream tells of it, also when "Settings" was never opened: the
+    /// look is in it, and may have been changed on another device.
+    func testTheMembersOwnFileIsReadWhenTheStreamTellsOfItSoTheLookIsRightWithoutOpeningSettings() async {
+        await model.changed("mine", version: 4)
+
+        XCTAssertEqual(model.look, "dark")
+        XCTAssertEqual(model.files, ["mine", "projects/prj_garden"])
+
+        client.elsewhere("look", is: .text("light"), in: "mine")
+        await model.changed("mine", version: 5)
+        XCTAssertEqual(model.look, "light")
     }
 
     // MARK: Reading

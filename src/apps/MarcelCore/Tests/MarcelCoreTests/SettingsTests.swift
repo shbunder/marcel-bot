@@ -281,6 +281,8 @@ final class DemoSettingsTests: XCTestCase {
         XCTAssertEqual(mine.settings.map(\.key),
                        ["look", "language", "quiet_hours", "marcel.name", "marcel.tone", "marcel.model"])
         XCTAssertEqual(mine.settings.first?.says, "Light, dark, or the same as your device")
+        XCTAssertEqual(mine.settings.first?.value, .text("device"), "the demo follows the device")
+        XCTAssertEqual(mine.settings.filter(\.changed).map(\.key), ["marcel.tone"])
         let garden = try await plain.file("projects/prj_garden")
         XCTAssertEqual(garden.settings.count, 5)
         let taxes = try await plain.file("projects/prj_taxes")
@@ -303,9 +305,11 @@ final class DemoSettingsTests: XCTestCase {
     func testAChangeIsAppliedAndTheVersionGoesUpAndAnOldVersionIsRefused() async throws {
         let demo = DemoSettings()
 
-        let after = try await demo.change(["marcel.tone": .text("playful"), "look": .none], in: "mine", version: 4)
+        let dark = try await demo.change(["marcel.tone": .text("playful"), "look": .text("dark")], in: "mine", version: 4)
+        XCTAssertEqual(dark.settings.first { $0.key == "look" }?.changed, true)
+        let after = try await demo.change(["look": .none], in: "mine", version: 5)
 
-        XCTAssertEqual(after.version, 5)
+        XCTAssertEqual(after.version, 6)
         XCTAssertEqual(after.settings.first { $0.key == "marcel.tone" }?.value, .text("playful"))
         let look = try XCTUnwrap(after.settings.first { $0.key == "look" })
         XCTAssertEqual(look.value, .text("device"))

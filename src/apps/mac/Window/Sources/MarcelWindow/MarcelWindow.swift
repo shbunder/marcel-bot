@@ -80,6 +80,8 @@ public struct MarcelWindow: View {
         .frame(minWidth: WindowLook.smallest.width, minHeight: WindowLook.smallest.height)
         // The one place the member's avatar and its colours are set; every part of the window reads them.
         .memberAvatar(phone.avatar)
+        // The member's own setting `look`: light, dark, or as the Mac is.
+        .preferredColorScheme(SettingsModel.scheme(phone.member?.settings.look))
         .onChange(of: phone.member == nil, initial: true) { _, out in
             model.signedIn = !out
             // A Mac that is signed out again gets a new way in, with nothing of the last one left on it.

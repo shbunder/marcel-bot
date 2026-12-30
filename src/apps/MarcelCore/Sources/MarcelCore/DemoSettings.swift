@@ -15,6 +15,12 @@ public actor DemoSettings: SettingsClient {
                                 ("projects/prj_taxes", Self.taxes)] where order.contains(name) { // not shown: the demo
             all[name] = try? BackendSettings.read(name, (Data(written.utf8), 200))
         }
+        // The example has the look on dark. The demo follows the device, and the pictures draw both light and dark.
+        if var mine = all["mine"], let look = mine.settings.firstIndex(where: { $0.key == "look" }) { // not shown: the demo
+            mine.settings[look].value = mine.settings[look].normal
+            mine.settings[look].changed = false
+            all["mine"] = mine // not shown: the demo
+        }
     }
 
     /// These files, for a picture of something the examples do not show.

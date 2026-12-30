@@ -27,6 +27,7 @@ public final class PhoneModel {
     @ObservationIgnored private let projects: (PairedBackend) -> any ProjectsClient
     @ObservationIgnored private let projectTransport: (PairedBackend, String) -> any ChatTransport
     @ObservationIgnored private let settings: (PairedBackend) -> any SettingsClient
+    @ObservationIgnored private let lookMemory: SettingsModel.LookMemory
 
     /// The last three make what talks to the backend this phone is paired with. `creates` starts with "Create your
     /// Marcel" on a phone that is already paired, for a screenshot.
@@ -45,8 +46,10 @@ public final class PhoneModel {
                 devices: @escaping (PairedBackend) -> any DevicesClient = { _ in NoDevices() },
                 projects: @escaping (PairedBackend) -> any ProjectsClient = { _ in NoProjects() },
                 projectTransport: @escaping (PairedBackend, String) -> any ChatTransport = { _, _ in CannedTransport() },
-                settings: @escaping (PairedBackend) -> any SettingsClient = { _ in NoSettings() }) {
+                settings: @escaping (PairedBackend) -> any SettingsClient = { _ in NoSettings() },
+                look: SettingsModel.LookMemory = .nowhere) {
         self.settings = settings
+        lookMemory = look
         self.devices = devices
         self.projects = projects
         self.projectTransport = projectTransport
@@ -169,7 +172,8 @@ public final class PhoneModel {
         }
         return MemberModel(backend: backend, chat: chat, connections: ConnectionsModel(client: connections(backend)),
                            assistant: assistant(backend), sides: sides, devices: DevicesModel(client: devices(backend)),
-                           projects: projects, settings: SettingsModel(client: settings(backend)), creates: creates)
+                           projects: projects, settings: SettingsModel(client: settings(backend), look: lookMemory),
+                           creates: creates)
     }
 }
 

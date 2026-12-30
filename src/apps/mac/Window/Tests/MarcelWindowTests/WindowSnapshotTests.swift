@@ -114,6 +114,9 @@ final class WindowSnapshotTests: XCTestCase {
         await member.devices.load()
         let garden = try XCTUnwrap(member.projects.project("prj_garden"))
         await member.projects.chat(garden).reload()
+        // The project's own settings stand on its page, under what waits.
+        await member.settings.reload()
+        await member.settings.open(SettingsModel.file(ofProject: "prj_garden"))
         let places = member.projects.projects.map { Place(id: $0.id, name: $0.name, avatar: $0.sidekick.assistant.look) }
         XCTAssertEqual(places.map(\.name), ["Garden", "Taxes 2026"])
         let window = model()

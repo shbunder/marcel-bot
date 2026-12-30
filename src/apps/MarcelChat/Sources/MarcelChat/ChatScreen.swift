@@ -28,6 +28,8 @@ public struct ChatScreen: View {
     var devices: DevicesModel?
     /// The member's projects, behind the bar's third place. Nil: no such place.
     var projects: ProjectsModel?
+    /// The member's settings on the server, for the "Settings" row of "Your Marcel". Nil: no row.
+    var memberSettings: SettingsModel?
     var opensYourMarcel: Bool
     var disconnect: () -> Void
 
@@ -61,7 +63,9 @@ public struct ChatScreen: View {
     public init(model: ChatModel, phone: PairedBackend? = nil, connections: ConnectionsModel? = nil,
                 yours: YourMarcelModel, settings: PhoneSettings = .standIn(), inbox: AskInbox = .shared,
                 showsYourMarcel: Bool = false, sides: SideChatsModel? = nil, devices: DevicesModel? = nil,
-                projects: ProjectsModel? = nil, opensYourMarcel: Bool = true, disconnect: @escaping () -> Void = {}) {
+                projects: ProjectsModel? = nil, memberSettings: SettingsModel? = nil, opensYourMarcel: Bool = true,
+                disconnect: @escaping () -> Void = {}) {
+        self.memberSettings = memberSettings
         self.devices = devices
         self.projects = projects
         self.opensYourMarcel = opensYourMarcel
@@ -142,7 +146,8 @@ public struct ChatScreen: View {
             switch open {
             case .yourMarcel:
                 YourMarcelScreen(model: yours, connections: connections, phone: phone, settings: settings,
-                                 devices: devices, disconnect: disconnect) { place = nil }
+                                 devices: devices, memberSettings: memberSettings, projects: projects,
+                                 disconnect: disconnect) { place = nil }
             case .connect(let route):
                 // The same screens as Connections, opened at the offered connection's sign-in.
                 if let connections {

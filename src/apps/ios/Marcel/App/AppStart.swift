@@ -29,6 +29,8 @@ struct AppStart {
     var projects: (PairedBackend) -> any ProjectsClient = { _ in NoProjects() }
     /// The member's settings: their own file, one for each project, and the family's for a parent.
     var settings: (PairedBackend) -> any SettingsClient = { _ in NoSettings() }
+    /// Where the member's look (light, dark, as the device) is kept between two starts. Nowhere in the demo.
+    var look: SettingsModel.LookMemory = .nowhere
     var projectTransport: (PairedBackend, String) -> any ChatTransport = { _, _ in CannedTransport() }
     /// Asked by a phone that signs in with a code another device lets in.
     var signIn: any SignInService = BackendSignInService()
@@ -72,6 +74,7 @@ struct AppStart {
             devices: { pairing.devices(for: $0) },
             projects: { pairing.projects(for: $0) },
             settings: { pairing.settings(for: $0) },
+            look: .onThisDevice,
             // A sidekick asks the phone nothing: it reads the folders of its project, and that is all.
             projectTransport: { backend, id in pairing.transport(for: backend).project(id) },
             push: { pairing.push(for: $0) },

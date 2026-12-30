@@ -1,5 +1,6 @@
 import MarcelCore
 import Observation
+import SwiftUI
 
 /// The member's settings (docs/contract.md, "Settings"): the files the server names, each read when it is opened,
 /// and one setting changed at a time.
@@ -18,6 +19,40 @@ public final class SettingsModel {
         public var theirs: SettingValue?
     }
 
+    /// Where the look is kept between two starts of the app, so that it starts in the look it had.
+    public struct LookMemory {
+        public var read: () -> String?
+        public var write: (String) -> Void
+
+        public init(read: @escaping () -> String?, write: @escaping (String) -> Void) {
+            self.read = read
+            self.write = write
+        }
+
+        /// On this device, with the app's other small things.
+        public static var onThisDevice: LookMemory {
+            let key = "MarcelLook" // not shown: a key
+            return LookMemory(read: { UserDefaults.standard.string(forKey: key) },
+                              write: { UserDefaults.standard.set($0, forKey: key) })
+        }
+
+        /// Nowhere: for a demo and for pictures.
+        public static var nowhere: LookMemory { LookMemory(read: { nil }, write: { _ in }) }
+    }
+
+    /// The member's `look`, the one setting the app itself follows: `device`, `light` or `dark`. As it was at the
+    /// last start until the member's own file is read.
+    public private(set) var look: String
+
+    /// The colour scheme a look asks for; nil for `device`, and for a look this version does not know: as the device is.
+    public static func scheme(_ look: String?) -> ColorScheme? {
+        switch look {
+        case "light": .light // not shown: a value of the contract
+        case "dark": .dark // not shown: the same
+        default: nil
+        }
+    }
+
     /// The files this member may change, in the server's order: `mine`, `family` for a parent, one for each project.
     public private(set) var files: [String] = []
     /// Why the list of files could not be read; nil when it was.
@@ -32,6 +67,7 @@ public final class SettingsModel {
     private var saving: [String: Set<String>] = [:]
 
     @ObservationIgnored private let client: any SettingsClient
+    @ObservationIgnored private let lookMemory: LookMemory
     /// The version of each file as the stream or a save of this device last told it.
     @ObservationIgnored private var told: [String: Int] = [:]
 
@@ -41,8 +77,10 @@ public final class SettingsModel {
     /// A file moved to another version, and not by a save of this device.
     @ObservationIgnored public var changedElsewhere: (String) -> Void = { _ in }
 
-    public init(client: any SettingsClient) {
+    public init(client: any SettingsClient, look: LookMemory = .nowhere) {
         self.client = client
+        lookMemory = look
+        self.look = look.read() ?? "device" // not shown: a value of the contract
     }
 
     // MARK: Reading
@@ -112,7 +150,7 @@ public final class SettingsModel {
         problems[name] = nil
         do {
             let after = try await client.change([key: value], in: name, version: file.version)
-            read[name] = after
+            took(after)
             told[name] = after.version
             kept[name]?[key] = nil
             wrong[name] = nil
@@ -181,7 +219,9 @@ public final class SettingsModel {
         told[name] = version
         if let before, before != version { changedElsewhere(name) }
         // A file this member did not have before: they became a parent, and the list says so.
-        if !files.contains(name) { return await reload() }
+        if !files.contains(name) { await reload() }
+        // The member's own file is read also when it was never shown: the look of the app is in it.
+        if name == Self.mine, read[name] == nil, files.contains(name) { return await load(name) }
         if let file = read[name], file.version != version { await load(name) }
     }
 
@@ -190,7 +230,7 @@ public final class SettingsModel {
     private func load(_ name: String) async {
         do {
             let file = try await client.file(name)
-            read[name] = file
+            took(file)
             if told[name] == nil { told[name] = file.version }
             problems[name] = nil
             settle(name)
@@ -210,7 +250,7 @@ public final class SettingsModel {
             problems[name] = sentence
             return
         }
-        read[name] = now
+        took(now)
         let theirs = now.settings.first { $0.key == key }?.value
         if theirs == gave {
             kept[name]?[key] = nil
@@ -226,6 +266,15 @@ public final class SettingsModel {
         for (key, value) in kept[name] ?? [:] where file.settings.first(where: { $0.key == key })?.value == value.mine {
             kept[name]?[key] = nil
         }
+    }
+
+    /// A file as the server has it now. The member's own says how the app looks.
+    private func took(_ file: SettingsFile) {
+        read[file.name] = file
+        guard file.name == Self.mine, case .text(let now)? = file.settings.first(where: { $0.key == "look" })?.value, // not shown: a key
+              now != look else { return }
+        look = now
+        lookMemory.write(now)
     }
 
     private func forget(_ name: String) {

@@ -95,6 +95,77 @@ public struct SettingsFileContent: View {
     }
 }
 
+/// "Settings" on the iPhone, behind "Your Marcel": the member's own file, and a row for each project that has one.
+public struct SettingsListContent: View {
+    var model: SettingsModel
+    var projects: [Project]
+    var back: (() -> Void)?
+    /// Opens the settings of a project, by its file.
+    var open: (String) -> Void
+
+    public init(model: SettingsModel, projects: [Project] = [], back: (() -> Void)? = nil,
+                open: @escaping (String) -> Void = { _ in }) {
+        self.model = model
+        self.projects = projects
+        self.back = back
+        self.open = open
+    }
+
+    /// The projects the server names a file for, in its order, each with its file.
+    private var files: [ProjectFile] {
+        model.files.compactMap { file in
+            guard let id = SettingsModel.project(ofFile: file), let project = projects.first(where: { $0.id == id })
+            else { return nil }
+            return ProjectFile(id: file, name: project.name)
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            ScreenHeader(title: String(localized: "Settings", bundle: .module), back: back)
+            if let problem = model.problem { WarningBox(text: problem) }
+            SettingsFileContent(name: SettingsModel.mine, model: model)
+            if !files.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    GroupLabel(text: String(localized: "Of a project", bundle: .module))
+                    RowCard(items: files) { file in
+                        ValueRow(title: file.name, value: "") { open(file.id) }
+                    }
+                }
+            }
+        }
+    }
+
+    struct ProjectFile: Identifiable, Equatable {
+        var id: String
+        var name: String
+    }
+}
+
+/// The settings of one project, on the iPhone: its name on top, then its file.
+public struct SettingsOfAProjectContent: View {
+    var file: String
+    var model: SettingsModel
+    var projects: [Project]
+    var back: (() -> Void)?
+
+    public init(file: String, model: SettingsModel, projects: [Project] = [], back: (() -> Void)? = nil) {
+        self.file = file
+        self.model = model
+        self.projects = projects
+        self.back = back
+    }
+
+    public var body: some View {
+        let project = projects.first { $0.id == SettingsModel.project(ofFile: file) }
+        VStack(alignment: .leading, spacing: 24) {
+            ScreenHeader(title: project?.name ?? String(localized: "Settings", bundle: .module),
+                         subtitle: String(localized: "Settings", bundle: .module), back: back)
+            SettingsFileContent(name: file, model: model)
+        }
+    }
+}
+
 /// One setting: what it says, its value to change, and under it what needs saying: a risk, a mistake, a value
 /// somebody else saved meanwhile, and the way back to normal.
 struct SettingView: View {

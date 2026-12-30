@@ -39,7 +39,7 @@ public struct WindowStart {
             devices: { pairing.devices(for: $0) },
             projects: { pairing.projects(for: $0) },
             projectTransport: { backend, id in pairing.transport(for: backend).project(id) },
-            settings: { pairing.settings(for: $0) }),
+            settings: { pairing.settings(for: $0) }, look: .onThisDevice),
             lending: LentFoldersModel(token: { pairing.token(for: $0) }))
     }
 
