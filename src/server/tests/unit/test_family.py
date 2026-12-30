@@ -838,6 +838,12 @@ def test_the_assistants_name_and_tone_are_loaded_from_the_file() -> None:
     assert (member.assistant.name, member.assistant.tone) == ('Juno', 'playful')
 
 
+def test_an_assistant_without_a_name_in_the_file_has_the_usual_one_and_keeps_its_tone() -> None:
+    [member] = _load([{**_record(), 'assistant': {'tone': 'playful'}}])
+
+    assert (member.assistant.name, member.assistant.tone) == ('Marcel', 'playful')
+
+
 def test_an_unknown_tone_in_the_file_is_rejected() -> None:
     with pytest.raises(ValueError, match="unknown tone 'grumpy': use plain, warm or playful"):
         _load([{**_record(), 'assistant': {'tone': 'grumpy'}}])

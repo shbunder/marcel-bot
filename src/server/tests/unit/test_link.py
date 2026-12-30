@@ -846,3 +846,40 @@ def test_the_stand_in_keeps_its_link_as_an_app_does_and_stops_when_it_is_signed_
         again: list[str] = []
         asyncio.run(keep_linked(mac, address, token, again.append))
         assert again == ['Not let in: 401. Sign in again.']
+
+
+# ---- faults a member would see, which no test noticed when they were planted ----------------------
+
+
+def test_an_answer_gets_its_own_time_which_is_longer_than_the_time_of_the_start(
+    marcel: AppDriver, garden: Path
+) -> None:
+    """A device has 30 seconds for the first two questions and 60 for an answer. Reading a large file takes longer
+    than saying which tools there are."""
+    links(marcel).timing = Timing(answer_within=30, start_within=1)
+    device, token = a_mac(marcel)
+    slow = StandInDevice('mac', {'Garden plans': garden})
+    with slow.linked(marcel.client, token):
+        until(lambda: listed(marcel, device)['offers'])
+        slow.slow = 1.5
+
+        assert ask(marcel, 'ann', device, 'list_folders')['folders']
+
+
+def test_a_device_whose_tools_were_just_forgotten_is_answered_for_in_a_sentence(
+    marcel: AppDriver, linked_mac: tuple[str, StandInDevice]
+) -> None:
+    """In the moment between a sign-out and the end of the link there is a link and nothing it offers. Whoever asks
+    then gets one of the link's own sentences, and no error of the server."""
+    device, _ = linked_mac
+
+    async def asked_in_that_moment() -> None:
+        links(marcel).forget(device)
+        await links(marcel).call('ann', device, 'list_folders', {})
+
+    portal = marcel.client.portal
+    assert portal is not None
+    with pytest.raises(LinkError) as told:
+        portal.call(asked_in_that_moment)
+
+    assert told.value.said.en == 'That device does not offer list_folders right now.'

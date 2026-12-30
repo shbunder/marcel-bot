@@ -4,6 +4,7 @@ The app sends `Accept-Language` with every request. The English is what it alway
 without the header, and these check it with `en` asked for as well.
 """
 
+import importlib
 import re
 from collections.abc import Generator
 from datetime import UTC, datetime
@@ -18,6 +19,7 @@ from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import ToolCallPart
 from pydantic_ai_harness.spend_limits import SpendLimitExceeded
 
+import marcel_server
 from marcel_server import (
     api,
     attachments,
@@ -28,6 +30,8 @@ from marcel_server import (
     introduction,
     job_runs,
     jobs,
+    link,
+    no_key,
     pairing_page,
     push,
     task_watch,
@@ -37,6 +41,7 @@ from marcel_server.family import Member, Phone
 from marcel_server.jobs import Job
 from marcel_server.proofs import Proofs
 from marcel_server.push import PushAddress, PushAddresses
+from marcel_server.words import Said
 from tests.support import app_driver
 from tests.support.app_driver import AppDriver, events_in, start_marcel, turn_body
 from tests.unit.test_backup_watch import Home
@@ -217,6 +222,47 @@ EVERY_SENTENCE = [
         task_watch._ANSWERS_AGAIN,
         'The connection service {service} answers again.',
         'De verbindingsdienst {service} antwoordt weer.',
+    ),
+    # What a member reads when a device of theirs could not be asked (link.py).
+    (
+        link.DeviceOffError().said,
+        'That device is off or out of reach right now, so this could not be done.',
+        'Dat apparaat staat uit of is nu niet bereikbaar, dus dit kon niet.',
+    ),
+    (
+        link.NotOfferedError('read_file').said,
+        'That device does not offer read_file right now.',
+        'Dat apparaat biedt read_file nu niet aan.',
+    ),
+    (
+        link.RefusedError('not  in\na lent folder').said,
+        'The device refused: not in a lent folder',
+        'Het apparaat weigerde: not in a lent folder',
+    ),
+    (
+        link.NotTheFormError().said,
+        'The device answered in a form Marcel does not know, so its answer was not used.',
+        'Het apparaat antwoordde in een vorm die Marcel niet kent, dus het antwoord is niet gebruikt.',
+    ),
+    (
+        link.NoAnswerError().said,
+        'The device did not answer within 60 seconds, so this was stopped. Ask for less at one time.',
+        'Het apparaat antwoordde niet binnen 60 seconden, dus dit is gestopt. Vraag minder in één keer.',
+    ),
+    # A server without the key of its AI, told where its keys are kept and not told (no_key.py).
+    (
+        no_key.sentence('ANTHROPIC_API_KEY', '~/keys.env'),
+        'Marcel has no key for its AI yet, so it cannot answer. On the server, put ANTHROPIC_API_KEY in the file '
+        '~/keys.env and start Marcel again.',
+        'Marcel heeft nog geen sleutel voor zijn AI en kan dus niet antwoorden. Zet op de server ANTHROPIC_API_KEY in '
+        'het bestand ~/keys.env en start Marcel opnieuw.',
+    ),
+    (
+        no_key.sentence('ANTHROPIC_API_KEY', ''),
+        'Marcel has no key for its AI yet, so it cannot answer. On the server, put ANTHROPIC_API_KEY in its settings '
+        'and start Marcel again.',
+        'Marcel heeft nog geen sleutel voor zijn AI en kan dus niet antwoorden. Zet op de server ANTHROPIC_API_KEY in '
+        'de instellingen en start Marcel opnieuw.',
     ),
 ]
 
@@ -650,6 +696,35 @@ def test_the_pairing_page_is_in_the_browsers_language(marcel: AppDriver) -> None
     assert dutch.headers['Content-Security-Policy'] == "default-src 'none'; style-src 'unsafe-inline'"
 
 
+def test_the_page_for_a_code_scanned_outside_the_app_is_in_the_browsers_language(marcel: AppDriver) -> None:
+    dutch = marcel.client.get('/sign-in', headers=DUTCH)
+    english = marcel.client.get('/sign-in', headers={'Accept-Language': 'en'})
+
+    assert '<html lang="nl">' in dutch.text
+    assert '<h1>Scan deze code in de Marcel-app</h1>' in dutch.text
+    assert (
+        '<p>Open Marcel op een apparaat waarop je al bent aangemeld, ga naar je apparaten en scan de code daar.</p>'
+        in dutch.text
+    )
+    assert '<html lang="en">' in english.text
+    assert '<h1>Scan this code inside the Marcel app</h1>' in english.text
+    assert (
+        '<p>Open Marcel on a device where you are signed in already, go to your devices, and scan the code there.</p>'
+        in english.text
+    )
+
+
+def test_that_page_has_the_owners_line_on_getting_the_app_and_nothing_without_one() -> None:
+    last = (
+        '<p>Open Marcel op een apparaat waarop je al bent aangemeld, ga naar je apparaten en scan de code daar.</p>\n'
+    )
+
+    assert f'{last}</main>' in pairing_page.sign_in_page('  ', 'nl')
+    assert f'{last}<p>Ask Ann for &lt;the app&gt;</p>\n</main>' in pairing_page.sign_in_page(
+        'Ask Ann for <the app>', 'nl'
+    )
+
+
 def test_without_the_owners_line_nothing_stands_after_the_page_says_where_the_link_came_from() -> None:
     assert '<p>Het is de link waarop je tikte om hier te komen.</p>\n</main>' in pairing_page.page('  ', 'nl')
 
@@ -727,3 +802,50 @@ def test_without_a_connection_service_it_says_so_in_dutch(marcel: AppDriver) -> 
     refused = marcel.client.post('/connections/vault/sign-in', json={}, headers=ANN | DUTCH)
 
     assert (refused.status_code, refused.json()) == (404, {'error': api._NO_SERVICE.nl})
+
+
+# Every sentence the server holds ready in both languages, wherever it stands.
+
+
+def _held_ready(found: object, seen: set[int]) -> list[Said]:
+    """Every sentence in this value: itself, or inside a list, a tuple or a record of them."""
+    if id(found) in seen:
+        return []
+    seen.add(id(found))
+    if isinstance(found, Said):
+        return [found]
+    inside: object = found.values() if isinstance(found, dict) else found
+    if isinstance(inside, list | tuple | type({}.values())):
+        return [said for each in inside for said in _held_ready(each, seen)]
+    return []
+
+
+def _sentences_of_the_server() -> list[tuple[str, Said]]:
+    """Each sentence a module of the server holds under a name of its own, with that name."""
+    folder = Path(marcel_server.__file__).parent
+    seen: set[int] = set()
+    return [
+        (f'{file.stem}.{name}', said)
+        for file in sorted(folder.glob('*.py'))
+        for name, value in sorted(vars(importlib.import_module(f'marcel_server.{file.stem}')).items())
+        for said in _held_ready(value, seen)
+    ]
+
+
+def _places(text: str, language: str) -> list[str]:
+    """What is filled in. A place named after the language itself takes a word that is given in both (a day)."""
+    # By their look and not by `format`: a sentence that shows a brace of its own is filled in by no one.
+    names = set(re.findall(r'\{([a-z_]+)\}', text))
+    return sorted(names - {language})
+
+
+def test_every_sentence_the_server_holds_ready_is_there_in_both_languages_with_the_same_places_to_fill_in() -> None:
+    """Not their words, which only a reader can judge: that neither is missing or empty, that the Dutch is not the
+    English left standing, and that what is filled in is filled in both."""
+    sentences = _sentences_of_the_server()
+
+    assert len(sentences) > 100, 'the sentences are no longer found where they stand'
+    for name, said in sentences:
+        assert said.en.strip() and said.nl.strip(), name
+        assert said.en != said.nl, f'{name}: the Dutch is the English left standing'
+        assert _places(said.en, 'en') == _places(said.nl, 'nl'), name
