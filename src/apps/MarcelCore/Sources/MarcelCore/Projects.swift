@@ -332,6 +332,10 @@ public enum LiveEvent: Equatable, Sendable {
     case changed(Int)
     /// A project changed, or was deleted: its id, and the newest number of its conversation.
     case projectChanged(String, Int)
+    /// A file of settings is at this version now: `mine`, or `family` for the owner and parents. Told once when the
+    /// stream opens, and whenever the version moves, by whichever door. A project's file has no such event:
+    /// `projectChanged` tells of it.
+    case settingsChanged(String, Int)
 }
 
 /// Reads the stream line by line. Each event has a line with its name and a line with its data; the name stands for
@@ -351,13 +355,20 @@ struct LiveEvents {
         let name = event ?? "changed" // not shown: the name of an event
         event = nil
         struct Told: Decodable {
-            var number: Int
+            var number: Int?
             var project: String?
+            var file: String?
+            var version: Int?
         }
         guard let told = try? JSONDecoder().decode(Told.self, from: Data(line.dropFirst(5).utf8)) else { return nil }
         switch name {
-        case "changed": return .changed(told.number) // not shown: the name of an event
-        case "project_changed": return told.project.map { .projectChanged($0, told.number) } // not shown: the same
+        case "changed": return told.number.map { .changed($0) } // not shown: the name of an event
+        case "project_changed": // not shown: the same
+            guard let project = told.project, let number = told.number else { return nil }
+            return .projectChanged(project, number)
+        case "settings_changed": // not shown: the same
+            guard let file = told.file, let version = told.version else { return nil }
+            return .settingsChanged(file, version)
         default: return nil
         }
     }
