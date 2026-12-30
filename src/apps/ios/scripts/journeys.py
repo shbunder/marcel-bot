@@ -467,12 +467,31 @@ class StandInMac:
         """Starts the Mac: its link opens, and the backend can read the folder."""
         if self.process is not None and self.process.poll() is None:
             return
+        # The token in one word with its option: about one token in sixty-four starts with a dash, and after
+        # `--token` as a word of its own the stand-in device takes that for an option and stops.
         command = ["uv", "run", "python", "-m", "tests.support.stand_in_device", "--server",
-                   f"http://127.0.0.1:{self.backend.port}", "--token", self.token, "--kind", "mac", "--folder", self.lent]
+                   f"http://127.0.0.1:{self.backend.port}", f"--token={self.token}", "--kind", "mac",
+                   "--folder", self.lent]
         with open(self.log, "a") as out:
             self.process = subprocess.Popen(command, cwd=AGENT, stdout=out, stderr=subprocess.STDOUT,
                                             start_new_session=True)
-        until(f"The stand-in Mac {self.name} is not on", self.is_on, timeout=MAC_ON)
+        process = self.process
+
+        def on_now() -> bool:
+            # A program that stopped will never open the link: say what it said, and do not wait for it.
+            if process.poll() is not None:
+                raise Failed(f"The stand-in Mac {self.name} stopped as it started. It said:\n{self.said()}")
+            return self.is_on()
+
+        until(f"The stand-in Mac {self.name} is not on", on_now, timeout=MAC_ON)
+
+    def said(self) -> str:
+        """The last lines the stand-in device wrote."""
+        try:
+            with open(self.log) as written:
+                return "".join(written.readlines()[-10:]).strip() or "(nothing)"
+        except OSError:
+            return "(its words could not be read)"
 
     def off(self) -> None:
         """Stops the Mac, as closing its lid does: its link closes."""
@@ -1297,6 +1316,9 @@ def side_chats(t: Tester) -> None:
     t.see("Marcel, answering")
     t.backend.let_answers_go()
     t.see("Heard 1. Last: Think about Saturday")
+    # The words are there a moment before the reply has ended, and a pull that begins before it has does nothing
+    # (BAR-1). A member sees Marcel still at it and pulls once it is done, or pulls again.
+    t.gone("Marcel, answering")
     t.pull_up_past_the_end()
     t.see("New side chat")
     t.see("Side note")
