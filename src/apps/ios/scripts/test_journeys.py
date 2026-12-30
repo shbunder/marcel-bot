@@ -293,10 +293,22 @@ class TheApp(Steps):
         self.assertEqual(len(looks), 2)
 
     def test_opens_from_the_home_screen_with_the_icon_in_sight(self):
-        elsewhere = node("Button", "Marcel", frame=(0, 0, 0, 0))
-        phone, tester = self.phone_and_tester(screen(elsewhere, button("Marcel", x=247, y=233)))
+        elsewhere = node("Button", hands.APP_NAME, frame=(0, 0, 0, 0))
+        phone, tester = self.phone_and_tester(screen(elsewhere, button(hands.APP_NAME, x=247, y=233)))
         tester.tap_the_icon()
         self.assertEqual(taps(phone), [["-x", "247", "-y", "233"]])
+
+    def test_the_icon_it_taps_is_the_test_marcels_own_and_no_other_marcels(self):
+        """Another Marcel may be on the same simulator: the real one, or the earlier app, called plain "Marcel"."""
+        self.assertEqual(hands.APP_NAME, "Marcel Bot Test")
+        others = [button("Marcel", x=80, y=233), button("Marcel Bot", x=160, y=233)]
+        phone, tester = self.phone_and_tester(screen(*others, button(hands.APP_NAME, x=247, y=233)))
+        tester.tap_the_icon()
+        self.assertEqual(taps(phone), [["-x", "247", "-y", "233"]])
+        _, alone = self.phone_and_tester(screen(*others))
+        with self.assertRaises(journeys.Failed) as failed:
+            alone.tap_the_icon()
+        self.assertIn("the icon of Marcel Bot Test", str(failed.exception))
 
     def test_out_of_reach_closes_the_gate_and_back_opens_it(self):
         _, tester = self.phone_and_tester(WELCOME)

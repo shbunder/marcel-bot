@@ -41,7 +41,7 @@ AGENT = os.path.join(os.path.dirname(os.path.dirname(hands.IOS)), "server")
 STAND_IN = os.path.join(AGENT, "tests", "support", "stand_in_backend.py")
 NO_STAND_IN = (
     "The journeys need the server's stand-in backend (src/server/tests/support/stand_in_backend.py), "
-    "and it is not in this repository yet.\n"
+    "and it is not there.\n"
 )
 PICTURES = os.path.join(hands.IOS, ".build", "journeys")
 SIMULATOR = "Marcel Bot Journeys"
@@ -374,13 +374,14 @@ class Tester:
         self.see("Dock")
 
     def tap_the_icon(self) -> None:
-        """Back to the app from the home screen. Icons on its other pages are listed too, all in the corner."""
+        """Back to the app from the home screen: the icon with the test Marcel's own name, not another Marcel's. Icons
+        on the home screen's other pages are listed too, all in the corner."""
 
         def icon(elements: list[hands.Element]) -> Optional[hands.Element]:
-            named = (element for element in elements if element.kind == "Button" and element.label == "Marcel")
+            named = (element for element in elements if element.kind == "Button" and element.label == hands.APP_NAME)
             return next((element for element in named if element.y > 0), None)
 
-        self._tap(icon, "on the home screen, Marcel's icon,", 10.0)
+        self._tap(icon, f"on the home screen, the icon of {hands.APP_NAME},", 10.0)
 
     def start_backend(self, *options: str) -> Backend:
         self.backend = self._new_backend(*options)

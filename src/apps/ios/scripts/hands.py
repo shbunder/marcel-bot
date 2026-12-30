@@ -37,6 +37,8 @@ EDITION = "test"
 """The Marcel these scripts build and drive: the test one (src/editions/test.env), never the real one."""
 APP = os.path.join(IOS, ".build", f"xcode-{EDITION}", "Debug-iphonesimulator", "Marcel.app")
 BUNDLE_ID = edition.names(edition.read(EDITION))["MARCEL_BUNDLE_ID"]
+APP_NAME = edition.read(EDITION)["MARCEL_APP_NAME"]
+"""The name under the app's icon on the home screen."""
 BUILD_THE_APP = ["make", "--no-print-directory", "-C", IOS, "app", f"EDITION={EDITION}"]
 DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer"
 EVERYDAY = "Marcel Bot Dev"
