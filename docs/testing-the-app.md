@@ -132,7 +132,7 @@ hands stop
 
 A pairing link works once. For another run from a fresh install, start the stand-in server again for a new link.
 
-## The twenty-three fixed journeys
+## The twenty-five fixed journeys
 
 Twenty-three journeys through what a member does most, and what would hurt most when broken. Run them after a change
 to the app. They are not part of `make check`. One command runs them all, from the repo root:
@@ -172,14 +172,14 @@ FAIL   7 out-of-reach         A message the home server never got can be sent ag
       …
       Picture: src/apps/ios/.build/journeys/07-out-of-reach.png
 …
-21 of 23 journeys passed.
+23 of 25 journeys passed.
 ```
 
 A journey that fails says which step, prints what was on screen, and leaves a picture. It exits with 1 when any
-journey failed. All twenty-three take about twenty minutes, and half an hour on a Mac that is busy with other work.
+journey failed. All twenty-five take about twenty minutes, and half an hour on a Mac that is busy with other work.
 A journey that fails on a busy Mac may only have been too slow: run it again by itself before you look further.
 
-The last one, `in-dutch`, starts the app as on a phone set to Dutch (`-AppleLanguages (nl)`) and walks from pairing
+One of them, `in-dutch`, starts the app as on a phone set to Dutch (`-AppleLanguages (nl)`) and walks from pairing
 to a first answer, "Your Marcel", Look and name, This phone, Connections and a message that could not be sent. On each
 screen it fails on any English text from the app's catalogs, and keeps a picture of it in
 `src/apps/ios/.build/journeys/in-dutch/` for whoever reads the Dutch. iOS's own questions and the keyboard stay in the
@@ -227,6 +227,8 @@ simulator's language, and the stand-in model answers in English: neither is the 
 | 21 | read-out-of-reach | Paired, in the conversation | Say "The very first note" and 9 more; the home server goes out of reach; close and open the app, scroll up; the note "The bins go out tonight." reaches the conversation; the home server comes back, goes out of reach; close and open the app | The newest messages with "Can't reach Marcel at home…"; "The very first note" and its answer after scrolling up, still in sight once the home server is back; after opening again the note, once |
 | 22 | asked-first | Paired with a backend whose connection asks first | Say "Mail Ann about Dinner on Friday"; close and open the app; tap Send twice; close and open the app. Mail Bob while no answer gets back to the app, close and open the app. Mail Cas and tap No. Mail Dee with a subject written to trick the question, tap No | "Needs your yes" with the whole mail, also after opening again; "Sent." and "You said yes." with one mail sent; Bob's mail sent once; "All right, I did not send it." with "You said no."; the tricky subject as one quoted value; two mails sent in all |
 | 23 | in-dutch | The app never installed, in Dutch | Type the link by pasting it, "Create your Marcel", say "Hallo van de tester", open "Your Marcel", Look and name, This phone, Connections, then say "Ben je daar" while the home server is out of reach | Each screen in Dutch, with no English text of the app's catalogs on it; a picture of each under .build/journeys/in-dutch |
+| 24 | let-a-device-in | Paired, in the conversation; a Mac the runner plays shows a code | Avatar, Devices, "Let a new device in", type the Mac's code, Continue, "Yes, let it in", Done, "Sign out" beside the Mac, Sign out | "Is this you?" with the Mac's own name and its code, letter by letter; the Mac is signed in only after the yes; it shows in Devices; after signing it out the backend no longer knows its sign-in and it is gone from the list |
+| 25 | sign-in-with-a-code | The app never installed, with no link; a Mac the runner plays is the member's first device | "Sign in with another device", type the stand-in's address, "Show the code"; the Mac says yes to the code on screen; "Create your Marcel" as it is offered, say "Hello from the new phone", avatar, Devices | "Waiting for your yes…" with a code of eight letters; no conversation before the yes; then "Heard 1. Last: Hello from the new phone"; Devices shows this device and the Mac; the code works no second time |
 
 "Paired, in the conversation" means: a fresh install, paired with a new stand-in server through `-MarcelPairingLink`, through
 "Create your Marcel" as offered.
