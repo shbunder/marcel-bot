@@ -78,10 +78,9 @@ struct DeviceRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name).foregroundStyle(Neutral.text(scheme).color)
-                Text(Self.seen(device)).font(.subheadline).foregroundStyle(Neutral.quiet(scheme).color)
-                if let lends = Self.lends(device) {
-                    Text(lends).font(.subheadline).foregroundStyle(Neutral.quiet(scheme).color)
-                }
+                // Two lines at most: when it was seen and whether it is on, and what it lends.
+                Text([Self.seen(device), Self.lends(device) ?? ""].filter { !$0.isEmpty }.joined(separator: "\n"))
+                    .font(.subheadline).foregroundStyle(Neutral.quiet(scheme).color)
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
@@ -99,28 +98,33 @@ struct DeviceRow: View {
         .frame(minHeight: PixelMetrics.minTapTarget + 8)
     }
 
-    /// "This device", or when it last asked the server something: the day, and the time when that was today.
+    /// "This device", or when it last asked the server something: the day, and the time when that was today. Then
+    /// whether Marcel can ask it something now: "on now", or "off now" for a device that lends something.
     static func seen(_ device: SignedInDevice, now: Date = Date(), calendar: Calendar = .current) -> String {
+        [when(device, now: now, calendar: calendar), reach(device)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private static func when(_ device: SignedInDevice, now: Date, calendar: Calendar) -> String? {
         if device.thisOne { return String(localized: "This device", bundle: .module) }
-        guard let seen = device.seenAt else { return "" }
+        guard let seen = device.seenAt else { return nil }
         let when = calendar.isDate(seen, inSameDayAs: now)
             ? seen.formatted(date: .omitted, time: .shortened)
             : seen.formatted(date: .abbreviated, time: .omitted)
         return String(localized: "Last seen \(when)", bundle: .module)
     }
 
-    /// What the device lends Marcel, in words, and whether Marcel can ask it now. Nothing for one that lends nothing.
+    /// A device that lends nothing and is off says nothing: there is nothing Marcel would ask it.
+    private static func reach(_ device: SignedInDevice) -> String? {
+        if device.on { return String(localized: "on now", bundle: .module) }
+        return device.lends == nil ? nil : String(localized: "off now", bundle: .module)
+    }
+
+    /// What the device lends Marcel, in words. Nothing for one that lends nothing.
     static func lends(_ device: SignedInDevice) -> String? {
-        switch (device.lends, device.on) {
-        case (.folders, true):
-            String(localized: "Lends folders, read only. Marcel can reach it now.", bundle: .module)
-        case (.folders, false):
-            String(localized: "Lends folders, read only. Marcel cannot reach it now.", bundle: .module)
-        case (.place, true):
-            String(localized: "Says where it is. Marcel can reach it now.", bundle: .module)
-        case (.place, false):
-            String(localized: "Says where it is, while its app is open. Marcel cannot reach it now.", bundle: .module)
-        case (nil, _): nil
+        switch device.lends {
+        case .folders: String(localized: "Lends folders, read only", bundle: .module)
+        case .place: String(localized: "Says where it is", bundle: .module)
+        case nil: nil
         }
     }
 }

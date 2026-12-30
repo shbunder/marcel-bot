@@ -169,6 +169,8 @@ final class MadeUpFolders: FolderLending, @unchecked Sendable {
     var lent: [LentFolderStore.Lent] { lock.withLock { all } }
     var folders: [LentFolder] { [] }
 
+    func whole(_ chosen: URL) throws -> WholePlace? { LentFolderStore.whole(chosen.path) }
+
     func lend(_ chosen: URL) throws -> LentFolder {
         let id = "fld_" + String(chosen.lastPathComponent.hashValue.magnitude % 100_000) // not shown: an id
         lock.withLock {

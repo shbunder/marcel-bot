@@ -53,7 +53,8 @@ public struct Found: Equatable, Sendable {
 ///
 /// - a path stays inside its folder, by itself and through every link on the way. This is checked on the file that
 ///   was really opened, not on the path before opening, since a link can change in between;
-/// - a file or folder that holds secrets is refused, by its name without capitals, and by its whole path on this Mac;
+/// - a file or folder in one of the usual places for keys is refused, by its name without capitals, and by its whole
+///   path on this Mac. What a member wrote in a document is not looked at: a password in a note is read like the rest;
 /// - only ordinary files are read, in parts, never whole; a pipe or a device never makes a call wait;
 /// - a file that is only in iCloud is not fetched;
 /// - a folder that was taken back is gone at once, also for a call that is under way.

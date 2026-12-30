@@ -71,6 +71,16 @@
         }
       }
     },
+    "Lend all of it": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles uitlenen"
+          }
+        }
+      }
+    },
     "Lent folders": {
       "localizations": {
         "nl": {
@@ -91,12 +101,22 @@
         }
       }
     },
-    "Marcel can read what is in these folders, and nothing else on this Mac. Read only: it cannot change, add or delete anything. It never reads files that hold secrets, such as passwords and keys.": {
+    "Marcel can read what is in these folders, and nothing else on this Mac. Read only: it cannot change, add or delete anything. It skips the usual places for keys, such as .env files and SSH keys. Everything else in a folder it can read, also a password you wrote in a document.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marcel kan lezen wat in deze mappen staat, en niets anders op deze Mac. Alleen lezen: Marcel kan niets wijzigen, toevoegen of verwijderen. Bestanden met geheimen, zoals wachtwoorden en sleutels, leest Marcel nooit."
+            "value": "Marcel kan lezen wat in deze mappen staat, en niets anders op deze Mac. Alleen lezen: Marcel kan niets wijzigen, toevoegen of verwijderen. De gebruikelijke plaatsen voor sleutels, zoals .env-bestanden en SSH-sleutels, slaat Marcel over. Al het andere in een map kan Marcel lezen, ook een wachtwoord dat je in een document schreef."
+          }
+        }
+      }
+    },
+    "Marcel can then read everything in it, except the usual places for keys.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel kan dan alles erin lezen, behalve de gebruikelijke plaatsen voor sleutels."
           }
         }
       }
@@ -297,6 +317,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze Mac is afgemeld, maar de server kon dat niet te horen krijgen. Meld hem ook af op een ander apparaat, onder Apparaten."
+          }
+        }
+      }
+    },
+    "This holds every other disk that is connected. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hierin staat elke andere schijf die is aangesloten. Alles uitlenen?"
+          }
+        }
+      }
+    },
+    "This holds the home folder of everybody on this Mac. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hierin staat de thuismap van iedereen op deze Mac. Alles uitlenen?"
+          }
+        }
+      }
+    },
+    "This is a whole home folder. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is een hele thuismap. Alles uitlenen?"
+          }
+        }
+      }
+    },
+    "This is the whole disk of this Mac. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is de hele schijf van deze Mac. Alles uitlenen?"
+          }
+        }
+      }
+    },
+    "This is the whole disk “%@”. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is de hele schijf ‘%@’. Alles uitlenen?"
           }
         }
       }

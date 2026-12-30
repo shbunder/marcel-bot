@@ -110,6 +110,28 @@ final class LentFolderStoreTests: XCTestCase {
         XCTAssertNil(memory.load())
     }
 
+    /// The one case where a click too many shares a lot: the member is asked once before it is lent.
+    func testAWholeHomeFolderOrAWholeDiskIsKnownForWhatItIs() {
+        XCTAssertEqual(LentFolderStore.whole("/Users/ann"), .home)
+        XCTAssertEqual(LentFolderStore.whole("/Users/ann/"), .home)
+        XCTAssertEqual(LentFolderStore.whole("/Users"), .everyHome)
+        XCTAssertEqual(LentFolderStore.whole("/"), .disk)
+        XCTAssertEqual(LentFolderStore.whole("/System/Volumes/Data"), .disk)
+        XCTAssertEqual(LentFolderStore.whole("/Volumes"), .everyDisk)
+        XCTAssertEqual(LentFolderStore.whole("/Volumes/Backup"), .otherDisk("Backup"))
+        XCTAssertNil(LentFolderStore.whole("/Users/ann/Documents"))
+        XCTAssertNil(LentFolderStore.whole("/Users/ann/Documents/Garden plans"))
+        XCTAssertNil(LentFolderStore.whole("/Volumes/Backup/Photos"))
+        XCTAssertNil(LentFolderStore.whole("/Users/Shared/Garden"))
+    }
+
+    func testAsLentItSaysWhatAFolderOnThisMacIs() throws {
+        XCTAssertNil(try store().whole(garden))
+        XCTAssertEqual(try store().whole(URL(fileURLWithPath: "/Users")), .everyHome)
+        XCTAssertEqual(try store().whole(URL(fileURLWithPath: "/")), .disk)
+        XCTAssertThrowsError(try store().whole(top.appendingPathComponent("nothing here")))
+    }
+
     func testAFileIsNotLent() throws {
         let store = store()
         XCTAssertThrowsError(try store.lend(garden.appendingPathComponent("quote.txt"))) {

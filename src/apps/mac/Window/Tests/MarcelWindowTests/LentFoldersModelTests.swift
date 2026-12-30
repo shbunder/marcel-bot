@@ -50,9 +50,47 @@ final class LentFoldersModelTests: XCTestCase {
 
         XCTAssertEqual(model.lent, [])
         XCTAssertEqual(model.problem, LendRefused.holdsSecrets.sentence)
+        XCTAssertFalse(model.problem?.contains("never") ?? true, "it promises no more than it does")
 
         model.lend(garden)
         XCTAssertNil(model.problem, "the next folder that is lent takes the sentence away")
+    }
+
+    func testAWholeHomeFolderIsLentOnlyAfterTheMemberSaidYesToIt() throws {
+        let made = MadeUpFolders([])
+        let model = LentFoldersModel(store: made)
+
+        model.lend(URL(fileURLWithPath: "/Users/sam"))
+
+        XCTAssertEqual(model.lent, [], "not lent before the question is answered")
+        let asking = try XCTUnwrap(model.asking)
+        XCTAssertEqual(asking.whole, .home)
+
+        model.notAfterAll()
+        XCTAssertNil(model.asking)
+        XCTAssertEqual(model.lent, [])
+        model.lendAll(asking)
+        XCTAssertEqual(model.lent, [], "a question that was closed lends nothing later")
+
+        model.lend(URL(fileURLWithPath: "/Volumes/Backup"))
+        let again = try XCTUnwrap(model.asking)
+        XCTAssertEqual(again.whole, .otherDisk("Backup"))
+        model.lendAll(again)
+        XCTAssertEqual(model.lent.map(\.name), ["Backup"])
+        XCTAssertNil(model.asking)
+    }
+
+    func testAFolderAmongOthersIsLentWithoutAQuestion() {
+        let model = LentFoldersModel(store: store)
+        model.lend(garden)
+        XCTAssertNil(model.asking)
+        XCTAssertEqual(model.lent.count, 1)
+    }
+
+    func testEachLargePlaceHasItsOwnQuestion() {
+        let all: [WholePlace] = [.home, .everyHome, .disk, .everyDisk, .otherDisk("Backup")]
+        XCTAssertEqual(Set(all.map(LentFoldersContent.asks)).count, all.count)
+        XCTAssertTrue(LentFoldersContent.asks(.otherDisk("Backup")).contains("Backup"))
     }
 
     func testAMacThatIsSignedOutTakesEveryFolderBack() {

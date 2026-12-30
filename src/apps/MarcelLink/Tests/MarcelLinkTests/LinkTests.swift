@@ -243,7 +243,7 @@ final class LinkTests: XCTestCase {
         let link = await marcel.link()
         await begin(link)
         let asked: [(String, String, String)] = [
-            ("read_file", #"{"folder":"fld_garden","path":".env"}"#, "That file holds secrets."),
+            ("read_file", #"{"folder":"fld_garden","path":".env"}"#, "That is one of the usual places for keys, so it is not read."),
             ("read_file", #"{"folder":"fld_garden","path":"../outside.txt"}"#, "That path leaves the lent folder."),
             ("read_file", #"{"folder":"fld_other","path":"quote.txt"}"#, "That folder is not lent."),
             ("list_files", #"{"folder":"fld_garden","path":"quote.txt"}"#, "That is not a folder."),

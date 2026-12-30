@@ -9,6 +9,8 @@ public protocol FolderLending: AnyObject, Sendable {
     var lent: [LentFolderStore.Lent] { get }
     /// What the link reads from.
     var folders: [LentFolder] { get }
+    /// What the chosen folder is, when it holds very much at once: the member is asked before it is lent.
+    func whole(_ chosen: URL) throws -> WholePlace?
     @discardableResult func lend(_ chosen: URL) throws -> LentFolder
     func takeBack(_ id: String)
     func takeAllBack()
@@ -27,6 +29,13 @@ public final class LentFoldersModel {
     public private(set) var lent: [LentFolderStore.Lent]
     /// Why the last folder was not lent, in one sentence.
     public private(set) var problem: String?
+    /// A whole home folder or a whole disk that the member chose: lent only after they said yes to it.
+    public private(set) var asking: Asking?
+
+    public struct Asking: Equatable, Sendable {
+        public var folder: URL
+        public var whole: WholePlace
+    }
     public let link = LinkKeeper()
 
     @ObservationIgnored private let store: any FolderLending
@@ -55,15 +64,41 @@ public final class LentFoldersModel {
         return token == nil ? pretended : link.state
     }
 
-    /// The member chose a folder in the system's folder window.
+    /// The member chose a folder in the system's folder window. A whole home folder or a whole disk is not lent yet:
+    /// the page asks first.
     public func lend(_ chosen: URL) {
+        asking = nil
+        do {
+            if let whole = try store.whole(chosen) {
+                asking = Asking(folder: chosen, whole: whole)
+                problem = nil
+                return
+            }
+        } catch {
+            problem = ((error as? LendRefused) ?? .notAllowed).sentence
+            return
+        }
+        reallyLend(chosen)
+    }
+
+    /// The member said yes to lending all of it.
+    public func lendAll(_ asked: Asking) {
+        guard asking == asked else { return }
+        asking = nil
+        reallyLend(asked.folder)
+    }
+
+    /// The member closed the question: nothing is lent.
+    public func notAfterAll() {
+        asking = nil
+    }
+
+    private func reallyLend(_ chosen: URL) {
         do {
             try store.lend(chosen)
             problem = nil
-        } catch let refused as LendRefused {
-            problem = refused.sentence
         } catch {
-            problem = LendRefused.notAllowed.sentence
+            problem = ((error as? LendRefused) ?? .notAllowed).sentence
         }
         show()
     }
@@ -94,6 +129,7 @@ public final class LentFoldersModel {
             store.takeAllBack()
             lent = store.lent
             problem = nil
+            asking = nil
             return
         }
         let now = Linked(address: backend.address, since: backend.pairedAt)

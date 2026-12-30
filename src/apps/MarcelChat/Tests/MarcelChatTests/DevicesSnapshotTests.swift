@@ -124,6 +124,28 @@ final class DevicesSnapshotTests: XCTestCase {
         XCTAssertEqual(DeviceRow.seen(SignedInDevice(id: "d", name: "A Mac", kind: "mac"), now: now), "")
     }
 
+    /// Two lines for a device: when it was seen and whether Marcel can ask it now, and what it lends.
+    func testWhatADeviceLendsAndWhetherItIsOn() {
+        let folders = ["list_files", "list_folders", "read_file", "search_files"]
+        let mac = SignedInDevice(id: "d", name: "A Mac", kind: "mac", thisOne: true, on: true, offers: folders)
+        XCTAssertEqual(DeviceRow.seen(mac), "This device · on now")
+        XCTAssertEqual(DeviceRow.lends(mac), "Lends folders, read only")
+
+        var off = mac
+        off.on = false
+        XCTAssertEqual(DeviceRow.seen(off), "This device · off now", "it lends something Marcel cannot ask for now")
+
+        let phone = SignedInDevice(id: "p", name: "A phone", kind: "iphone", offers: ["where_am_i"])
+        XCTAssertEqual(DeviceRow.seen(phone), "off now")
+        XCTAssertEqual(DeviceRow.lends(phone), "Says where it is")
+
+        let plain = SignedInDevice(id: "p", name: "A phone", kind: "iphone", thisOne: true)
+        XCTAssertEqual(DeviceRow.seen(plain), "This device", "a device that lends nothing and is off says no more")
+        XCTAssertNil(DeviceRow.lends(plain))
+        XCTAssertEqual(DeviceRow.seen(SignedInDevice(id: "p", name: "A phone", kind: "iphone", thisOne: true, on: true)),
+                       "This device · on now")
+    }
+
     func testTheCodeToScanIsDrawnWithHardEdges() throws {
         let picture = try XCTUnwrap(CodePicture.picture(of: HandSignIn.code.link))
         XCTAssertEqual(picture.width, picture.height)

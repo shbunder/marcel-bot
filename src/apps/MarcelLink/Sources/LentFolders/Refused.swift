@@ -7,7 +7,7 @@ public enum Refused: Error, Equatable, Sendable {
     case notLent
     /// The path leaves the lent folder, by itself or through a link in the folder.
     case leavesTheFolder
-    /// The file or folder holds secrets.
+    /// The file or folder is one of the usual places for keys, by its name or by where it is.
     case holdsSecrets
     /// Nothing is there under that name.
     case notThere
@@ -30,7 +30,7 @@ public enum Refused: Error, Equatable, Sendable {
         switch self {
         case .notLent: String(localized: "That folder is not lent.", bundle: .module)
         case .leavesTheFolder: String(localized: "That path leaves the lent folder.", bundle: .module)
-        case .holdsSecrets: String(localized: "That file holds secrets.", bundle: .module)
+        case .holdsSecrets: String(localized: "That is one of the usual places for keys, so it is not read.", bundle: .module)
         case .notThere: String(localized: "Nothing is there under that name.", bundle: .module)
         case .notAFile: String(localized: "That is not a file that can be read.", bundle: .module)
         case .notAFolder: String(localized: "That is not a folder.", bundle: .module)

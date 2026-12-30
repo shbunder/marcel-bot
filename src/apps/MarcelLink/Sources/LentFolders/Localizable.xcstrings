@@ -11,16 +11,6 @@
         }
       }
     },
-    "That file holds secrets.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dat bestand bevat geheimen."
-          }
-        }
-      }
-    },
     "That file is kept in iCloud and is not on this Mac now.": {
       "localizations": {
         "nl": {
@@ -41,12 +31,12 @@
         }
       }
     },
-    "That folder holds secrets, such as passwords and keys. Marcel never reads those, so it cannot be lent.": {
+    "That folder is a place where keys are kept, so it cannot be lent.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die map bevat geheimen, zoals wachtwoorden en sleutels. Marcel leest die nooit, dus ze kan niet worden uitgeleend."
+            "value": "In die map worden sleutels bewaard, dus ze kan niet worden uitgeleend."
           }
         }
       }
@@ -77,6 +67,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dat is geen map."
+          }
+        }
+      }
+    },
+    "That is one of the usual places for keys, so it is not read.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat is een van de gebruikelijke plaatsen voor sleutels, dus het wordt niet gelezen."
           }
         }
       }

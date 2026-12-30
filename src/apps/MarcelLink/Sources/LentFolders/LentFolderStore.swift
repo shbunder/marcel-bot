@@ -3,7 +3,7 @@ import Foundation
 
 /// Why a folder was not lent, in one plain sentence for the member.
 public enum LendRefused: Error, Equatable, Sendable {
-    /// The folder is a place of secrets itself, or lies in one: nothing in it would ever be read.
+    /// The folder is one of the usual places for keys, or lies in one: nothing in it would ever be read.
     case holdsSecrets
     /// It is no folder, or it is not there.
     case notAFolder
@@ -13,13 +13,25 @@ public enum LendRefused: Error, Equatable, Sendable {
     public var sentence: String {
         switch self {
         case .holdsSecrets:
-            String(localized: """
-                That folder holds secrets, such as passwords and keys. Marcel never reads those, so it cannot be lent.
-                """, bundle: .module)
+            String(localized: "That folder is a place where keys are kept, so it cannot be lent.", bundle: .module)
         case .notAFolder: String(localized: "That is not a folder.", bundle: .module)
         case .notAllowed: String(localized: "This Mac did not allow that folder to be lent.", bundle: .module)
         }
     }
+}
+
+/// A folder that holds very much at once: lending it is allowed, but the member is asked once first.
+public enum WholePlace: Equatable, Sendable {
+    /// Somebody's whole home folder.
+    case home
+    /// The folder with the home folder of everybody on this Mac.
+    case everyHome
+    /// The whole disk of this Mac.
+    case disk
+    /// The folder with every other disk that is connected.
+    case everyDisk
+    /// A whole other disk, by its name.
+    case otherDisk(String)
 }
 
 /// Where the list of lent folders is kept between two launches.
@@ -122,6 +134,29 @@ public final class LentFolderStore: @unchecked Sendable {
             if all.contains(where: { $0.url == nil }), Date().timeIntervalSince(lookedAgain) > 10 { findMissing() }
             return all.map { LentFolder(id: $0.kept.id, name: $0.kept.name, url: $0.url) }
         }
+    }
+
+    /// What a real path on this Mac is, when it is more than a folder among others.
+    public static func whole(_ path: String) -> WholePlace? {
+        let parts = path.split(separator: "/").map(String.init)
+        switch parts.count {
+        case 0: return .disk
+        case 1 where parts[0] == "Users": return .everyHome
+        case 1 where parts[0] == "Volumes": return .everyDisk
+        case 2 where parts[0] == "Users" && parts[1] != "Shared": return .home
+        case 2 where parts[0] == "Volumes": return .otherDisk(parts[1])
+        // Where macOS keeps everything that is not the system itself.
+        case 3 where parts == ["System", "Volumes", "Data"]: return .disk
+        default: return nil
+        }
+    }
+
+    /// The same for a folder the member chose, before it is lent.
+    public func whole(_ chosen: URL) throws -> WholePlace? {
+        let handed = chosen.startAccessingSecurityScopedResource()
+        defer { if handed { chosen.stopAccessingSecurityScopedResource() } }
+        guard let place = FolderReader.real(chosen.path) else { throw LendRefused.notAFolder }
+        return Self.whole(place)
     }
 
     /// Lends the folder the member chose. One that is lent already stays as it is.

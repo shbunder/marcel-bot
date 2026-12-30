@@ -25,6 +25,14 @@ struct LentFoldersPage: View {
             case .failure: model.couldNotChoose()
             }
         }
+        // A whole home folder or a whole disk: asked once, in plain words, before it is lent.
+        .confirmationDialog(model.asking.map { LentFoldersContent.asks($0.whole) } ?? "",
+                            isPresented: Binding(get: { model.asking != nil }, set: { if !$0 { model.notAfterAll() } }),
+                            titleVisibility: .visible, presenting: model.asking) { asking in
+            Button(String(localized: "Lend all of it", bundle: .module)) { model.lendAll(asking) }
+        } message: { _ in
+            Text("Marcel can then read everything in it, except the usual places for keys.", bundle: .module)
+        }
         .onAppear { model.lookAgain() }
     }
 }
@@ -47,8 +55,9 @@ struct LentFoldersContent: View {
             ScreenHeader(title: Page.lentFolders.title,
                          subtitle: String(localized: """
                             Marcel can read what is in these folders, and nothing else on this Mac. Read only: it \
-                            cannot change, add or delete anything. It never reads files that hold secrets, such as \
-                            passwords and keys.
+                            cannot change, add or delete anything. It skips the usual places for keys, such as .env \
+                            files and SSH keys. Everything else in a folder it can read, also a password you wrote \
+                            in a document.
                             """, bundle: .module))
             if let problem { WarningBox(text: problem) }
             if lent.isEmpty {
@@ -79,6 +88,19 @@ struct LentFoldersContent: View {
                 Marcel reaches this Mac through another open copy of this app. Close that one, then open this app \
                 again.
                 """, bundle: .module)
+        }
+    }
+
+    /// The one question before a very large place is lent.
+    static func asks(_ whole: WholePlace) -> String {
+        switch whole {
+        case .home: String(localized: "This is a whole home folder. Lend all of it?", bundle: .module)
+        case .everyHome:
+            String(localized: "This holds the home folder of everybody on this Mac. Lend all of it?", bundle: .module)
+        case .disk: String(localized: "This is the whole disk of this Mac. Lend all of it?", bundle: .module)
+        case .everyDisk:
+            String(localized: "This holds every other disk that is connected. Lend all of it?", bundle: .module)
+        case .otherDisk(let name): String(localized: "This is the whole disk “\(name)”. Lend all of it?", bundle: .module)
         }
     }
 

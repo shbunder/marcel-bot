@@ -302,6 +302,32 @@ final class FolderReaderTests: XCTestCase {
         XCTAssertFalse(Secrets.holdsSecrets("/Users/ann/Documents/Garden plans/quote.txt"))
     }
 
+    /// iCloud Drive, and Dropbox and the like, keep a member's own documents in their Library.
+    func testTheMembersCloudDocumentsInTheirLibraryCanBeLent() {
+        let icloud = "/Users/ann/Library/Mobile Documents/com~apple~CloudDocs"
+        let dropbox = "/Users/ann/Library/CloudStorage/Dropbox"
+        for place in [icloud, dropbox] {
+            XCTAssertFalse(Secrets.holdsSecrets(place + "/Garden plans"), place)
+            XCTAssertFalse(Secrets.holdsSecrets(place + "/Garden plans/quote.txt"), place)
+            // Inside them the usual names stay refused.
+            XCTAssertTrue(Secrets.holdsSecrets(place + "/Garden plans/.env"), place)
+            XCTAssertTrue(Secrets.holdsSecrets(place + "/.ssh/id_ed25519"), place)
+            XCTAssertTrue(Secrets.holdsSecrets(place + "/site/.git/config"), place)
+            // A path that goes from there back into the rest of the Library.
+            XCTAssertTrue(Secrets.holdsSecrets(place + "/../../Preferences/com.apple.mail.plist"), place)
+            XCTAssertTrue(Secrets.holdsSecrets(place + "/../Keychains/login.keychain-db"), place)
+        }
+        XCTAssertFalse(Secrets.holdsSecrets("/Users/ann/LIBRARY/mobile documents/com~apple~CloudDocs/notes.txt"))
+        XCTAssertFalse(Secrets.holdsSecrets("/Users/ann/Library/Mobile Documents"))
+        XCTAssertFalse(Secrets.holdsSecrets("/Users/ann/Library/CloudStorage"))
+        // The rest of the Library stays refused, also what only looks like the two.
+        for rest in ["Preferences/x.plist", "Application Support/Marcel/sign-in", "Mobile Documents 2/notes.txt",
+                     "CloudStorageBackup/notes.txt", "Containers/com.example/Data/Library/CloudStorage/x", "Mail/V10"] {
+            XCTAssertTrue(Secrets.holdsSecrets("/Users/ann/Library/" + rest), rest)
+        }
+        XCTAssertTrue(Secrets.holdsSecrets("/Users/ann/Library"))
+    }
+
     // MARK: What is no ordinary file
 
     func testAPipeIsRefusedAtOnceAndNeverMakesACallWait() throws {
