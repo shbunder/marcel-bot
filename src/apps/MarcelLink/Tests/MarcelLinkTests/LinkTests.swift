@@ -68,6 +68,48 @@ final class LinkTests: XCTestCase {
         result(message)["structuredContent"] as? [String: Any] ?? [:]
     }
 
+    // MARK: As an app holds it
+
+    func testAnAppOpensTheLinkSeesItOnAndClosesIt() async {
+        let folders = folders!
+        let keeper = await LinkKeeper()
+        await keeper.open(server: address, token: { "the-app-token" }, lending: .folders(FolderReader(folders: { folders.now })))
+        let link = await marcel.link()
+        let tools = await begin(link)
+        XCTAssertEqual(tools.count, 4)
+        for _ in 0..<1000 where await keeper.state != .on { try? await Task.sleep(for: .milliseconds(10)) }
+        let on = await keeper.state
+        XCTAssertEqual(on, .on)
+
+        await keeper.lendingChanged()
+        let said = await link.hear()
+        XCTAssertTrue(said.contains("list_changed"), said)
+
+        await keeper.close()
+        let off = await keeper.state
+        XCTAssertEqual(off, .off)
+        for _ in 0..<1000 where !link.isClosed { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(link.isClosed)
+    }
+
+    func testAnAppIsToldWhenTheServerNoLongerKnowsTheDevice() async {
+        let folders = folders!
+        let keeper = await LinkKeeper()
+        await keeper.open(server: address, token: { "the-app-token" }, lending: .folders(FolderReader(folders: { folders.now })))
+        let link = await marcel.link()
+        await begin(link)
+        for _ in 0..<1000 where await keeper.state != .on { try? await Task.sleep(for: .milliseconds(10)) }
+        let on = await keeper.state
+        XCTAssertEqual(on, .on)
+
+        link.close(4401)
+
+        for _ in 0..<1000 where await keeper.state != .signedOut { try? await Task.sleep(for: .milliseconds(10)) }
+        let out = await keeper.state
+        XCTAssertEqual(out, .signedOut)
+        await keeper.close()
+    }
+
     // MARK: The start
 
     func testTheLinkIsAWebSocketAtDevicesLinkWithTheDevicesSignIn() async {
@@ -87,6 +129,66 @@ final class LinkTests: XCTestCase {
         let tools = await begin(await marcel.link())
         XCTAssertEqual(tools.sorted(), ["list_files", "list_folders", "read_file", "search_files"])
         await until("the link is on") { self.states.all.last == .on }
+    }
+
+    func testAMacThatLendsNothingOffersNoToolUntilAFolderIsLent() async {
+        let garden = folders.now
+        folders.lend([])
+        let device = mac()
+        let link = await marcel.link()
+        let before = await begin(link)
+        XCTAssertEqual(before, [], "nothing is lent: Devices says nothing of this Mac")
+        await until("the link is on") { self.states.all.last == .on }
+
+        // What nobody lent is not given either, whatever the server asks.
+        call(link, 30, "list_files", #"{"folder":"fld_garden"}"#)
+        let notLent = result(await link.answer(to: 30))
+        XCTAssertEqual(notLent["isError"] as? Bool, true)
+
+        folders.lend(garden)
+        await device.toolsChanged()
+        let said = await link.hear()
+        XCTAssertTrue(said.contains("list_changed"), said)
+        link.say(#"{"jsonrpc":"2.0","id":31,"method":"tools/list"}"#)
+        let listed = (result(await link.answer(to: 31))["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        XCTAssertEqual(listed.sorted(), ["list_files", "list_folders", "read_file", "search_files"])
+
+        folders.lend([])
+        await device.toolsChanged()
+        _ = await link.hear()
+        link.say(#"{"jsonrpc":"2.0","id":32,"method":"tools/list"}"#)
+        let after = result(await link.answer(to: 32))
+        XCTAssertEqual((after["tools"] as? [[String: Any]])?.count, 0)
+    }
+
+    func testAnIPhoneOffersItsPlaceOnlyWhileTheMemberHasTurnedItOn() async {
+        let on = Switch(false)
+        let states = states!
+        let device = DeviceLink(server: address, token: { "t" }, makeServer: {
+            await DeviceTools.iphone(isOn: { on.isOn }) {
+                guard on.isOn else { throw PlaceRefused("This phone does not say where it is.") }
+                return Place(latitude: 50.85, longitude: 4.35, accuracy: 20, at: Date())
+            }
+        }, pause: { _ in }, changed: { states.add($0) })
+        keeping = Task { await device.keepOpen() }
+        let link = await marcel.link()
+        let before = await begin(link)
+        XCTAssertEqual(before, [])
+        await until("the link is on") { self.states.all.last == .on }
+
+        // Asked anyway: why not, in one sentence.
+        call(link, 40, "where_am_i")
+        let refused = result(await link.answer(to: 40))
+        XCTAssertEqual(refused["isError"] as? Bool, true)
+        XCTAssertNil(refused["structuredContent"])
+
+        on.isOn = true
+        await device.toolsChanged()
+        let said = await link.hear()
+        XCTAssertTrue(said.contains("list_changed"), said)
+        link.say(#"{"jsonrpc":"2.0","id":41,"method":"tools/list"}"#)
+        let listed = (result(await link.answer(to: 41))["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        XCTAssertEqual(listed, ["where_am_i"])
     }
 
     func testTheVersionOfMCPIsTheOneTheServerAsksFor() async {
@@ -410,6 +512,9 @@ final class Folders: @unchecked Sendable {
         get { lock.withLock { seconds } }
         set { lock.withLock { seconds = newValue } }
     }
+    /// Lends other folders from now on.
+    func lend(_ new: [LentFolder]) { lock.withLock { folders = new } }
+
     var mostAtOnce: Int { lock.withLock { most } }
     var atWork: Int { lock.withLock { busy } }
 
@@ -424,6 +529,18 @@ final class Folders: @unchecked Sendable {
             busy -= 1
             return folders
         }
+    }
+}
+
+final class Switch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var on: Bool
+
+    init(_ on: Bool) { self.on = on }
+
+    var isOn: Bool {
+        get { lock.withLock { on } }
+        set { lock.withLock { on = newValue } }
     }
 }
 

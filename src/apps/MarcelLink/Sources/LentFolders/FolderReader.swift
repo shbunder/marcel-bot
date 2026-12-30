@@ -6,9 +6,10 @@ public struct LentFolder: Equatable, Sendable, Identifiable {
     /// `fld_` and a few letters: stays the same for as long as the folder is lent.
     public let id: String
     public var name: String
-    public var url: URL
+    /// Nil while it cannot be found: it was moved or deleted, or its disk is not connected.
+    public var url: URL?
 
-    public init(id: String, name: String, url: URL) {
+    public init(id: String, name: String, url: URL?) {
         self.id = id
         self.name = name
         self.url = url
@@ -216,7 +217,7 @@ public struct FolderReader: Sendable {
         guard !path.hasPrefix("/"), !path.contains("\0") else { throw Refused.leavesTheFolder }
         let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         guard !parts.contains(".."), !parts.contains(".") else { throw Refused.leavesTheFolder }
-        guard let root = Self.real(lent.url.path) else { throw Refused.folderGone(lent.name) }
+        guard let root = lent.url.flatMap({ Self.real($0.path) }) else { throw Refused.folderGone(lent.name) }
         let asked = parts.isEmpty ? root : root + "/" + parts.joined(separator: "/")
         // By its name, before anything is opened: a secret is not even touched.
         if Secrets.holdsSecrets(asked) { throw Refused.holdsSecrets }

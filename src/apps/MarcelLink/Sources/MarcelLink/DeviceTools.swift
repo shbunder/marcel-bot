@@ -27,10 +27,15 @@ public struct PlaceRefused: Error, Equatable, Sendable {
 
 /// The tools a device offers over the link, as docs/contract.md names them: a Mac the four of its lent folders, an
 /// iPhone its place. Each answers in the contract's form (`structuredContent`), or with why not in one sentence.
+///
+/// A device lists only what its member lent: a Mac with no lent folder lists no tool, and neither does an iPhone
+/// whose member did not turn its place on. The server reads what a device offers from that list, so the list of
+/// devices says of each one what is true now.
 public enum DeviceTools {
     public static let version = "1"
 
-    /// A Mac's MCP server: `list_folders`, `list_files`, `read_file`, `search_files`, all read only.
+    /// A Mac's MCP server: `list_folders`, `list_files`, `read_file`, `search_files`, all read only, and listed only
+    /// while a folder is lent.
     public static func mac(_ reader: FolderReader) async -> Server {
         let server = Server(name: "marcel-mac", version: version, capabilities: [.tools(listChanged: true)])
         await server.addTool(Tool(name: "list_folders", description: "The folders the member lent, read only.",
@@ -70,12 +75,15 @@ public enum DeviceTools {
                                   more: found.more)
             }
         }
+        await list(of: server) { !reader.listFolders().isEmpty }
         return server
     }
 
-    /// An iPhone's MCP server: `where_am_i`, answered only while the app is open.
-    public static func iphone(place: @escaping @Sendable () async throws -> Place) async -> Server {
-        let server = Server(name: "marcel-iphone", version: version, capabilities: [.tools(listChanged: false)])
+    /// An iPhone's MCP server: `where_am_i`, answered only while the app is open, and listed only while the member
+    /// has it turned on (`isOn`). Asked anyway while it is off, `place` says why not.
+    public static func iphone(isOn: @escaping @Sendable () -> Bool = { true },
+                              place: @escaping @Sendable () async throws -> Place) async -> Server {
+        let server = Server(name: "marcel-iphone", version: version, capabilities: [.tools(listChanged: true)])
         await server.addTool(Tool(name: "where_am_i", description: "Where this phone is now.",
                                   annotations: [.readOnly])) { _, _ in
             do {
@@ -86,7 +94,16 @@ public enum DeviceTools {
                 return .error(refused.sentence)
             }
         }
+        await list(of: server, while: isOn)
         return server
+    }
+
+    /// The tools are listed only while `lent` says so. They stay known to the server either way, so a call for one
+    /// that is not listed gets its refusal in one sentence.
+    private static func list(of server: Server, while lent: @escaping @Sendable () -> Bool) async {
+        await server.setHandler(for: ListTools.self) { [weak server] _, _ in
+            ListTools.Result(tools: lent() ? await server?.registeredTools ?? [] : [])
+        }
     }
 
     // MARK: The contract's forms
