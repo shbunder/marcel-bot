@@ -309,11 +309,17 @@ def test_a_phone_the_owner_cut_off_by_name_is_told_nothing_and_her_other_phone_s
     assert marcel.pushed == [(SANDBOX, 'Marcel', 'Answered your message.')]
 
 
-# MARK: A phone that disconnects itself (MAR-261)
+# MARK: A phone that signs itself out (MAR-261)
 
 
 def _disconnect(marcel: AppDriver, token: str) -> int:
-    return marcel.client.delete('/phone', headers={'Authorization': f'Bearer {token}'}).status_code
+    """The phone with this token signs itself out, as the app does: it asks which device it is, and takes that out."""
+    its = {'Authorization': f'Bearer {token}'}
+    listed = marcel.client.get('/devices', headers=its)
+    if listed.status_code != 200:
+        return listed.status_code
+    [this_one] = [device['id'] for device in listed.json()['devices'] if device['this_one']]
+    return marcel.client.delete(f'/devices/{this_one}', headers=its).status_code
 
 
 def test_a_phone_that_disconnects_is_let_in_no_longer_and_told_nothing(marcel: AppDriver) -> None:
@@ -345,7 +351,6 @@ def test_a_phone_that_disconnects_leaves_the_members_other_phone_paired_and_told
 
 
 def test_only_a_paired_phone_may_disconnect(marcel: AppDriver) -> None:
-    assert marcel.client.delete('/phone').status_code == 401
     assert _disconnect(marcel, 'nobodys-token') == 401
     assert marcel.family.phones_of('ann') == frozenset({hash_token('ann-app-token')})
 

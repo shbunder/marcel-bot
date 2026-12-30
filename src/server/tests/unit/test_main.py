@@ -30,7 +30,7 @@ from marcel_server.main import apple_push, assemble, build, build_backend
 from marcel_server.members import main as add_member
 from marcel_server.proofs import Proofs
 from marcel_server.push import ApplePush, PushAddress, PushAddresses
-from tests.support.app_driver import events_in, impatient, nothing_else_moves, reply_text, turn_body
+from tests.support.app_driver import AN_IPHONE, events_in, impatient, nothing_else_moves, reply_text, turn_body
 
 ANN = {'Authorization': 'Bearer ann-token'}
 
@@ -401,7 +401,9 @@ def test_the_owners_command_and_the_running_backend_work_on_the_same_family(
 
     add_member(['add', 'Cas'])
     [link] = [line.strip() for line in capsys.readouterr().out.splitlines() if '/pair#' in line]
-    paired = backend.post('/pair', json={'code': link.removeprefix('https://marcel.example.org/pair#')})
+    paired = backend.post(
+        '/pair', json={'code': link.removeprefix('https://marcel.example.org/pair#'), 'device': AN_IPHONE}
+    )
 
     assert paired.status_code == 200
     assert paired.json()['member'] == {'id': 'cas', 'name': 'Cas', 'role': 'member'}
@@ -423,7 +425,7 @@ def test_a_new_member_never_gets_what_a_removed_member_left(
         capsys.readouterr()
         add_member(['add', *command])
         [link] = [line.strip() for line in capsys.readouterr().out.splitlines() if '/pair#' in line]
-        token = phone.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = phone.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         return {'Authorization': f'Bearer {token}'}
 
     ben = paired('Ben')
