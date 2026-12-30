@@ -14,7 +14,14 @@ from typing import Any
 
 import pytest
 from httpx2 import Response
-from pydantic_ai.messages import BinaryContent, ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
+from pydantic_ai.messages import (
+    BinaryContent,
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    UserPromptPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.profiles import ModelProfile
 from pydantic_ai.usage import RequestUsage
@@ -22,13 +29,15 @@ from pydantic_ai_harness.spend_limits import SpendLimits
 
 from marcel_server import avatar_drawings
 from marcel_server.avatar_drawings import EXAMPLES, Drawing, Drawings, instructions, reads_pictures
-from marcel_server.config import Settings
+from marcel_server.config import NoSpendingAllowedError, Settings
 from marcel_server.family import LARGEST_RECIPE
 from marcel_server.no_key import KeyMissingError, sentence
 from tests.support import app_driver
 from tests.support.app_driver import AppDriver, start_marcel
 from tests.support.cached_steps import PRICED_MODEL
 from tests.support.contract import example, form
+
+PRICED = RequestUsage(input_tokens=20_000, output_tokens=2_000)
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
 BEN = {'Authorization': 'Bearer ben-app-token'}
@@ -280,6 +289,8 @@ def test_which_model_reads_pictures_is_what_the_model_library_says() -> None:
         ({'try': '1'}, 'try is a whole number from 1'),
         ({'try': 2}, 'try is at most 1, the try this drawing is at'),
         ({'faults': None}, 'faults is a list of at most 20'),
+        ({'faults': []}, 'faults holds at least one fault: without one there is nothing to mend'),
+        ({'faults': [' ', '']}, 'faults holds at least one fault: without one there is nothing to mend'),
         ({'faults': 'cut off'}, 'faults is a list of at most 20'),
         ({'faults': ['cut off'] * 21}, 'faults is a list of at most 20'),
         ({'faults': [7]}, 'a fault is a text of at most 300 characters'),
@@ -387,23 +398,27 @@ def test_the_newest_twelve_drawings_of_a_member_are_kept(marcel: AppDriver) -> N
     ('first', 'why'),
     [
         ('Here is your mouse!', 'the answer is not JSON'),
-        ('[1, 2]', 'the answer is no object'),
+        ('[1, 2]', 'the answer is not JSON'),
+        ('"a mouse"', 'the answer is not JSON'),
+        ('{"version": 1', 'the answer is not JSON'),
+        (f'[{json.dumps(FROG)}]', 'the answer is no object'),
         (json.dumps({**FROG, 'parts': 'p' * LARGEST_RECIPE}), 'the recipe of an avatar is at most 20 kB'),
     ],
 )
 def test_an_answer_that_is_no_recipe_is_asked_once_more_in_the_same_try(
     marcel: AppDriver, first: str, why: str
 ) -> None:
-    artist = Artist(marcel, first, f'```json\n{json.dumps(FROG)}\n```')
+    artist = Artist(marcel, first, json.dumps(FROG))
 
     drawing = made(marcel)
 
     assert drawing['try'] == 1
     assert drawing['recipe'] == {**FROG, 'name': f'own-{drawing["id"]}'}
     assert artist.asked == 2
-    assert artist.told() == [
-        f'The app cannot read that: {why}. Answer with the whole recipe as one JSON object, and nothing else.'
-    ]
+    # Told what was wrong, as feedback of the app and not as words of the member.
+    wrong = f'The app cannot read that: {why}. Answer with the whole recipe as one JSON object, and nothing else.'
+    assert wrong in str(artist.sent[1][0][-1])
+    assert MOUSE not in str(artist.sent[1][0][-1])
     # With what it was asked and what it answered before.
     assert len(artist.sent[1][0]) == 3
 
@@ -450,8 +465,8 @@ def test_a_model_that_fails_or_has_no_key_gives_a_sentence(marcel: AppDriver) ->
     assert no_key.json()['detail'].startswith('Marcel heeft nog geen sleutel voor zijn AI')
 
 
-def test_a_drawing_that_takes_longer_than_one_message_may_is_ended_with_a_sentence() -> None:
-    with start_marcel(Settings(max_seconds_per_turn=0.2)) as marcel:
+def test_a_try_that_takes_longer_than_a_try_may_is_ended_with_a_sentence() -> None:
+    with start_marcel(Settings(max_seconds_per_drawing=0.2)) as marcel:
         artist = Artist(marcel, held=True)
 
         answer = draw(marcel)
@@ -464,6 +479,64 @@ def test_a_drawing_that_takes_longer_than_one_message_may_is_ended_with_a_senten
         artist.go_on.set()
 
 
+@pytest.mark.parametrize(
+    'answer',
+    [
+        f'Here you go:\n```json\r\n{json.dumps(FROG)}\r\n```\nEnjoy!',
+        f'\ufeff{json.dumps(FROG, indent=2)}\n',
+        f'```\n{json.dumps(FROG)}\n```',
+    ],
+)
+def test_words_or_a_fence_around_the_recipe_are_left_out_and_not_paid_for_twice(marcel: AppDriver, answer: str) -> None:
+    artist = Artist(marcel, answer)
+
+    drawing = made(marcel)
+
+    assert drawing['recipe'] == {**FROG, 'name': f'own-{drawing["id"]}'}
+    assert artist.asked == 1
+
+
+def test_one_try_has_a_time_limit_of_its_own_for_both_questions_together() -> None:
+    assert Settings().max_seconds_per_drawing == 180
+    assert Settings().max_seconds_per_drawing < Settings().max_seconds_per_turn
+    with start_marcel(Settings(max_seconds_per_drawing=0.5)) as marcel:
+        artist = Artist(marcel, 'No recipe.', json.dumps(FROG))
+
+        async def slowly(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            artist.sent.append((list(messages), info))
+            await asyncio.sleep(0.35)
+            return ModelResponse(parts=[TextPart('No recipe.' if artist.asked == 1 else json.dumps(FROG))])
+
+        marcel.drawings.agent.model = FunctionModel(slowly, model_name='slow-artist')
+
+        answer = draw(marcel)
+
+        # Each question alone was within the limit; together they were not.
+        assert (answer.status_code, artist.asked) == (503, 2)
+
+
+def test_one_try_has_a_money_limit_of_its_own_for_both_questions_together() -> None:
+    assert Settings().max_usd_per_drawing == Decimal('0.50')
+    with pytest.raises(NoSpendingAllowedError, match='MARCEL_MAX_USD_PER_DRAWING'):
+        Settings(max_usd_per_drawing=Decimal(0))
+    with start_marcel(Settings(max_usd_per_drawing=Decimal('0.000001'))) as marcel:
+        artist = Artist(marcel, 'No recipe.', json.dumps(FROG), name=PRICED_MODEL, usage=PRICED)
+
+        answer = draw(marcel)
+
+        # The first question cost more than a try may: the second is not asked.
+        assert (answer.status_code, answer.json()) == (
+            503,
+            {'detail': 'The drawing could not be made. Try again in a moment.'},
+        )
+        assert artist.asked == 1
+    with start_marcel() as marcel:
+        artist = Artist(marcel, 'No recipe.', json.dumps(FROG), name=PRICED_MODEL, usage=PRICED)
+
+        assert draw(marcel).status_code == 201
+        assert artist.asked == 2
+
+
 # MARK: What a drawing costs
 
 
@@ -472,9 +545,6 @@ def spent(marcel: AppDriver, member: str) -> Decimal:
     [limits] = [one for one in marcel.agent.root_capability.capabilities if isinstance(one, SpendLimits)]
     kept: dict[str, tuple[Any, object]] = vars(limits.store)['_entries']
     return sum((one.usd for key, (one, _) in kept.items() if key.startswith(f'daily|day|{member}|')), Decimal(0))
-
-
-PRICED = RequestUsage(input_tokens=20_000, output_tokens=2_000)
 
 
 def test_a_drawing_counts_in_the_daily_limit_of_its_member_and_of_nobody_else(marcel: AppDriver) -> None:

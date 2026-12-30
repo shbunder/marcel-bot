@@ -29,7 +29,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from pydantic_ai import Agent, BinaryContent
+from pydantic_ai import Agent, BinaryContent, ModelRetry
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.messages import UserContent
 from pydantic_ai.models import Model, infer_model
@@ -62,7 +62,6 @@ other four have none."""
 
 _HERE = Path(__file__).parent / 'avatar_examples'
 _PNG = b'\x89PNG\r\n\x1a\n'
-_FENCE = re.compile(r'^```[a-z]*\n(.*)\n```$', re.DOTALL)
 _FILE = 'avatar-drawings.json'
 _REQUEST = re.compile(r'[0-9a-z]{1,40}')
 
@@ -182,7 +181,10 @@ def faults_from(given: object) -> list[str]:
         if not isinstance(fault, str) or len(fault) > LONGEST_FAULT:
             raise NotTakenError(f'a fault is a text of at most {LONGEST_FAULT} characters')
         faults.append(' '.join(words_from(fault).split()) if fault.strip() else '')
-    return [fault for fault in faults if fault]
+    faults = [fault for fault in faults if fault]
+    if not faults:
+        raise NotTakenError('faults holds at least one fault: without one there is nothing to mend')
+    return faults
 
 
 def picture_from(given: object) -> bytes | None:
@@ -205,14 +207,16 @@ def picture_from(given: object) -> bytes | None:
 def recipe_in(answer: str, drawing_id: str) -> dict[str, Any]:
     """The recipe the model wrote, under the name the server gives it whatever the model wrote. Only its form and
     size are checked here: the app checks the picture."""
-    text = answer.strip()
-    fenced = _FENCE.match(text)
-    try:
-        recipe = json.loads(fenced[1] if fenced else text)
-    except ValueError:
-        raise NoRecipeError('the answer is not JSON') from None
-    if not isinstance(recipe, dict):
+    # From the first { to the last }: words or a code fence around the recipe are left out, not paid for twice.
+    first, last = answer.find('{'), answer.rfind('}')
+    if '[' in answer[: max(first, 0)]:
         raise NoRecipeError('the answer is no object')
+    try:
+        recipe = json.loads(answer[first : last + 1]) if first >= 0 else None
+    except ValueError:
+        recipe = None
+    if recipe is None:
+        raise NoRecipeError('the answer is not JSON')
     named = {**recipe, 'name': f'own-{drawing_id}'}
     try:
         avatar_from(named)
@@ -275,20 +279,35 @@ def build_artist(settings: Settings, spending: BatchSpendStore | None) -> Artist
 
     This is the one place that names the model. Until the family's AI accounts exist that is the server's one
     model, for every member (docs/contract.md, "Which AI")."""
-    capabilities: list[AbstractCapability[MemberDeps]] = [spend_limits(settings, spending), LogUsage()]
+    # One try, both questions of it together, has a limit of its own: far under that of a whole message.
+    limits = spend_limits(settings, spending, one_run=settings.max_usd_per_drawing)
+    capabilities: list[AbstractCapability[MemberDeps]] = [limits, LogUsage()]
     if settings.fallback_model:
         capabilities.append(fallback_for(settings))
     # Last, as for the assistant. Without its key a model answers nothing (no_key.py).
     capabilities.append(say_which_key_is_missing(settings.secrets_file))
-    return Agent(
+    artist: Artist = Agent(
         settings.model,
         deps_type=MemberDeps,
         output_type=str,
         instructions=instructions(),
         capabilities=capabilities,
         model_settings={'cache': True},
+        # An answer that is no recipe is asked for once more, inside the same run: one limit of time and money.
+        retries={'output': 1},
         defer_model_check=True,
     )
+    artist.output_validator(_a_recipe)
+    return artist
+
+
+def _a_recipe(answer: str) -> str:
+    """What is no recipe never reaches the app: the model is told what was wrong and asked once more."""
+    try:
+        recipe_in(answer, 'x')
+    except NoRecipeError as wrong:
+        raise ModelRetry(_NO_RECIPE.format(why=wrong)) from None
+    return answer
 
 
 @dataclass
@@ -326,7 +345,7 @@ class AvatarDrawings:
     ) -> tuple[Drawing, bool]:
         """A first drawing for these words; with `changed_from`, that avatar of the member's own changed as the
         words say. Gives the drawing, and whether it was made now: False when this `request` had made it before.
-        Raises what stopped the model, or NoRecipeError; then nothing is kept."""
+        Raises what stopped the model, also when twice no recipe came; then nothing is kept."""
         asked = hashlib.sha256(_compact([words, changed_from]).encode()).hexdigest()
         there = self.kept.of_request(member.id, request)
         if there is not None:
@@ -392,16 +411,9 @@ class AvatarDrawings:
     async def _made(self, member: Member, drawing: Drawing, told: Sequence[UserContent], language: Language) -> Drawing:
         # Nothing of the member goes along: the model is not told their name.
         deps = replace(MemberDeps.of(member, language=language), name='')
-        async with asyncio.timeout(self.settings.max_seconds_per_turn):
+        async with asyncio.timeout(self.settings.max_seconds_per_drawing):
             answered = await self.agent.run(told, deps=deps)
-            try:
-                recipe = recipe_in(answered.output, drawing.id)
-            except NoRecipeError as wrong:
-                # Asked once more inside the same try, with what was wrong. What is no recipe never reaches the app.
-                answered = await self.agent.run(
-                    _NO_RECIPE.format(why=wrong), deps=deps, message_history=answered.all_messages()
-                )
-                recipe = recipe_in(answered.output, drawing.id)
+        recipe = recipe_in(answered.output, drawing.id)
         made = replace(drawing, recipe=recipe)
         self.kept.keep(member.id, made)
         return made

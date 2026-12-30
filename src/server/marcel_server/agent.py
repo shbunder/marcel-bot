@@ -922,11 +922,16 @@ def family_clock(timezone: str) -> Callable[[], datetime]:
     return lambda: datetime.now(zone)
 
 
-def spend_limits(settings: Settings, spending: BatchSpendStore | None) -> SpendLimits[MemberDeps]:
+def spend_limits(
+    settings: Settings, spending: BatchSpendStore | None, *, one_run: Decimal | None = None
+) -> SpendLimits[MemberDeps]:
     """What a member may spend: a day, and on one message or job. `spending`: where it is counted; a project's
-    sidekick counts in the same place, so what it spends is the member's too."""
+    sidekick counts in the same place, so what it spends is the member's too. `one_run`: the most one run may
+    cost when it is neither a message nor a job, as one try at a drawing."""
 
     def run_budget(ctx: RunContext[MemberDeps]) -> Decimal:
+        if one_run is not None:
+            return one_run
         return settings.max_usd_per_job if ctx.deps.unattended else settings.max_usd_per_turn
 
     # One for the conversation and for what is looked up on the web for it (WEB-1), so both count in one limit.
