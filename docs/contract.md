@@ -6,6 +6,9 @@ What is not here is as in the earlier Marcel: `POST /agent`, `GET /conversation`
 Every request carries `Authorization: Bearer <token>`, except those marked open. A token belongs to one device of one
 member. An error answers `{"detail": "<one plain sentence>"}`.
 
+`GET /health` (open) → `{"status": "ok"}`, and for an installed server also `"version"`: the commit it was installed
+from and a number, such as `"1a2b3c4d-2"`. An app needs only `status`.
+
 ## Signing in
 
 The first device of a member signs in with the pairing link the server's owner made (`POST /pair`, open). The body also

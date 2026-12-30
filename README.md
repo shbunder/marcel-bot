@@ -14,4 +14,5 @@ This is being built. What works today is in [docs/plan.md](docs/plan.md).
 |---|---|
 | [docs/plan.md](docs/plan.md) | The first version, in steps, and what is done |
 | [docs/contract.md](docs/contract.md) | What the server and the apps say to each other |
+| [docs/install-server.md](docs/install-server.md) | Installing the server on a computer, and taking it away |
 | [src/editions/](src/editions/) | The settings that make an install the real Marcel or the test one |

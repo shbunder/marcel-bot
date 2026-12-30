@@ -2,7 +2,6 @@
 
 import logging
 import os
-import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -11,7 +10,7 @@ from zoneinfo import ZoneInfo
 import httpx2
 from fastapi import FastAPI
 from pydantic_ai.messages import ModelResponse
-from pydantic_ai.models import Model, infer_model, parse_model_id
+from pydantic_ai.models import Model, parse_model_id
 from pydantic_ai.toolsets import AbstractToolset
 
 from marcel_server.agent import Kept, MarcelAgent, MemberDeps, build_agent
@@ -24,6 +23,7 @@ from marcel_server.family import FamilyFile
 from marcel_server.files import MEMBERS, clear_staged, memory_store
 from marcel_server.helper_tasks import HelpWithTasks
 from marcel_server.jobs import Jobs
+from marcel_server.no_key import key_missing_for
 from marcel_server.proofs import Proofs
 from marcel_server.push import ApplePush, Push, PushAddresses
 from marcel_server.spending import SqliteSpendStore
@@ -45,7 +45,7 @@ def build() -> FastAPI:
     say_the_commit()
     try:
         settings = Settings()
-        refuse_to_start_without_a_key(settings)
+        refuse_to_start_with_a_model_that_cannot_be_used(settings)
         refuse_to_start_with_an_unpriced_model(settings)
         return build_backend(settings).app
     except NoSpendingAllowedError as refused:
@@ -59,30 +59,21 @@ def say_the_commit() -> None:
     logger.info('marcel-server starts, commit %s', os.environ.get('MARCEL_COMMIT') or 'not known')
 
 
-def refuse_to_start_without_a_key(settings: Settings) -> None:
-    """Stops at the start, in one sentence, when a model Marcel is set to use cannot be made: most often
-    its provider's key is missing, and otherwise every message would fail later. The model library reads
-    the key itself (SETTINGS-1) and knows which one each provider needs (MODEL-1)."""
+def refuse_to_start_with_a_model_that_cannot_be_used(settings: Settings) -> None:
+    """Stops at the start, in one sentence, when a model Marcel is set to use cannot be made, for another reason
+    than a missing key: otherwise every message would fail later. Without its provider's key Marcel starts, and a
+    message is answered with the sentence that says where to put it (no_key.py)."""
     for setting, model in _models(settings):
-        try:
-            infer_model(model)
-        # A provider's own library may refuse in its own words and type: OpenAI's refuses an empty key.
-        except Exception as error:
-            raise RuntimeError(_why_not(setting, model, str(error))) from None
-
-
-def _why_not(setting: str, model: str, error: str) -> str:
-    key = _KEY_NAMED.search(error)
-    if key is not None:
-        return (
-            f'{key[1]} is empty, and {setting} ({model!r}) needs it. On the home server put it in .env.local '
-            'beside docker-compose.yml; elsewhere export it in your shell. Then start Marcel again.'
-        )
-    return f'{setting} is {model!r}, which the model library cannot use: {error}. Fix that, then start Marcel again.'
-
-
-# The libraries name the missing setting between backticks: "Set the `OPENAI_API_KEY` environment variable".
-_KEY_NAMED = re.compile(r'`([A-Z][A-Z0-9_]*)`')
+        key, error = key_missing_for(model)
+        if key is not None:
+            logger.warning(
+                '%s is empty, and %s (%r) needs it: no message is answered until it is set', key, setting, model
+            )
+        if error is not None:
+            raise RuntimeError(
+                f'{setting} is {model!r}, which the model library cannot use: {error}. '
+                'Fix that, then start Marcel again.'
+            )
 
 
 def _models(settings: Settings) -> list[tuple[str, str]]:

@@ -76,7 +76,8 @@ def test_a_message_and_a_job_must_be_allowed_to_cost_something(
         Settings()
 
     assert str(refused.value) == (
-        f'{setting} is {amount}, but it must be more than 0 dollars: change it in .env.local and start Marcel again.'
+        f'{setting} is {amount}, but it must be more than 0 dollars: change it in the secrets file and '
+        'start Marcel again.'
     )
 
 
