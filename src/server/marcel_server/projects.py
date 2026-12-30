@@ -5,6 +5,7 @@ A project belongs to the member who made it. They are kept in one file in that m
 """
 
 import json
+import re
 import secrets
 import threading
 from collections.abc import Callable, Mapping, Sequence
@@ -14,8 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from marcel_server.devices import keep_closed
-from marcel_server.family import Assistant, Avatar, Tone, avatar_from, avatar_shown
+from marcel_server.family import Assistant, Avatar, Member, Tone, avatar_from, avatar_shown
 from marcel_server.files import folder_of
+from marcel_server.words import Said
 
 _FILE = 'projects.json'
 
@@ -33,8 +35,23 @@ WAITS_AT_MOST = timedelta(days=7)
 _LEVELS = ('auto', 'quick', 'normal', 'deep')
 
 
+MOST_TRIES = 3
+"""How often work that waited is tried before it is given up."""
+
+_NO_MAC = Said('That folder is not on a Mac of yours.', 'Die map staat niet op een Mac van jou.')
+_MOST_PROJECTS = Said(
+    f'You have {MOST_PROJECTS} projects, and that is the most.',
+    f'Je hebt {MOST_PROJECTS} projecten, en meer kan niet.',
+)
+
+
 class ProjectRefusedError(ValueError):
-    """What was asked cannot be: one plain sentence says why."""
+    """What was asked cannot be: one plain sentence says why. `said`: that sentence, in both languages when a
+    member can meet it without a mistake of the app."""
+
+    def __init__(self, said: str | Said) -> None:
+        super().__init__(said if isinstance(said, str) else said.en)
+        self.said = said
 
 
 @dataclass(frozen=True)
@@ -69,6 +86,8 @@ class Waiting:
     device: str
     what: str
     since: datetime
+    # How often it was tried and had to wait again. Kept, never shown.
+    tries: int = 0
 
 
 @dataclass(frozen=True)
@@ -90,14 +109,29 @@ def _text(given: Mapping[str, Any], key: str, *, longest: int, may_be_empty: boo
         raise ProjectRefusedError(f'{key} is empty')
     if len(value) > longest:
         raise ProjectRefusedError(f'{key} is at most {longest} characters')
+    if not _can_be_kept(value):
+        raise ProjectRefusedError(f'{key} holds half a character')
     return value
+
+
+def _can_be_kept(text: str) -> bool:
+    """False for text with half a character in it (a lone surrogate), which no file and no answer can hold."""
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+_PROVIDER = re.compile(r'[a-z][a-z0-9_-]*')
 
 
 def _model(value: object) -> str:
     """`auto`, a level, or an exact model: a provider and a name with a colon between."""
     if isinstance(value, str) and len(value) <= 100:
-        provider, colon, name = value.partition(':')
-        if value in _LEVELS or (colon and provider.isidentifier() and name and name.isprintable() and ' ' not in name):
+        provider, _, name = value.partition(':')
+        exact = _PROVIDER.fullmatch(provider) and name and name.isprintable() and ' ' not in name
+        if value in _LEVELS or (exact and _can_be_kept(value)):
             return value
     raise ProjectRefusedError('model is auto, quick, normal, deep, or an exact model such as anthropic:claude-opus-5-6')
 
@@ -119,8 +153,14 @@ def sidekick_from(given: object) -> Sidekick:
     return replace(sidekick, model=_model(given.get('model', 'auto')))
 
 
-def folders_from(given: object, macs: Sequence[str]) -> tuple[Folder, ...]:
-    """The folders as an app gives them, checked. `macs`: the ids of the member's own Macs."""
+def macs_of(member: Member) -> list[str]:
+    """The ids of the member's own Macs: only they lend a folder."""
+    return [phone.device for phone in member.phones if phone.kind == 'mac']
+
+
+def folders_from(given: object, macs: Sequence[str], gone: Sequence[str] = ()) -> tuple[Folder, ...]:
+    """The folders as an app gives them, checked. `macs`: the ids of the member's own Macs. `gone`: devices the
+    project named before that are signed out since; an app may still send their folders, and they are left out."""
     if not isinstance(given, list) or len(given) > MOST_FOLDERS:
         raise ProjectRefusedError(f'folders is a list of at most {MOST_FOLDERS}')
     folders: list[Folder] = []
@@ -130,8 +170,10 @@ def folders_from(given: object, macs: Sequence[str]) -> tuple[Folder, ...]:
         folder = Folder(
             _text(one, 'device', longest=40), _text(one, 'folder', longest=100), _text(one, 'name', longest=100)
         )
+        if folder.device in gone:
+            continue
         if folder.device not in macs:
-            raise ProjectRefusedError(f'{folder.device} is not a Mac of yours')
+            raise ProjectRefusedError(_NO_MAC)
         if folder not in folders:
             folders.append(folder)
     return tuple(folders)
@@ -145,13 +187,17 @@ class Projects:
         self._now = now
         # One change at a time: a tool of the sidekick changes the file on a worker thread.
         self._changing = threading.RLock()
+        # Each member's projects as last read or written: only this server writes the file.
+        self._known: dict[str, list[Project]] = {}
 
     def of(self, member_id: str) -> list[Project]:
         """The member's projects, oldest first."""
-        file = self._file(member_id)
-        if not file.exists():
-            return []
-        return [_project_from(record) for record in json.loads(file.read_text())]
+        with self._changing:
+            if member_id not in self._known:
+                file = self._file(member_id)
+                records = json.loads(file.read_text()) if file.exists() else []
+                self._known[member_id] = [_project_from(record) for record in records]
+            return list(self._known[member_id])
 
     def find(self, member_id: str, project_id: str) -> Project | None:
         return next((project for project in self.of(member_id) if project.id == project_id), None)
@@ -160,7 +206,7 @@ class Projects:
         with self._changing:
             projects = self.of(member_id)
             if len(projects) >= MOST_PROJECTS:
-                raise ProjectRefusedError(f'you have {MOST_PROJECTS} projects, and that is the most')
+                raise ProjectRefusedError(_MOST_PROJECTS)
             project = Project(
                 f'prj_{secrets.token_hex(4)}',
                 _text(given, 'name', longest=LONGEST_NAME),
@@ -184,7 +230,8 @@ class Projects:
             if 'sidekick' in given:
                 project = replace(project, sidekick=sidekick_from(given['sidekick']))
             if 'folders' in given:
-                folders = folders_from(given['folders'], macs)
+                gone = [folder.device for folder in project.folders if folder.device not in macs]
+                folders = folders_from(given['folders'], macs, gone)
                 devices = {folder.device for folder in folders}
                 # What waited for a device that lends nothing any more is dropped.
                 waiting = tuple(one for one in project.waiting if one.device in devices)
@@ -199,17 +246,36 @@ class Projects:
             self._keep(member_id, left)
         return len(left) < len(projects)
 
-    def wait(self, member_id: str, project_id: str, device: str, what: str, since: datetime | None = None) -> bool:
-        """Keep that this waits for the device. `since`: when it first waited, for work that waits again. False when
-        the project is gone or as much waits as may."""
+    def wait(self, member_id: str, project_id: str, device: str, what: str) -> bool:
+        """Keep that this waits for the device. False when the project is gone, as much waits as may, or nothing
+        is said."""
         what = ' '.join(what.split())[:LONGEST_WHAT]
+        if not what or not _can_be_kept(what):
+            return False
+        waits = Waiting(f'wait_{secrets.token_hex(4)}', device, what, self._now().replace(microsecond=0))
+        return self.wait_again(member_id, project_id, waits)
+
+    def wait_again(self, member_id: str, project_id: str, waits: Waiting) -> bool:
+        """Put back what was taken to be done: as it was, or for another device and with one more try."""
         with self._changing:
             project = self.find(member_id, project_id)
-            if project is None or len(project.waiting) >= MOST_WAITING or not what:
+            if project is None or len(project.waiting) >= MOST_WAITING:
                 return False
-            waits = Waiting(f'wait_{secrets.token_hex(4)}', device, what, (since or self._now()).replace(microsecond=0))
             self._replace(member_id, replace(project, waiting=(*project.waiting, waits)))
         return True
+
+    def without_devices(self, member_id: str, project_id: str, macs: Sequence[str]) -> list[Waiting]:
+        """Take out of a project the folders of devices that are no Mac of the member any more, and what waited
+        for them. Gives what waited."""
+        with self._changing:
+            project = self.find(member_id, project_id)
+            if project is None:
+                return []
+            dropped = [one for one in project.waiting if one.device not in macs]
+            folders = tuple(folder for folder in project.folders if folder.device in macs)
+            waiting = tuple(one for one in project.waiting if one.device in macs)
+            self._replace(member_id, replace(project, folders=folders, waiting=waiting))
+        return dropped
 
     def no_longer_waits(self, member_id: str, project_id: str, waiting_id: str) -> Waiting | None:
         """Take away one thing that waits, and give it. None when it is not there: taken before."""
@@ -240,7 +306,8 @@ class Projects:
     def _keep(self, member_id: str, projects: Sequence[Project]) -> None:
         file = self._file(member_id)
         file.parent.mkdir(parents=True, exist_ok=True)
-        keep_closed(file, [shown(project) for project in projects])
+        keep_closed(file, [_kept(project) for project in projects])
+        self._known[member_id] = list(projects)
 
 
 def shown(project: Project, on: Callable[[str], bool] = lambda device: False) -> dict[str, Any]:
@@ -267,6 +334,14 @@ def shown(project: Project, on: Callable[[str], bool] = lambda device: False) ->
     }
 
 
+def _kept(project: Project) -> dict[str, Any]:
+    """A project as its file holds it: as an app gets it, and how often each thing that waits was tried."""
+    kept = shown(project)
+    for one, waits in zip(kept['waiting'], project.waiting, strict=True):
+        one['tries'] = waits.tries
+    return kept
+
+
 def _project_from(record: Mapping[str, Any]) -> Project:
     kept = record['sidekick']
     return Project(
@@ -276,7 +351,7 @@ def _project_from(record: Mapping[str, Any]) -> Project:
         Sidekick(kept['name'], kept['tone'], avatar_from(kept['avatar']), kept['model']),
         tuple(Folder(folder['device'], folder['folder'], folder['name']) for folder in record['folders']),
         tuple(
-            Waiting(one['id'], one['device'], one['what'], datetime.fromisoformat(one['since']))
+            Waiting(one['id'], one['device'], one['what'], datetime.fromisoformat(one['since']), one['tries'])
             for one in record['waiting']
         ),
     )

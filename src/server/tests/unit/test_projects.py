@@ -45,9 +45,9 @@ def until(holds: Callable[[], object], *, within: float = 20.0) -> None:
         time.sleep(0.01)
 
 
-def a_mac(marcel: AppDriver, member: str = 'ann') -> tuple[str, str]:
+def a_mac(marcel: AppDriver, member: str = 'ann', name: str = 'MacBook') -> tuple[str, str]:
     """One more device of this member, a Mac: its id and its app token."""
-    signed_in = marcel.family.sign_in(member, name='MacBook', kind='mac', let_in_by=hash_token(f'{member}-app-token'))
+    signed_in = marcel.family.sign_in(member, name=name, kind='mac', let_in_by=hash_token(f'{member}-app-token'))
     assert signed_in is not None
     return signed_in[0].phones[-1].device, signed_in[1]
 
@@ -312,7 +312,9 @@ def test_a_member_has_at_most_twenty_projects(marcel: AppDriver) -> None:
     answer = marcel.client.post('/projects', json=given(), headers=ANN)
 
     assert answer.status_code == 422
-    assert '20' in answer.json()['detail']
+    assert answer.json()['detail'] == 'You have 20 projects, and that is the most.'
+    in_dutch = marcel.client.post('/projects', json=given(), headers={**ANN, 'Accept-Language': 'nl'})
+    assert in_dutch.json()['detail'] == 'Je hebt 20 projecten, en meer kan niet.'
     # Another member's count is their own.
     new_project(marcel, who=BEN)
 
@@ -323,7 +325,9 @@ def test_a_folder_is_lent_by_a_mac_of_the_member_only(marcel: AppDriver) -> None
     answer = marcel.client.post('/projects', json=given(bens_mac), headers=ANN)
 
     assert answer.status_code == 422
-    assert answer.json()['detail'] == f'{bens_mac} is not a Mac of yours'
+    assert answer.json()['detail'] == 'That folder is not on a Mac of yours.'
+    in_dutch = marcel.client.post('/projects', json=given(bens_mac), headers={**ANN, 'Accept-Language': 'nl'})
+    assert in_dutch.json()['detail'] == 'Die map staat niet op een Mac van jou.'
 
 
 def test_a_sidekick_may_have_a_drawing_of_its_own_and_an_exact_model(marcel: AppDriver) -> None:
@@ -1032,8 +1036,7 @@ def test_when_the_mac_goes_off_during_the_work_it_waits_again_since_when_it_firs
         quick.settle()
 
         [after] = project(quick, made)['waiting']
-        assert (after['device'], after['what'], after['since']) == (mac, before['what'], before['since'])
-        assert after['id'] != before['id']
+        assert after == before
         assert notes(quick, made) == []
         assert 'it waits again: the Mac went off' in str(_returned_this_turn(sent[-1]))
         time.sleep(0.2)
@@ -1202,18 +1205,16 @@ def test_work_of_a_member_who_is_gone_is_left_alone(quick: AppDriver) -> None:
 
 
 def test_a_look_that_fails_is_logged_and_the_next_one_goes_on(
-    quick: AppDriver, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    quick: AppDriver, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     mac, _ = a_mac(quick)
     made = new_project(quick, mac)
-    file = quick.conversations.members_dir / 'ann' / 'projects.json'
-    kept = file.read_text()
-    file.write_text('not json')
+    with monkeypatch.context() as broken:
+        broken.setattr(projects(quick), 'old', lambda member: [][0])
 
-    look(quick)
+        look(quick)
 
     assert 'The waiting work of a project could not be done' in caplog.messages
-    file.write_text(kept)
     look(quick)
     assert project(quick, made)['waiting'] == []
 

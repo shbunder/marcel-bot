@@ -31,10 +31,13 @@ _LONGEST_ASSISTANT_NAME = 30
 # file can still hold one, and the app shows its stand-in for it.
 _AVATAR = re.compile(r'[a-z]{1,20}(-[0-9a-z]{4}-[0-9a-z]{4})?')
 # Control characters, and the two Unicode characters that end a line or a paragraph.
-_NOT_IN_A_NAME = frozenset({'Cc', 'Zl', 'Zp'})
+_NOT_IN_A_NAME = frozenset({'Cc', 'Cs', 'Zl', 'Zp'})
 
 # The name of an avatar of the member's own: never taken for a ready-made one.
 _OWN_AVATAR = re.compile(r'own-[0-9a-z]{1,40}')
+
+DEEPEST_RECIPE = 32
+"""How deep a recipe's lists and objects may be nested."""
 
 LARGEST_RECIPE = 20_000
 """The most bytes the recipe of an avatar may be, as JSON."""
@@ -60,13 +63,36 @@ def avatar_from(value: object) -> Avatar:
         return value
     if not isinstance(value, dict):
         raise ValueError('an avatar is a code like giraffe')
-    text = json.dumps(value, separators=(',', ':'), ensure_ascii=False)
-    if len(text.encode()) > LARGEST_RECIPE:
+    try:
+        if _deeper_than(value, DEEPEST_RECIPE):
+            raise ValueError
+        # No number a file cannot hold (NaN, infinity) and no half character.
+        text = json.dumps(value, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+        size = len(text.encode())
+    except ValueError:
+        raise ValueError(f'the recipe of an avatar is plain JSON, nested at most {DEEPEST_RECIPE} deep') from None
+    if size > LARGEST_RECIPE:
         raise ValueError('the recipe of an avatar is at most 20 kB')
     name = value.get('name')
     if not isinstance(name, str) or not _OWN_AVATAR.fullmatch(name):
         raise ValueError('the name of an avatar of your own is own- and an id, such as own-4f2a')
     return Recipe(text)
+
+
+def _deeper_than(value: object, most: int) -> bool:
+    """Whether lists and objects are nested in this more than `most` deep. Counted without recursion: what is
+    nested thousands deep would end the count itself."""
+    level: list[object] = [value]
+    for _ in range(most):
+        level = [
+            inner
+            for outer in level
+            if isinstance(outer, dict | list)
+            for inner in (outer.values() if isinstance(outer, dict) else outer)
+        ]
+        if not level:
+            return False
+    return any(isinstance(inner, dict | list) for inner in level)
 
 
 def avatar_shown(avatar: Avatar) -> str | dict[str, Any] | None:

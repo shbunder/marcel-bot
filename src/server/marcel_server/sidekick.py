@@ -12,7 +12,8 @@ When the Mac is off the sidekick still answers, and keeps what needs the folder 
 """
 
 import json
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -117,6 +118,8 @@ class Reach:
 
     projects: Projects
     links: Links | None = None
+    # What a member calls each of their devices, by its id: tells two folders with one name apart.
+    device_names: Callable[[str], Mapping[str, str]] = field(default=lambda member_id: {})
 
     async def call(self, member_id: str, device: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Ask a device of this member something over its link."""
@@ -132,18 +135,41 @@ class Reach:
         assert isinstance(deps, SidekickDeps)
         return deps, self.projects.find(deps.member_id, deps.project_id)
 
+    def folders_of(self, member_id: str, project: Project) -> dict[str, Folder]:
+        """The project's folders, each by the name the sidekick's tools take."""
+        return by_name(project, self.device_names(member_id))
 
-def project_block(project: Project) -> str:
-    """What the sidekick is told of its project, after the fixed text."""
+
+def by_name(project: Project, device_names: Mapping[str, str]) -> dict[str, Folder]:
+    """Each folder by a name of its own: the one the member reads, and when two have the same, with the name of
+    its Mac behind it, and a number when that is the same too."""
+    often = Counter(folder.name for folder in project.folders)
+    named: dict[str, Folder] = {}
+    for folder in project.folders:
+        name = folder.name
+        if often[name] > 1:
+            name = f'{name} ({device_names.get(folder.device, folder.device)})'
+        own, number = name, 2
+        while own in named:
+            own, number = f'{name} {number}', number + 1
+        named[own] = folder
+    return named
+
+
+def project_block(project: Project, folders: Mapping[str, Folder]) -> str:
+    """What the sidekick is told of its project, after the fixed text. `folders`: each by the name its tools take."""
     lines = [f'The project is named: {project.name}']
     if project.goal:
         lines.append(f'Its goal, in the words of the person: {project.goal}')
-    if project.folders:
-        names = ', '.join(json.dumps(folder.name, ensure_ascii=False) for folder in project.folders)
-        lines.append(f'The folders lent to it, by the names your tools take: {names}')
+    if folders:
+        lines.append(f'The folders lent to it, by the names your tools take: {_listed(folders)}')
     else:
         lines.append('No folder is lent to it yet, so there is nothing for your tools to read.')
     return '\n'.join(lines)
+
+
+def _listed(folders: Mapping[str, Folder]) -> str:
+    return ', '.join(json.dumps(name, ensure_ascii=False) for name in folders)
 
 
 @dataclass(kw_only=True)
@@ -157,20 +183,26 @@ class AnnounceProject(AbstractCapability[MemberDeps]):
 
     def get_instructions(self) -> Callable[[RunContext[MemberDeps]], InstructionPart]:
         def announce(ctx: RunContext[MemberDeps]) -> InstructionPart:
-            _, project = self.reach.project_of(ctx)
-            return InstructionPart(_GONE if project is None else project_block(project), on_change='append')
+            deps, project = self.reach.project_of(ctx)
+            if project is None:
+                return InstructionPart(_GONE, on_change='append')
+            block = project_block(project, self.reach.folders_of(deps.member_id, project))
+            return InstructionPart(block, on_change='append')
 
         return announce
 
 
-def _named(project: Project, name: str) -> Folder | None:
-    """The folder the model means: by the name the member reads, or by the id the Mac gave it."""
-    return next((folder for folder in project.folders if name in (folder.name, folder.folder)), None)
+def _named(folders: Mapping[str, Folder], name: str) -> Folder | None:
+    """The folder the model means: by the name it was told, or by the id the Mac gave it when only one has it."""
+    if name in folders:
+        return folders[name]
+    by_id = [folder for folder in folders.values() if folder.folder == name]
+    return by_id[0] if len(by_id) == 1 else None
 
 
-def _no_such(project: Project, name: str) -> str:
-    names = ', '.join(json.dumps(folder.name, ensure_ascii=False) for folder in project.folders) or 'none'
-    return f'This project has no folder named {json.dumps(name, ensure_ascii=False)}. Its folders: {names}.'
+def _no_such(folders: Mapping[str, Folder], name: str) -> str:
+    asked = json.dumps(name, ensure_ascii=False)
+    return f'This project has no folder named {asked}. Its folders: {_listed(folders) or "none"}.'
 
 
 def _from_outside(text: str) -> ToolReturn[str]:
@@ -186,9 +218,10 @@ async def _ask(
     deps, project = reach.project_of(ctx)
     if project is None:
         return _GONE
-    lent = _named(project, folder)
+    folders = reach.folders_of(deps.member_id, project)
+    lent = _named(folders, folder)
     if lent is None:
-        return _no_such(project, folder)
+        return _no_such(folders, folder)
     try:
         result = await reach.call(deps.member_id, lent.device, tool, {'folder': lent.folder, **arguments})
     except DeviceOffError:
@@ -248,9 +281,10 @@ def tools(reach: Reach) -> FunctionToolset[MemberDeps]:
         deps, project = reach.project_of(ctx)
         if project is None:
             return _GONE
-        lent = _named(project, folder)
+        folders = reach.folders_of(deps.member_id, project)
+        lent = _named(folders, folder)
         if lent is None:
-            return _no_such(project, folder)
+            return _no_such(folders, folder)
         if deps.unattended:
             return _WAITS_ALREADY
         if reach.on(lent.device):

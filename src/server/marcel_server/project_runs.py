@@ -7,7 +7,11 @@ words only, but not a device that is showing that conversation.
 
 When the device goes off during the work, it waits again, since when it first did. When the work fails another
 way, one line in the conversation says so and it waits no longer. What has waited for longer than seven days is
-dropped, and the conversation says so.
+dropped, and the conversation says so. It is tried three times at most. While the member is at their daily limit
+it keeps waiting, and is not tried again for an hour.
+
+A Mac that was signed out, however that happened, never comes back under the same id: its folders are taken out of
+the member's projects, and what waited for it is dropped with a line.
 
 Nothing is done while the sidekick is answering the member in that project, or while the member owes it an answer:
 it is left for the next look, so a note never comes between a question and its answer. Each member's work is done
@@ -19,19 +23,21 @@ A project deleted meanwhile gets nothing written back and no notification.
 import asyncio
 import json
 import logging
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 
 from pydantic_ai.conversation import Conversation
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelSource
 from pydantic_ai.usage import UsageLimits
+from pydantic_ai_harness.spend_limits import SpendLimitExceeded
 
-from marcel_server.agent import MarcelAgent
+from marcel_server.agent import MarcelAgent, spent_its_own_limit
 from marcel_server.conversations import MemberConversations
 from marcel_server.family import FamilyFile, Member
 from marcel_server.job_runs import JOB_DONE, JOB_FAILED, JobNotePart, ignore, on_the_phone
-from marcel_server.projects import WAITS_AT_MOST, Project, Projects, Waiting, shown
+from marcel_server.projects import MOST_TRIES, WAITS_AT_MOST, Project, Projects, Waiting, macs_of, shown
 from marcel_server.push import Push
 from marcel_server.sidekick import deps_for
 from marcel_server.turns import Turns
@@ -44,6 +50,7 @@ _PROMPT = (
     'to this conversation, and their devices are told. Answer in a few lines, as a message to them.'
 )
 _FAILED = 'This waited for the Mac, and could not be done now that it is on: {what}'
+_SIGNED_OUT = 'This waited for a Mac that is signed out since, so it waits no longer: {what}'
 _TOO_OLD = f'This waited for the Mac for longer than {WAITS_AT_MOST.days} days, so it waits no longer: {{what}}'
 
 
@@ -84,15 +91,32 @@ class ProjectStates:
     async def of(self, member_id: str) -> dict[str, str]:
         """By project id: the project as an app gets it, and where its conversation ends. It differs whenever
         an app has something new to ask for."""
-        states: dict[str, str] = {}
-        for project in self._projects.of(member_id):
-            record = await self._conversations.of(member_id).read_record(project.id)
-            head = None if record is None else record.head_id
-            states[project.id] = json.dumps([shown(project, self._on), head])
-        return states
+        projects = self._projects.of(member_id)
+        if not projects:
+            return {}
+        # Where every conversation of the member ends, read at once: this is asked every second for each open
+        # stream. The member's own database holds no one else's. The scope is a second lock.
+        records = await self._conversations.of(member_id).list_conversations(scope=member_id)  # pragma: no mutate
+        heads = {record.conversation_id: record.head_id for record in records}
+        return {project.id: json.dumps([shown(project, self._on), heads.get(project.id)]) for project in projects}
 
     async def number(self, member_id: str, project_id: str) -> int:
         return await number_of(self._conversations, member_id, project_id)
+
+
+AT_THE_LIMIT_FOR = timedelta(hours=1)
+"""How long a member's waiting work is left alone after it met their daily limit."""
+
+
+@dataclass
+class _Page:
+    """The end of a project's conversation while the server writes to it: what it holds, and the lines to add."""
+
+    so_far: list[ModelMessage]
+    lines: list[JobNotePart] = field(default_factory=list[JobNotePart])
+
+    def add(self, line: str, what: str) -> None:
+        self.lines.append(JobNotePart(content=line, source=ModelSource('job'), instruction=what))
 
 
 @dataclass(kw_only=True)
@@ -104,23 +128,32 @@ class ProjectRuns:
     turns: Turns
     """The projects' turns, by project id."""
     push: Push
-    on: Callable[[str], bool]
-    """Whether a device's link is open."""
+    ready: Callable[[str], bool]
+    """Whether a device can be asked now: its link is open and its tools were read."""
     max_seconds: float
     """The time limit of one run, as of a member's turn."""
     seen_within: float
     """How long a device has to ask for the conversation after an answer was added, before it is told."""
     shown: Shown = field(default_factory=Shown)
 
-    _working: dict[str, asyncio.Task[None]] = field(default_factory=dict, init=False)
-    _again: set[str] = field(default_factory=set, init=False)
+    _working: dict[str, asyncio.Task[None]] = field(default_factory=dict[str, asyncio.Task[None]], init=False)
+    _again: set[str] = field(default_factory=set[str], init=False)
+    _at_the_limit: dict[str, datetime] = field(default_factory=dict[str, datetime], init=False)
+    """By member: until when their work is left alone, after it met their daily limit."""
 
     def device_on(self, member_id: str) -> None:
-        """A device of this member opened its link: what waited for it is done now."""
+        """A device of this member can be asked now: what waited for it is done."""
         self._start(member_id)
 
+    def look_soon(self) -> None:
+        """Something changed that a look would find, such as a device that was signed out: look now, without
+        waiting for it."""
+        for member in self.family.members():
+            self._start(member.id)
+
     async def look(self) -> None:
-        """Every member's waiting work, for the devices that are on, and what waited too long."""
+        """Every member's waiting work, for the devices that can be asked, what waited too long, and the Macs that
+        were signed out."""
         await asyncio.gather(*(self._start(member.id) for member in self.family.members()))
 
     def _start(self, member_id: str) -> asyncio.Task[None]:
@@ -128,7 +161,7 @@ class ProjectRuns:
         if working is None or working.done():
             working = self._working[member_id] = asyncio.create_task(self._all_of(member_id))
         else:
-            # A device came on while this member's work is being done: it is looked at once more after.
+            # Something came up while this member's work is being done: it is looked at once more after.
             self._again.add(member_id)
         return working
 
@@ -143,53 +176,83 @@ class ProjectRuns:
         if member is None:
             return
         try:
+            await self._signed_out(member)
             for project, waiting in self.projects.old(member_id):
                 await self._write(member, project, waiting, too_old=True)
-            told = await self._what_is_on(member)
+            told = await self._what_can_be_done(member)
             if told:
                 await self._tell(member, told)
         except Exception:
             _log.exception('The waiting work of a project could not be done')
 
-    async def _what_is_on(self, member: Member) -> list[tuple[str, str]]:
-        """Do what waits for a device that is on. Gives each project something was done in, with what the member's
-        devices are to be told of it."""
+    async def _signed_out(self, member: Member) -> None:
+        """Take the Macs that are no longer the member's out of their projects, with a line for what waited."""
+        macs = macs_of(member)
+        for project in self.projects.of(member.id):
+            named = {folder.device for folder in project.folders} | {one.device for one in project.waiting}
+            if named <= set(macs):
+                continue
+            async with self._writing(member.id, project.id) as page:
+                if page is not None:
+                    for dropped in self.projects.without_devices(member.id, project.id, macs):
+                        page.add(_SIGNED_OUT.format(what=dropped.what), dropped.what)
+
+    async def _what_can_be_done(self, member: Member) -> list[tuple[str, str]]:
+        """Do what waits for a device that can be asked. Gives each project something was done in, with what the
+        member's devices are to be told of it."""
         return [
             (project.id, done)
             for project in self.projects.of(member.id)
             for waiting in project.waiting
-            if self.on(waiting.device) and (done := await self._write(member, project, waiting)) is not None
+            if self.ready(waiting.device)
+            and not self._left_alone(member.id)
+            and (done := await self._write(member, project, waiting)) is not None
         ]
+
+    def _left_alone(self, member_id: str) -> bool:
+        until = self._at_the_limit.get(member_id)
+        return until is not None and self.family.now() < until
+
+    @asynccontextmanager
+    async def _writing(self, member_id: str, project_id: str) -> AsyncGenerator[_Page | None]:
+        """The end of the project's conversation, to add lines to. None: not now, the sidekick is answering or
+        the member owes it an answer. Meanwhile no turn starts there. The lines are kept at the end, unless the
+        project is gone by then."""
+        if self.turns.running(project_id):
+            yield None
+            return
+        # No wait between the check above and being kept busy, so no turn starts in between.
+        with self.turns.kept_busy(project_id):
+            store = self.conversations.for_the_model(member_id)
+            # Stored under the member's scope only. The scope is a second lock.
+            kept = await store.load(project_id, scope=member_id)  # pragma: no mutate
+            if kept is not None and kept.deferred_tool_requests is not None:
+                yield None
+                return
+            kept = kept or Conversation(conversation_id=project_id)
+            page = _Page(list(kept.messages))
+            yield page
+            if not page.lines or self.projects.find(member_id, project_id) is None:
+                return
+            kept.messages += [ModelRequest(parts=[note], timestamp=datetime.now(UTC)) for note in page.lines]
+            await store.save(kept, scope=member_id)
+            if self.projects.find(member_id, project_id) is None:
+                # Deleted while this was written: nothing of it stays.
+                await store.delete(project_id, scope=member_id)
 
     async def _write(self, member: Member, project: Project, waiting: Waiting, *, too_old: bool = False) -> str | None:
         """Do what waited, or drop it as too old, and add the line of it to the project's conversation. Gives what
-        the member's devices are to be told, None when nothing: not now, it waits again, or the project is gone."""
-        if self.turns.running(project.id):
-            return None
-        # No wait between the check above and being kept busy, so no turn starts in between.
-        with self.turns.kept_busy(project.id):
-            store = self.conversations.for_the_model(member.id)
-            # Stored under the member's scope only. The scope is a second lock.
-            kept = await store.load(project.id, scope=member.id)  # pragma: no mutate
-            if kept is not None and kept.deferred_tool_requests is not None:
-                return None
-            kept = kept or Conversation(conversation_id=project.id)
+        the member's devices are to be told, None when nothing: not now, it waits again, or it was only dropped."""
+        async with self._writing(member.id, project.id) as page:
             # Taken before it is done: it is done once, whatever happens after.
-            if self.projects.no_longer_waits(member.id, project.id, waiting.id) is None:
+            if page is None or self.projects.no_longer_waits(member.id, project.id, waiting.id) is None:
                 return None
             if too_old:
-                line, told = _TOO_OLD.format(what=waiting.what), None
-            else:
-                line, told = await self._do(member, project, waiting, kept.messages)
-            if line is None or self.projects.find(member.id, project.id) is None:
+                page.add(_TOO_OLD.format(what=waiting.what), waiting.what)
                 return None
-            note = JobNotePart(content=line, source=ModelSource('job'), instruction=waiting.what)
-            kept.messages.append(ModelRequest(parts=[note], timestamp=datetime.now(UTC)))
-            await store.save(kept, scope=member.id)
-            if self.projects.find(member.id, project.id) is None:
-                # Deleted while this was written: nothing of it stays.
-                await store.delete(project.id, scope=member.id)
-                return None
+            line, told = await self._do(member, project, waiting, page.so_far)
+            if line is not None:
+                page.add(line, waiting.what)
         return told
 
     async def _do(
@@ -203,19 +266,26 @@ class ProjectRuns:
                     _PROMPT.format(what=waiting.what),
                     deps=deps,
                     # The conversation to read. The run itself is not kept: only its answer is, as a note.
-                    message_history=list(so_far),
+                    message_history=so_far,
                     output_type=str,
                     usage_limits=UsageLimits(request_limit=None),
                     event_stream_handler=ignore,
                 )
-        except Exception:
+        except Exception as error:
+            if isinstance(error, SpendLimitExceeded) and not spent_its_own_limit(error):
+                # The member's daily limit: nothing was asked of the model. It keeps waiting as it was, and their
+                # work is left alone for a while. The most one piece of work may spend ends it with what it has.
+                self._at_the_limit[member.id] = self.family.now() + AT_THE_LIMIT_FOR
+                self.projects.wait_again(member.id, project.id, waiting)
+                return None, None
             _log.exception('What waited in a project could not be done')
             result = None
-        if deps.met.off:
-            # The device went off during the work: it waits again, since when it first did.
-            self.projects.wait(member.id, project.id, waiting.device, waiting.what, since=waiting.since)
+        if deps.met.off and waiting.tries + 1 < MOST_TRIES:
+            # A device went off during the work: it waits again, for that device, since when it first did.
+            again = replace(waiting, device=deps.met.off[0], tries=waiting.tries + 1)
+            self.projects.wait_again(member.id, project.id, again)
             return None, None
-        if result is None:
+        if result is None or deps.met.off:
             return _FAILED.format(what=waiting.what), JOB_FAILED
         return result.output, JOB_DONE
 

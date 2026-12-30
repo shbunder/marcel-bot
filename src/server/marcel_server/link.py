@@ -236,6 +236,11 @@ class Links:
     def on(self, device: str) -> bool:
         return device in self._open
 
+    def ready(self, device: str) -> bool:
+        """Whether the device can be asked now: its link is open and its tools were read."""
+        link = self._open.get(device)
+        return link is not None and link.session is not None
+
     def offers(self, device: str) -> list[str]:
         """The names of the tools of the device's last list, sorted: only those the contract names for its kind."""
         return list(self._offers.get(device, []))

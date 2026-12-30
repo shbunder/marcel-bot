@@ -134,6 +134,8 @@ class CutOffTurns:
     push: Push
     zone: ZoneInfo
     shown_within: float = SHOWN_WITHIN
+    # Whether this member has a project by this id: its turns are kept beside the side chats'.
+    is_project: Callable[[str, str], bool] = field(default=lambda member_id, project_id: False)
     _started: float = field(default=0.0, init=False)
 
     def begin(
@@ -273,8 +275,9 @@ class CutOffTurns:
         # read. Kept as a second lock. BE-7.
         conversation = await store.load(conversation_id, scope=member_id)  # pragma: no mutate
         if conversation is None:
-            if side_chat is not None:
-                # Deleted meanwhile. It does not come back for a line.
+            if side_chat is not None and not self.is_project(member_id, side_chat):
+                # A side chat deleted meanwhile, or a project that is gone. It does not come back for a line. A
+                # project that is still there had nothing kept yet: the turn that was cut off was its first.
                 return True
             conversation = Conversation(conversation_id=conversation_id)
         if conversation.deferred_tool_requests is not None:
