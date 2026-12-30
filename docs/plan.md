@@ -11,7 +11,7 @@ your question about the file is answered by itself once the Mac is back.
 |---|---|---|---|
 | 1 | Carried over from the earlier Marcel into `src/server/`: conversation, members, costs, copies | Carried over into `src/apps/`: the shared packages and the iPhone app. They build and pass their tests | |
 | 2 | `make install-server`, on Linux and on a Mac, for either edition | The Mac app's window and `make install-mac-app`, for either edition | |
-| 3 | Devices: signing in with a code, the list, signing one out | Signing in on the iPhone and the Mac, and approving a new device | |
+| 3 | Devices: signing in with a code, the list, signing one out | Signing in on the iPhone and the Mac, and approving a new device. `make install-iphone-app`, to try it on a real iPhone | |
 | 4 | The link to a device, and the tools a device offers | The Mac lends folders, read only. The iPhone gives its place | |
 | 5 | Projects with a sidekick, and work that waits for a device | Projects and the talk with a sidekick, on both | |
 | 6 | An avatar of your own from a description: the AI writes the recipe | The app checks, draws and offers it, for Marcel and for a sidekick | |
@@ -21,7 +21,8 @@ Not in the first version: changing files on a Mac, tasks, flows, workers, GitHub
 
 ## Installing
 
-`make install-server` and `make install-mac-app` are two separate steps, on the same computer or on two. With
+`make install-server`, `make install-mac-app` and `make install-iphone-app` are separate steps, on the same computer or not.
+The apps are built on a Mac with Xcode. With
 `EDITION=test` they install the test Marcel. The steps are the same; only the values in `src/editions/` differ.
 What is installed is the branch you are on.
 

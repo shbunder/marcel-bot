@@ -5,7 +5,7 @@ $(error EDITION is "$(EDITION)": there is no src/editions/$(EDITION).env)
 endif
 export EDITION
 
-.PHONY: help check check-server check-apps install-server uninstall-server install-mac-app uninstall-mac-app
+.PHONY: help check check-server check-apps install-server uninstall-server install-mac-app uninstall-mac-app install-iphone-app
 
 help:  ## This list
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -23,3 +23,5 @@ install-mac-app:  ## Install the Mac app on this Mac [EDITION=test]
 	$(MAKE) -C src/apps install-mac
 uninstall-mac-app:  ## Take the Mac app away [EDITION=test]
 	$(MAKE) -C src/apps uninstall-mac
+install-iphone-app:  ## Install the iPhone app on an iPhone this Mac can reach [EDITION=test]
+	$(MAKE) -C src/apps install-iphone
