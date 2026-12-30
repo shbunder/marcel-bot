@@ -166,7 +166,10 @@ kept before the stop stays. Once the device's link is open again the server does
 answer to the project's conversation, once. When a device goes off during that work, it waits again, for the
 device that was off, with the same `since`. It is tried three times at most. After the third, or when the work
 fails for another reason, one line in the conversation says so and it waits no longer. While the member is at
-their daily limit the work keeps waiting, and is done once they can spend again; that is no try. Everything open for longer than 7 days is dropped, and the conversation says so. When waiting work was
+their daily limit the work keeps waiting, and is done once they can spend again; that is no try. While the work is
+being done it still waits, and stays in `waiting`, until its line is in the conversation. A server that restarts
+meanwhile does it again, and that was a try. Taken away by the member while it is being done, nothing is said of it.
+Everything open for longer than 7 days is dropped, and the conversation says so. When waiting work was
 done, the member's devices get a notification, but not a device that is showing that conversation.
 
 **Hearing of changes.** `GET /conversation/changes`, the one stream a device keeps open, also tells of projects,
