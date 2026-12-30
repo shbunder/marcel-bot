@@ -139,3 +139,13 @@ extension Pairing {
         BackendDevices(address: backend.address, tokens: tokens(for: backend), session: session)
     }
 }
+
+/// No devices to ask about: where no server is, as in a preview or the demo.
+public struct NoDevices: DevicesClient {
+    public init() {}
+
+    public func devices() async throws -> [SignedInDevice] { [] }
+    public func signOut(_ id: String) async throws {}
+    public func waiting(with code: UserCode) async throws -> WaitingDevice { throw DevicesError.outOfReach }
+    public func answer(_ code: UserCode, letIn: Bool) async throws {}
+}

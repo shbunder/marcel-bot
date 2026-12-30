@@ -97,6 +97,16 @@
         }
       }
     },
+    "A code has eight letters. Look at the new device again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een code heeft acht letters. Kijk nog eens op het nieuwe apparaat."
+          }
+        }
+      }
+    },
     "A message can carry at most 5 photos or files. Send the rest in another one.": {
       "localizations": {
         "nl": {

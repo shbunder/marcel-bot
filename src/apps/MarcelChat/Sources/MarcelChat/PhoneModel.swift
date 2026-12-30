@@ -23,6 +23,7 @@ public final class PhoneModel {
     @ObservationIgnored private let sideChats: (PairedBackend) -> any SideChatsClient
     @ObservationIgnored private let sideTransport: (PairedBackend, String) -> any ChatTransport
     @ObservationIgnored private let disconnecting: (PairedBackend) -> any DisconnectTelling
+    @ObservationIgnored private let devices: (PairedBackend) -> any DevicesClient
 
     /// The last three make what talks to the backend this phone is paired with. `creates` starts with "Create your
     /// Marcel" on a phone that is already paired, for a screenshot.
@@ -36,8 +37,10 @@ public final class PhoneModel {
                 sideTransport: @escaping (PairedBackend, String) -> any ChatTransport = { _, _ in CannedTransport() },
                 sideUnsent: any SideUnsentStores = MemorySideUnsentStores(),
                 disconnecting: @escaping (PairedBackend) -> any DisconnectTelling = {
-                    BackendDisconnect(address: $0.address)
-                }) {
+                    BackendDisconnect(address: $0.address, device: $0.device)
+                },
+                devices: @escaping (PairedBackend) -> any DevicesClient = { _ in NoDevices() }) {
+        self.devices = devices
         self.pairing = pairing
         self.unsent = unsent
         self.sideUnsent = sideUnsent
@@ -58,7 +61,19 @@ public final class PhoneModel {
 
     /// Pairs with what was scanned or pasted. Throws the reason it did not work.
     public func pair(_ text: String) async throws {
-        let backend = try await pairing.pair(text)
+        signedIn(try await pairing.pair(text))
+    }
+
+    /// A new device signing in with a code that a signed-in device of the member lets in: what its screen follows.
+    /// `address` is what its one field starts with, the server the app was built to look for.
+    public func newDevice(address: String, service: any SignInService = BackendSignInService()) -> NewDeviceModel {
+        NewDeviceModel(address: address, signIn: NewDeviceSignIn(service: service, pairing: pairing)) { [weak self] in
+            self?.signedIn($0)
+        }
+    }
+
+    /// This device was just signed in, with a pairing link or by a member's yes on another device.
+    private func signedIn(_ backend: PairedBackend) {
         // What is still kept stays only for the member who wrote it: the same member pairing again after a refusal.
         unsent.keep(onlyOf: backend.owner)
         // The side chats' unsent messages are not marked with their member: they go, whoever pairs.
@@ -135,7 +150,8 @@ public final class PhoneModel {
         // The note shows in the conversation once it has loaded again (SIDE-1b).
         sides.answerSent = { [weak chat] in Task { await chat?.reload() } }
         return MemberModel(backend: backend, chat: chat, connections: ConnectionsModel(client: connections(backend)),
-                           assistant: assistant(backend), sides: sides, creates: creates)
+                           assistant: assistant(backend), sides: sides, devices: DevicesModel(client: devices(backend)),
+                           creates: creates)
     }
 }
 
@@ -152,9 +168,12 @@ public final class MemberModel {
     public private(set) var create: CreateMarcel?
     /// The side chats: the list under the bar, and each one's conversation (ADR-025).
     public let sides: SideChatsModel
+    /// The member's signed-in devices, and letting a new one in.
+    public let devices: DevicesModel
 
     init(backend: PairedBackend, chat: ChatModel, connections: ConnectionsModel, assistant: any AssistantClient,
-         sides: SideChatsModel, creates: Bool) {
+         sides: SideChatsModel, devices: DevicesModel, creates: Bool) {
+        self.devices = devices
         self.backend = backend
         self.chat = chat
         self.connections = connections
@@ -173,5 +192,5 @@ public final class MemberModel {
 
     public func created() { create = nil }
 
-    var signedOut: Bool { chat.signedOut || connections.signedOut || yours.signedOut }
+    var signedOut: Bool { chat.signedOut || connections.signedOut || yours.signedOut || devices.signedOut }
 }
