@@ -131,7 +131,8 @@ that passed, and only their tap chooses one. Marcel and the sidekicks have no to
 | `POST /avatar-drawings/{id}/again` | Body `{"try": <the try the faults are about>, "faults": ["<each rule it breaks, and where>"], "picture": "<PNG as base64, or null>"}`. The whole drawing made again, with the next `try`. `409` after the third |
 | `GET /avatar-drawings/{id}` | The drawing as it stands, so an app that was closed goes on without paying again. Kept for a day |
 
-The member gets up to three drawings to choose from: three times `POST /avatar-drawings`. The choice is saved with
+The member gets up to three drawings that passed to choose from, one at a time: a `POST /avatar-drawings` for each.
+One that still breaks a rule after its third try is not shown and does not count as one of the three. The choice is saved with
 `PATCH /assistant` or with the project. What a drawing costs counts in the member's daily limit.
 
 Both requests are safe to send twice, because one try can take a minute and an app may be stopped meanwhile:
