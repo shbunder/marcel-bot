@@ -22,6 +22,82 @@ final class AvatarRecipeTests: XCTestCase {
         return text.replacingOccurrences(of: old, with: new)
     }
 
+    // MARK: An avatar of one's own (docs/contract.md, "Avatars")
+
+    /// The server names an avatar of one's own `own-` and an id of small letters or digits. A ready-made one has
+    /// small letters only. Nothing else is a name.
+    func testARecipeOfOnesOwnIsReadUnderTheNameTheServerGaveIt() {
+        let own = AvatarLook.read(recipeJSON: replaced(valid, "\"name\": \"test\"", "\"name\": \"own-k3f92x8q\""))
+        XCTAssertFalse(own.isStandIn)
+        XCTAssertEqual(own.code, "own-k3f92x8q")
+        let longest = "own-" + String(repeating: "a1", count: 20)
+        XCTAssertFalse(AvatarLook.read(recipeJSON: replaced(valid, "\"name\": \"test\"", "\"name\": \"\(longest)\"")).isStandIn)
+        for name in ["own-", "own-K3F", "Own-k3f", "own-k3f-9", "frog-1", "frog1", "own_k3f", longest + "a", "own- k3f", ""] {
+            let look = AvatarLook.read(recipeJSON: replaced(valid, "\"name\": \"test\"", "\"name\": \"\(name)\""))
+            XCTAssertTrue(look.isStandIn, "\"\(name)\" is no name of an avatar")
+        }
+    }
+
+    /// The contract's example of a drawing: its recipe is one the app draws, with nothing to mend.
+    func testTheContractsExampleOfADrawingIsARecipeTheAppDraws() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("contract/avatar_drawing.json")
+        let drawing = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let recipe = try XCTUnwrap(drawing["recipe"])
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: recipe), as: UTF8.self)
+
+        XCTAssertEqual(OwnAvatar.faults(recipeJSON: json), [])
+        XCTAssertEqual(AvatarLook.read(recipeJSON: json).code, "own-k3f92x8q")
+        XCTAssertNotNil(OwnAvatar.picture(recipeJSON: json))
+    }
+
+    /// What is wrong with a drawing is told to the AI all at once, each rule with where it is broken: the AI gets
+    /// three tries, and one fault a try would waste them.
+    func testEveryRuleADrawingBreaksIsToldAtOnceWithWhere() {
+        XCTAssertEqual(OwnAvatar.faults(recipeJSON: valid), [])
+
+        // In two pieces, with a main colour that does not show on the dark background, and no room for the bow.
+        var broken = replaced(valid, "\"parts\": [", "\"parts\": [{\"x\": 0, \"y\": 0, \"rows\": [\"b\"]},")
+        broken = replaced(broken, "#e8b450", "#2c2a2c")
+        let faults = OwnAvatar.faults(recipeJSON: broken)
+
+        XCTAssertGreaterThanOrEqual(faults.count, 2, "\(faults)")
+        XCTAssertTrue(faults.contains { $0.contains("2 pieces") }, "\(faults)")
+        XCTAssertTrue(faults.contains { $0.contains("main colour") && $0.contains("#2c2a2c") }, "\(faults)")
+        XCTAssertTrue(faults.allSatisfy { $0.count <= 300 }, "the server takes 300 characters for a fault")
+
+        // An eye beside the head: it says which eye and where.
+        let eyeOff = OwnAvatar.faults(recipeJSON: replaced(valid, "\"eyeL\": [12, 4]", "\"eyeL\": [1, 4]"))
+        XCTAssertTrue(eyeOff.contains { $0.contains("[1, 4]") }, "\(eyeOff)")
+        // A piece off the canvas: how many pixels are lost.
+        let cut = OwnAvatar.faults(recipeJSON: replaced(valid, "\"x\": 22, \"y\": 20", "\"x\": 40, \"y\": 20"))
+        XCTAssertTrue(cut.contains { $0.contains("cut off") }, "\(cut)")
+    }
+
+    /// A recipe the app cannot read at all has one fault, which names what cannot be read.
+    func testARecipeThatCannotBeReadSaysWhichPartCannot() {
+        XCTAssertEqual(OwnAvatar.faults(recipeJSON: "{not json").count, 1)
+        let noEye = OwnAvatar.faults(recipeJSON: replaced(valid, "\"eyeL\": [12, 4], ", ""))
+        XCTAssertEqual(noEye.count, 1)
+        XCTAssertTrue(noEye[0].contains("eyeL"), "\(noEye)")
+        let version = OwnAvatar.faults(recipeJSON: replaced(valid, "\"version\": 1", "\"version\": 2"))
+        XCTAssertTrue(version[0].contains("version"), "\(version)")
+        XCTAssertNil(OwnAvatar.picture(recipeJSON: "{not json"), "nothing to draw")
+    }
+
+    /// The AI gets the drawing to look at: a PNG, enlarged so that a pixel can be told from its neighbour, and far
+    /// under the megabyte the server takes. Also of a drawing that breaks a rule: that is the one to mend.
+    func testTheDrawingIsAPNGForTheAIToLookAtAlsoWhenItBreaksARule() throws {
+        let png = try XCTUnwrap(OwnAvatar.picture(recipeJSON: valid))
+        XCTAssertEqual(Array(png.prefix(8)), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        XCTAssertLessThan(png.count, 200_000)
+
+        let twoPieces = replaced(valid, "\"parts\": [", "\"parts\": [{\"x\": 0, \"y\": 0, \"rows\": [\"b\"]},")
+        XCTAssertFalse(OwnAvatar.faults(recipeJSON: twoPieces).isEmpty)
+        let broken = try XCTUnwrap(OwnAvatar.picture(recipeJSON: twoPieces))
+        XCTAssertNotEqual(broken, png)
+    }
+
     func testAValidRecipeIsAnAvatar() {
         XCTAssertNoThrow(try AvatarRecipe.read(Data(valid.utf8)))
         let look = AvatarLook.read(recipeJSON: valid)
