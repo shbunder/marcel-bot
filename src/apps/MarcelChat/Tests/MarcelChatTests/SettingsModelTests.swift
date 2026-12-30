@@ -310,16 +310,17 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(model.problem(of: "mine"))
     }
 
-    func testASecondChangeOfTheSameSettingWhileOneIsOnItsWayDoesNothing() async {
+    func testASecondChangeOfTheSameSettingWhileOneIsOnItsWayDoesNothing() async throws {
         await model.reload()
         await model.open("mine")
         client.takes = .milliseconds(200)
 
-        async let first = model.change("marcel.tone", to: .text("playful"), in: "mine")
+        let model = try XCTUnwrap(self.model)
+        let first = Task { await model.change("marcel.tone", to: .text("playful"), in: "mine") }
         try? await Task.sleep(for: .milliseconds(50))
         XCTAssertTrue(model.isSaving("marcel.tone", in: "mine"))
         let second = await model.change("marcel.tone", to: .text("plain"), in: "mine")
-        let done = await first
+        let done = await first.value
 
         XCTAssertTrue(done)
         XCTAssertFalse(second)
