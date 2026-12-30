@@ -145,12 +145,13 @@ What the server checks and answers:
 - The server sets the recipe's `name`, `own-` and the drawing's `id`, whatever the AI wrote. The recipe's `words` are
   the AI's: one short phrase that says what it is. The `words` beside the recipe are the member's.
 - `request` is 1 to 40 small letters or digits. `words` is 1 to 300 characters. `try` is a whole number from 1.
-  `from` is a recipe as the server takes one for an avatar of your own. `faults` is at most 20 texts of at most 300
-  characters each. `picture` is a PNG of at most 1 MB once decoded. Anything else, also a picture that is no PNG:
-  `422`, and nothing is asked of the AI.
+  `from` is a recipe as the server takes one for an avatar of your own. `faults` is 1 to 20 texts of at most 300
+  characters each; without a fault there is nothing to mend. `picture` is a PNG of at most 1 MB once decoded.
+  Anything else, also a picture that is no PNG: `422`, and nothing is asked of the AI.
 - When the member's AI cannot read pictures, only the words go to it.
 - An answer of the AI that is no recipe the server takes never reaches the app. The server asks once more, inside the
-  same try. When still no recipe comes, or the AI cannot be reached or has no key: `503`, with a sentence for the
+  same try. One try, both questions together, may take 180 seconds and cost half a dollar. When still no recipe
+  comes, a try goes over one of those, or the AI cannot be reached or has no key: `503`, with a sentence for the
   member as `detail`, in their language. At the member's daily limit: `429`, with such a sentence. In both cases
   nothing is kept, that was no try, and a drawing made before stays as it was; the same `request` then starts anew.
   What the AI was paid for it still counts in the member's daily limit.
