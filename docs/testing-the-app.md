@@ -294,3 +294,36 @@ curl -s -X POST http://127.0.0.1:7466/avatar-drawings -H "Authorization: Bearer 
 The same `request` again gives the same drawing with `200`. `POST /avatar-drawings/<id>/again` with
 `{"try": 1, "faults": ["…"], "picture": null}` gives the frog again as try 2. An installed server without a key for
 its AI answers `503` with the sentence that says which key is missing.
+
+## The real apps as a device
+
+The apps do the same as the stand-in device, over the same link. To see it without pressing anything:
+
+**The Mac.** Start the stand-in server, then the Mac app's debug build with its own switches
+([src/apps/mac/README.md](../src/apps/mac/README.md), "Looking at the real app from a terminal"):
+
+```sh
+"src/apps/mac/.build/xcode-test/Debug/Marcel Bot Test.app/Contents/MacOS/Marcel Bot Test" \
+  -MarcelServerAddress http://127.0.0.1:7466 -MarcelShowCode YES -MarcelLend /usr/share/dict -MarcelPage lentFolders
+```
+
+It prints `code: <the code>`. Say yes to that code as a device that is signed in (the phone, or
+`POST /sign-in-requests/<the code>` with `{"approve": true}` and that device's token). The Mac then prints
+`lent: <the folder's id> dict` and `link: on`, and `GET /devices` shows it `on` with its four tools.
+
+`-MarcelLend` only works for a folder the app may read already, such as `/usr/share/dict`, which holds lists of
+words. macOS hands over any other folder only through its own folder window, so **"Lend a folder…" itself has to
+be pressed by hand**.
+
+**The iPhone.** Signed in and in front, it is `on` in `GET /devices`. It offers `where_am_i` only after "Say where
+this phone is" was turned on, on "This phone". In the simulator the same can be done from a terminal, with the app
+closed:
+
+```sh
+xcrun simctl spawn <the simulator's id> defaults write <the app's id> MarcelSaysWhereItIs -bool YES
+xcrun simctl privacy <the simulator's id> grant location <the app's id>
+xcrun simctl location <the simulator's id> set 50.85034,4.35171
+```
+
+Open the app again: `GET /devices` shows `where_am_i`. Put another app in front and the phone is `off` within a
+second.

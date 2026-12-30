@@ -382,12 +382,36 @@ final class LinkTests: XCTestCase {
         refusing.stop()
     }
 
-    func testADeviceWithoutASignInOpensNoLink() async {
-        let link = mac(token: nil)
-        await keeping?.value
+    /// Only the server says that a device is signed out. A sign-in that cannot be read just now (a file or a
+    /// Keychain that does not answer) opens no link and is tried again: the app must not forget its sign-in for it.
+    func testASignInThatCannotBeReadOpensNoLinkAndIsTriedAgainNeverTakenForSignedOut() async {
+        let waits = Waits(stopAfter: 4)
+        let link = mac(token: nil, waits: waits)
+        await until("it waited four times") { waits.all.count == 4 }
         let state = await link.state
-        XCTAssertEqual(state, .signedOut)
+        XCTAssertEqual(state, .off)
+        XCTAssertFalse(states.all.contains(.signedOut))
         XCTAssertEqual(marcel.linksOpened, 0)
+        XCTAssertEqual(waits.all, [2, 4, 8, 16])
+        waits.release()
+    }
+
+    func testOnceTheSignInCanBeReadAgainTheLinkOpens() async {
+        let token = Switch(false)
+        let folders = folders!, states = states!
+        let reader = FolderReader(folders: { folders.now })
+        let link = DeviceLink(server: address, token: { token.isOn ? "the-app-token" : nil },
+                              makeServer: { await DeviceTools.mac(reader) },
+                              pause: { _ in try? await Task.sleep(for: .milliseconds(20)) }, changed: { states.add($0) })
+        keeping = Task { await link.keepOpen() }
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(marcel.linksOpened, 0)
+
+        token.isOn = true
+
+        let opened = await marcel.link()
+        await begin(opened)
+        await until("the link is on") { self.states.all.last == .on }
     }
 
     func testAfterAnyOtherEndItOpensAgainAfterOneTwoFourAndAtMostThirtySeconds() async {

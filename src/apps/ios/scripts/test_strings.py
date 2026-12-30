@@ -280,7 +280,8 @@ class TheCheck(unittest.TestCase):
                          ["no Dutch for 'Ask ${applicationName}'"])
 
     def test_the_mac_app_lists_its_own_parts(self) -> None:
-        self.assertEqual(set(strings.MAC_PARTS), {"MarcelWindow", "MarcelMac"})
+        # The window, the app, and what only a Mac does: lending folders, over the link.
+        self.assertEqual(set(strings.MAC_PARTS), {"MarcelWindow", "MarcelMac", "LentFolders", "MarcelLink"})
         for folder, catalogs in strings.MAC_PARTS.values():
             self.assertTrue((strings.MAC / folder).is_dir(), folder)
             for catalog in catalogs:

@@ -82,13 +82,20 @@ public actor DeviceLink {
         self.changed = changed
     }
 
-    /// Opens the link and keeps it open. Comes back when the device is signed out, when a newer link took over, or
-    /// when the task is cancelled (the app closes the link itself, as when the member signs out).
+    /// Opens the link and keeps it open. Comes back when the server says the device is signed out, when a newer link
+    /// took over, or when the task is cancelled (the app closes the link itself, as when the member signs out).
     public func keepOpen() async {
         guard let address = LinkRules.address(for: server) else { return }
         var failures = 0
         while !Task.isCancelled {
-            guard let token = token() else { return become(.signedOut) }
+            // No sign-in to be read just now. Only the server says a device is signed out (401, 4401): this is tried
+            // again, and the app closes the link itself when the member signs out.
+            guard let token = token() else {
+                become(.off)
+                failures += 1
+                do { try await pause(LinkRules.wait(afterFailures: failures)) } catch { return }
+                continue
+            }
             let wasOpen = Opened()
             let transport = LinkTransport(address: address, token: token, session: session) { wasOpen.mark() }
             let speaking = await makeServer()
