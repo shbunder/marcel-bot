@@ -190,8 +190,8 @@ def test_before_the_first_save_it_shows_the_one_account_of_the_servers_settings_
 
 
 def test_the_file_has_the_contracts_form_and_its_words(marcel: AppDriver) -> None:
-    changed(marcel, {'people.ben.levels': ['quick', 'normal'], 'people.ben.dollars_a_day': 2})
-    # Two saves of nothing more, so that the version is the example's.
+    # With an account that has no key yet, so that the example shows what that says.
+    changed(marcel, WORK | {'people.ben.levels': ['quick', 'normal'], 'people.ben.dollars_a_day': 2})
     shown = family(marcel)
     agreed = example('settings_family')
 
@@ -272,6 +272,12 @@ def test_an_account_without_its_key_says_so_with_the_name_of_the_variable_and_st
 
     has_key = next(setting for setting in shown['settings'] if setting['key'] == 'accounts.work.has_key')
     assert (has_key['value'], has_key['normal'], has_key['changed'], has_key['fixed']) == (False, True, True, True)
+    # What it says is what to do, for an app that shows the sentence and not the text.
+    assert has_key['says'] == 'The server has no key for "work": put MARCEL_KEY_WORK in the server\'s secrets file'
+    assert setting(marcel, 'accounts.work.has_key', ANN | DUTCH)['says'] == (
+        'De server heeft geen sleutel voor "work": zet MARCEL_KEY_WORK in het bestand met geheimen van de server'
+    )
+    assert setting(marcel, 'accounts.home.has_key')['says'] == 'Whether the server has the key of "home"'
     assert "// has its key: no, put MARCEL_KEY_WORK in the server's secrets file" in shown['text']
     assert shown['text'].count('// has its key: yes') == 1
     dutch = family(marcel, ANN | DUTCH)['text']
@@ -280,7 +286,20 @@ def test_an_account_without_its_key_says_so_with_the_name_of_the_variable_and_st
     marcel.keys['MARCEL_KEY_WORK'] = A_KEY
 
     assert setting(marcel, 'accounts.work.has_key')['value'] is True
+    assert setting(marcel, 'accounts.work.has_key')['says'] == 'Whether the server has the key of "work"'
     assert family(marcel)['text'].count('// has its key: yes') == 2
+
+
+def test_every_setting_says_whose_it_is_by_the_name_to_show(marcel: AppDriver) -> None:
+    shown = changed(marcel, WORK)
+
+    about = {each['key']: each['about'] for each in shown['settings']}
+    assert set(about.values()) == {'home', 'work', 'Ann', 'Ben'}
+    for key, name in about.items():
+        group, who, _ = key.split('.')
+        # An account is shown by its name; a member by their name, which is not their id.
+        assert name == (who if group == 'accounts' else who.capitalize())
+    assert shown == family(marcel)
 
 
 @pytest.mark.parametrize('how', ['changes', 'text'])

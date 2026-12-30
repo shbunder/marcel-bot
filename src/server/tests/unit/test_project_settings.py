@@ -480,3 +480,8 @@ def test_a_file_open_on_one_device_while_the_project_is_deleted_on_another_is_go
     assert (gone.status_code, gone.json()) == (404, {'detail': 'There is no file of settings with that name.'})
     assert (never_there.status_code, never_there.json()) == (gone.status_code, gone.json())
     assert (somebody_elses.status_code, somebody_elses.json()) == (gone.status_code, gone.json())
+
+
+def test_no_setting_of_this_file_is_about_somebody_else(marcel: AppDriver) -> None:
+    # `about` is for the family's file, where a setting is of one member or one account.
+    assert [setting['about'] for setting in file(marcel, new_project(marcel))['settings']] == [None] * len(SETTINGS)

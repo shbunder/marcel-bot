@@ -72,6 +72,11 @@ _SAYS_OF_A_MEMBER = {
         "Of Marcel voor {name} op het web mag zoeken en pagina's mag lezen",
     ),
 }
+_NO_KEY_OF = Said(
+    'The server has no key for "{name}": put {variable} in the server\'s secrets file',
+    'De server heeft geen sleutel voor "{name}": zet {variable} in het bestand met geheimen van de server',
+)
+"""What `has_key` says when the key is not there: what to do, with the name of the variable and never a place."""
 _HAS_ITS_KEY = Said('has its key: yes', 'heeft zijn sleutel: ja')
 _HAS_NO_KEY = Said(
     "has its key: no, put {variable} in the server's secrets file",
@@ -191,49 +196,56 @@ def _nothing(key: str, value: object) -> object:  # pragma: no cover
 
 
 def _settings_of_an_account(account: Account, has_key: bool) -> list[tuple[Setting, object]]:
-    key, says = f'accounts.{account.name}.', _SAYS_OF_AN_ACCOUNT
+    key, says, name = f'accounts.{account.name}.', _SAYS_OF_AN_ACCOUNT, account.name
     found: list[tuple[Setting, object]] = [
         (
             Setting(
                 f'{key}provider',
-                says['provider'].format(name=account.name),
+                says['provider'].format(name=name),
                 None,
                 'choice',
                 _nothing,
                 PROVIDERS,
                 risks=MONEY,
                 needed=True,
+                about=name,
             ),
             account.provider,
         )
     ]
     for level in LEVELS:
         usual = _usual(account.provider, level)
-        text = says[level].format(name=account.name)
-        setting = Setting(f'{key}{level}', text, usual, 'text', _nothing, risks=MONEY, needed=usual is None)
+        text = says[level].format(name=name)
+        setting = Setting(f'{key}{level}', text, usual, 'text', _nothing, risks=MONEY, needed=usual is None, about=name)
         found.append((setting, getattr(account, level)))
-    free = Setting(f'{key}free', says['free'].format(name=account.name), False, 'yes_no', _nothing, risks=MONEY)
-    theirs = Setting(f'{key}{_HAS_KEY}', says[_HAS_KEY].format(name=account.name), True, 'yes_no', _nothing, fixed=True)
+    free = Setting(f'{key}free', says['free'].format(name=name), False, 'yes_no', _nothing, risks=MONEY, about=name)
+    # Without its key the line says what to do: an app shows the sentence, not the comment in the text.
+    of_its_key = says[_HAS_KEY].format(name=name) if has_key else _NO_KEY_OF.format(name=name, variable=key_of(name))
+    theirs = Setting(f'{key}{_HAS_KEY}', of_its_key, True, 'yes_no', _nothing, fixed=True, about=name)
     return [*found, (free, account.free), (theirs, has_key)]
 
 
 def _settings_of_a_member(member_id: str, person: _Person, accounts: Sequence[Account]) -> list[tuple[Setting, object]]:
-    key, says = (
+    key, says, name = (
         f'people.{member_id}.',
         {field: said.format(name=person.name) for field, said in _SAYS_OF_A_MEMBER.items()},
+        person.name,
     )
     names = tuple(account.name for account in accounts)
     return [
-        (Setting(f'{key}account', says['account'], names[0], 'choice', _nothing, names, risks=MONEY), person.account),
         (
-            Setting(f'{key}levels', says['levels'], list(LEVELS), 'choices', _nothing, LEVELS, risks=MONEY),
+            Setting(f'{key}account', says['account'], names[0], 'choice', _nothing, names, risks=MONEY, about=name),
+            person.account,
+        ),
+        (
+            Setting(f'{key}levels', says['levels'], list(LEVELS), 'choices', _nothing, LEVELS, risks=MONEY, about=name),
             list(person.levels),
         ),
         (
-            Setting(f'{key}dollars_a_day', says['dollars_a_day'], None, 'number', _nothing, risks=MONEY),
+            Setting(f'{key}dollars_a_day', says['dollars_a_day'], None, 'number', _nothing, risks=MONEY, about=name),
             _number(person.dollars_a_day),
         ),
-        (Setting(f'{key}web', says['web'], True, 'yes_no', _nothing, risks=SHARE), person.web),
+        (Setting(f'{key}web', says['web'], True, 'yes_no', _nothing, risks=SHARE, about=name), person.web),
     ]
 
 

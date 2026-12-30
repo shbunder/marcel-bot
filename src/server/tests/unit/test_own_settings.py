@@ -840,3 +840,8 @@ def test_a_byte_order_mark_at_the_start_of_the_text_is_no_part_of_it(marcel: App
     # Only at the start, and only one.
     assert mistakes(typed(marcel, '\ufeff\ufeff' + WHOLE)) == [(1, None, 'This cannot be read: \ufeff{')]
     assert mistakes(typed(marcel, '{\n\ufeff}'))[0][0] == 2
+
+
+def test_no_setting_of_this_file_is_about_somebody_else(marcel: AppDriver) -> None:
+    # `about` is for the family's file, where a setting is of one member or one account.
+    assert [setting['about'] for setting in mine(marcel)['settings']] == [None] * len(SETTINGS)

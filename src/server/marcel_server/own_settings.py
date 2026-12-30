@@ -163,6 +163,8 @@ class Setting:
     fixed: bool = False
     # Without a normal value, such as a name: `normal` is not looked at, and the setting cannot be put back.
     needed: bool = False
+    # The name to show of the member or the account it is of, in the family's file. None: it is the reader's own.
+    about: str | None = None
 
     def shown(self, value: object, language: Language) -> dict[str, object]:
         normal = value if self.needed else self.normal
@@ -176,6 +178,7 @@ class Setting:
             'choices': None if self.choices is None else list(self.choices),
             'risks': list(self.risks),
             'fixed': self.fixed,
+            'about': self.about,
         }
 
 
