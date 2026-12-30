@@ -982,7 +982,11 @@ def build_agent(
         instructions=INSTRUCTIONS,
         toolsets=toolsets,
         capabilities=capabilities,
-        model_settings={'cache': True},
+        # `framing_announcement`: a model without a system role inside the conversation gets a later word (the hour,
+        # a new name) framed in the member's turn, and the library says once in the instructions what that frame
+        # means. By itself it adds that from the first later word on, which changes the start of the conversation:
+        # read again at full price, and Claude then refuses the thinking it wrote before. Always, so from the start.
+        model_settings={'cache': True, 'framing_announcement': 'always'},
         defer_model_check=True,
     )
 

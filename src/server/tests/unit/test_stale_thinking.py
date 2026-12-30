@@ -5,8 +5,8 @@ that changes either, the block of an earlier answer no longer fits, and Claude r
 model library then asks once more, telling Claude to drop the block. The member sees one answer and no error.
 
 A new name for the assistant changes neither: the instructions stay as they were first sent, and the name comes
-later in the conversation. Only for Claude Haiku 5.5 the library adds one sentence to the instructions the first time
-it sends such a later word, and so asks once more, once.
+later in the conversation. For Claude Haiku 5.5 the library adds one sentence to the instructions that says how such
+a later word is framed; Marcel has it added from the first request on, so it changes nothing later.
 
 The real road: the model given by its name, as the settings give it, the model library, and HTTP to a stand-in for
 Claude's address on this computer. Nothing leaves this computer, and the key is made up.
@@ -258,15 +258,11 @@ def test_a_member_who_renames_their_assistant_gets_one_answer_and_no_error(
     first, second, *again = claude.requests
     assert 'Your name is Otto.' in json.dumps(second['messages'][-1])
     assert len(_thoughts(second)) == 1
-    if 'haiku' in first['model']:
-        # Haiku is told a newer word in a frame of the server's own, and what that frame means is said once in the
-        # instructions, from the first newer word on. That is a change before the thought, so it is dropped once.
-        assert claude.answers == [200, 400, 200]
-        assert second['system'] != first['system']
-        assert _drops_what_is_stale(again[0])
-    else:
-        # The new name is told after the thought, as a newer word on the same thing: what stood before the thought
-        # is byte for byte what it was, so Claude has nothing to refuse, and reads from its cache as before.
-        assert claude.answers == [200, 200]
-        assert (second['system'], second['tools']) == (first['system'], first['tools'])
-        assert not _drops_what_is_stale(second)
+    # The new name is told after the thought, as a newer word on the same thing: what stood before the thought
+    # is byte for byte what it was, so Claude has nothing to refuse, and reads from its cache as before. Also for
+    # Claude Haiku 5.5, which is told a newer word in a frame of the server's own: what that frame means stands in
+    # the instructions from the first request on (agent.py: the announcement is always sent).
+    assert again == []
+    assert claude.answers == [200, 200]
+    assert (second['system'], second['tools']) == (first['system'], first['tools'])
+    assert not _drops_what_is_stale(second)

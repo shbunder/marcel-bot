@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
-from pydantic_ai import models
+from pydantic_ai import Conversation, models
+from pydantic_ai.conversation_store import ConversationStore
 from pydantic_ai.messages import (
     CompactionPart,
     InstructionBaselinePart,
@@ -191,17 +192,47 @@ def _without_cache_marks(sent: object) -> object:
 
 # Each fixed text has a conversation that was stored with it, and that one is never made again. When INSTRUCTIONS
 # changes, the text it had moves beside INSTRUCTIONS_BEFORE, and a conversation stored with the new one is added.
-# Neither was told Ann's name. The first is of 2026-12-16; the second of 2026-12-26, through Marcel's own agent with
-# a scripted model.
+# None was told Ann's name. The first is of 2026-12-16; the second of 2026-12-26, through Marcel's own agent with
+# a scripted model. Both were written by pydantic-ai-slim 2.81.0 and pydantic-ai-harness 0.81.0. The third is the
+# second made again on 2026-12-30 by 2.85.0 and 1.1.0: the library's own fixed text on the memory changed in
+# between, so a conversation of the older library gets a new start anyway, and only one of today's library can
+# show that a start stays what it was.
 KEPT_AFTER = KEPT.parent / 'kept_after_audit_5'
+KEPT_TODAY = KEPT.parent / 'kept_with_library_2_85'
 STORED_WITH = [
     pytest.param(KEPT, INSTRUCTIONS_BEFORE, id='before'),
     pytest.param(KEPT_AFTER, INSTRUCTIONS, id='after'),
+    pytest.param(KEPT_TODAY, INSTRUCTIONS, id='today'),
 ]
+BY_AN_OLDER_LIBRARY = [pytest.param(KEPT, id='before'), pytest.param(KEPT_AFTER, id='after')]
 
 
 def _copy_of(kept: Path, tmp_path: Path) -> Path:
     return Path(shutil.copytree(kept, tmp_path / 'data'))
+
+
+async def _stored_by_todays_library(began_with: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A data folder with a conversation of Ann's that today's library stored, when Marcel was not told her name.
+    With today's fixed text it is the kept one. With the text of before it is made here, since no conversation of
+    today's library was ever stored with it: one turn through Marcel's own agent, built with that text."""
+    if began_with == INSTRUCTIONS:
+        return _copy_of(KEPT_TODAY, tmp_path)
+    data = tmp_path / 'data'
+    (data / MEMBERS).mkdir(parents=True)
+    conversations = MemberConversations(data / MEMBERS)
+    with monkeypatch.context() as as_before:
+        as_before.setattr('marcel_server.agent.INSTRUCTIONS', INSTRUCTIONS_BEFORE)
+        agent = build_agent(
+            Settings(), memory_store=memory_store(data / MEMBERS), toolsets=[], kept=Kept(conversations=conversations)
+        )
+    nameless = replace(MemberDeps.of(Member('ann', 'Ann', 'owner', ())), name='')
+    with agent.override(model=FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart('At nine.')]))):
+        result = await agent.run('What time is it?', deps=nameless, conversation=Conversation(conversation_id='ann'))
+    await conversations.of('ann').save(result, scope='ann')
+    return data
+
+
+BEGAN_WITH = [pytest.param(INSTRUCTIONS_BEFORE, id='before'), pytest.param(INSTRUCTIONS, id='today')]
 
 
 @pytest.mark.parametrize(('folder', 'stored_with'), STORED_WITH)
@@ -216,14 +247,14 @@ async def test_the_fixed_instructions_are_those_the_kept_conversation_was_stored
     assert (kept.messages[0].instructions or '').startswith(stored_with.strip())
 
 
-@pytest.mark.parametrize(('folder', 'stored_with'), STORED_WITH)
+@pytest.mark.parametrize('stored_with', BEGAN_WITH)
 @pytest.mark.parametrize('provider', ['anthropic', 'openai'])
 async def test_a_conversation_stored_before_goes_on_and_is_told_the_name_once(
-    tmp_path: Path, provider: str, folder: Path, stored_with: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str, stored_with: str
 ) -> None:
     """Ann's conversation as kept when Marcel was not told her name. What the provider gets of it must stay as it
     was: a changed start loses the prompt cache, and can make Claude refuse the conversation."""
-    data = _copy_of(folder, tmp_path)
+    data = await _stored_by_todays_library(stored_with, tmp_path, monkeypatch)
     conversations = MemberConversations(data / MEMBERS)
     store = conversations.of('ann')
     ann = MemberDeps.of(Member('ann', 'Ann', 'owner', ()))
@@ -274,21 +305,25 @@ async def test_a_conversation_stored_before_goes_on_and_is_told_the_name_once(
     assert _text(newer).count(TOLD_ANN) == 1
     start = _text([first.get('system'), new[:stored]])
     assert start.count(_as_sent(stored_with)) == 1
-    _assert_told_once(start, first, second, told_later=folder == KEPT)
+    _assert_told_once(start, first, second, told_later=stored_with == INSTRUCTIONS_BEFORE)
 
 
 def _assert_told_once(start: str, *sent: object, told_later: bool) -> None:
-    """The text on newer word (INTEL-1) and today's fixed text (AUDIT-5), each sent once in every request. The first
-    conversation was stored without them, so it is told both after what was said; the second has both at its start."""
+    """The text on newer word (INTEL-1) and today's fixed text (AUDIT-5), each sent once in every request. A
+    conversation that began with the fixed text of before is told today's after what was said; one that began with
+    today's has it at its start. The text on newer word stands in a block of its own at the start of both."""
+    assert start.count(NEWER_WORD.splitlines()[0]) == 1
+    assert start.count(_as_sent(INSTRUCTIONS)) == (0 if told_later else 1)
     for text in (NEWER_WORD.splitlines()[0], _as_sent(INSTRUCTIONS)):
-        assert start.count(text) == (0 if told_later else 1)
         assert [_text(whole).count(text) for whole in sent] == [1] * len(sent)
     assert [_text(whole).count(REPLACES_THE_FIRST) for whole in sent] == [int(told_later)] * len(sent)
 
 
 @pytest.mark.parametrize('provider', ['anthropic', 'openai'])
-async def test_after_a_summary_an_old_conversation_starts_with_todays_fixed_text(tmp_path: Path, provider: str) -> None:
-    data = _copy_of(KEPT, tmp_path)
+async def test_after_a_summary_an_old_conversation_starts_with_todays_fixed_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    data = await _stored_by_todays_library(INSTRUCTIONS_BEFORE, tmp_path, monkeypatch)
     kept = await MemberConversations(data / MEMBERS).of('ann').load('ann', scope='ann')
     assert kept is not None
     summary = ModelRequest(parts=[CompactionPart('Ann likes Brouilly.')])
@@ -300,9 +335,11 @@ async def test_after_a_summary_an_old_conversation_starts_with_todays_fixed_text
     assert REPLACES_THE_FIRST not in _text(sent)
 
 
-async def test_todays_fixed_text_is_kept_in_an_old_conversation_under_a_fixed_key(tmp_path: Path) -> None:
+async def test_todays_fixed_text_is_kept_in_an_old_conversation_under_a_fixed_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Under another key every old conversation would be told the text again."""
-    data = _copy_of(KEPT, tmp_path)
+    data = await _stored_by_todays_library(INSTRUCTIONS_BEFORE, tmp_path, monkeypatch)
     conversations = MemberConversations(data / MEMBERS)
     kept = await conversations.of('ann').load('ann', scope='ann')
     assert kept is not None
@@ -329,9 +366,11 @@ async def test_a_new_conversation_starts_with_todays_fixed_text_alone(tmp_path: 
     assert REPLACES_THE_FIRST not in _text(sent)
 
 
-async def test_a_start_that_changes_anyway_gets_todays_fixed_text(tmp_path: Path) -> None:
+async def test_a_start_that_changes_anyway_gets_todays_fixed_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Another fixed block is not what it was, as after an update of the library: nothing of the start is saved."""
-    data = _copy_of(KEPT, tmp_path)
+    data = await _stored_by_todays_library(INSTRUCTIONS_BEFORE, tmp_path, monkeypatch)
     kept = await MemberConversations(data / MEMBERS).of('ann').load('ann', scope='ann')
     assert kept is not None
     [began] = [part for part in kept.messages[0].parts if isinstance(part, InstructionBaselinePart)]
@@ -350,8 +389,39 @@ async def test_a_start_that_changes_anyway_gets_todays_fixed_text(tmp_path: Path
 MEMORY_BLOCK = 'capability:memory'
 
 
-async def _sent_to(provider: str, data: Path, history: list[ModelMessage]) -> dict[str, object]:
-    """What the provider gets when Ann says one thing more."""
+@pytest.mark.parametrize('folder', BY_AN_OLDER_LIBRARY)
+@pytest.mark.parametrize('provider', ['anthropic', 'openai'])
+async def test_a_conversation_an_older_library_stored_goes_on_with_todays_start(
+    tmp_path: Path, provider: str, folder: Path
+) -> None:
+    """The library's own fixed text on the memory is another in 2.85.0 than in 2.81.0, so the start of such a
+    conversation is new whatever Marcel does: it is today's, whole, with the name in it. Every message it held is
+    still sent, and from the second turn on the start stays what the first made of it."""
+    data = _copy_of(folder, tmp_path)
+    store = MemberConversations(data / MEMBERS).of('ann')
+
+    first = await _sent_to(provider, data, store)
+    second = await _sent_to(provider, data, store)
+
+    for sent in (first, second):
+        assert _text(sent).count(_as_sent(INSTRUCTIONS)) == 1
+        assert _text(sent).count(TOLD_ANN) == 1
+        assert _text(sent).count(NEWER_WORD.splitlines()[0]) == 1
+        assert _as_sent(INSTRUCTIONS_BEFORE) not in _text(sent)
+        assert REPLACES_THE_FIRST not in _text(sent)
+        for said in ('What time is it?', 'It is a quarter past nine.', 'Remember that I like Brouilly.', 'Noted.'):
+            assert _text(sent).count(said) == 1, said
+    assert first.get('system') == second.get('system')
+    assert first.get('tools') == second.get('tools')
+    said = 'messages' if provider == 'anthropic' else 'input'
+    old, new = _without_cache_marks(first[said]), _without_cache_marks(second[said])
+    assert isinstance(old, list) and isinstance(new, list)
+    assert new[: len(old)] == old
+
+
+async def _sent_to(provider: str, data: Path, history: list[ModelMessage] | ConversationStore) -> dict[str, object]:
+    """What the provider gets when Ann says one thing more: after these messages, or in her conversation as a store
+    keeps it, where the turn is then kept too."""
     claude = provider == 'anthropic'
     wire = Provider(anthropic_says('Brouilly.') if claude else openai_says('Brouilly.'))
     agent = build_agent(
@@ -361,10 +431,15 @@ async def _sent_to(provider: str, data: Path, history: list[ModelMessage]) -> di
         kept=Kept(conversations=MemberConversations(data / MEMBERS)),
     )
     ann = MemberDeps.of(Member('ann', 'Ann', 'owner', ()))
+    model = (_claude if claude else _openai)(wire)
     with models.override_allow_model_requests(True):
-        await agent.run(
-            'Which wine do I like?', deps=ann, message_history=history, model=(_claude if claude else _openai)(wire)
-        )
+        if isinstance(history, list):
+            await agent.run('Which wine do I like?', deps=ann, message_history=history, model=model)
+        else:
+            kept = await history.load('ann', scope='ann')
+            assert kept is not None
+            result = await agent.run('Which wine do I like?', deps=ann, conversation=kept, model=model)
+            await history.save(result, scope='ann')
     sent = wire.requests[-1]
     assert isinstance(sent, dict)
     return sent
