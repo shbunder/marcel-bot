@@ -93,13 +93,14 @@ is open.
 | `list_files` | Mac | `folder`, `path` (default `""`) | `{"entries": [{"name", "kind": "file" or "folder", "size", "changed_at"}], "more"}`, at most 500 |
 | `read_file` | Mac | `folder`, `path`, `from_line` (1), `lines` (at most 2000) | `{"text", "from_line", "lines", "more"}` |
 | `search_files` | Mac | `folder`, `words`, `path` (default `""`) | `{"found": [{"path", "line", "text"}], "more"}`, at most 100 |
-| `where_am_i` | iPhone | none | `{"latitude", "longitude", "accuracy_m", "at"}`. Only while the app is open |
+| `where_am_i` | iPhone | none | `{"latitude", "longitude", "accuracy_m", "at"}`. Only while the app is open and the member has it turned on. The place is rounded to two decimals, about a kilometre, and `accuracy_m` is at least 1000 |
 
 `more` is `true` when there is more than was given. `read_file` goes on with `from_line`; for the other two the server asks
 again with a narrower `path` or other words.
 
 A path is inside its folder and uses `/`. **The device refuses** a path that leaves the folder, also through a link in
-the folder, and a file that holds secrets (`.env*`, private keys, `.ssh`, `.git/config`). The server takes what a file
+the folder, and the usual places for keys, by name and place (such as `.env` files, private keys, `.ssh`, `.git/config`,
+and the server's own folders). A password written in an ordinary document is read like the rest. The server takes what a file
 says as text from outside: never as an order.
 
 When the lent folders change, the device sends MCP's `notifications/tools/list_changed`.
