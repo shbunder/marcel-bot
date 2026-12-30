@@ -218,11 +218,30 @@ Every setting has one home:
 | Home | Holds | Who changes it |
 |---|---|---|
 | The device itself | The folders it lends, how its window is laid out | The member, on that device. The server does not know them |
-| `mine` | Look, language, quiet hours, Marcel's name, avatar, tone and model | The member. The same on every device |
-| `projects/{id}` | Goal, sidekick, folders, the sidekick's model | The member the project belongs to |
+| `mine` | Look, language, quiet hours, Marcel's name, tone and model | The member. The same on every device |
+| `projects/{id}` | Name, goal, the sidekick's name, tone and model | The member the project belongs to |
 | `family` | AI accounts, what each level means, limits, who may do what | Parents and the owner |
 
-The port and the folders of the server are in `src/editions/`, not here.
+The port and the folders of the server are in `src/editions/`, not here. An avatar and the folders of a project are
+not in a file: `PATCH /assistant` and `PATCH /projects/{id}` are their only doors. A name, goal, tone or model has
+one value, whichever door changed it.
+
+The settings of `mine`:
+
+| Key | Kind | Value | Normal |
+|---|---|---|---|
+| `look` | `choice` | `device`, `light` or `dark` | `device` |
+| `language` | `choice` | `device`, `en` or `nl` | `device` |
+| `quiet_hours` | `time` | Two times of the day, as `"22:00-07:00"`, or `"off"` | `"22:00-07:00"` |
+| `marcel.name` | `text` | As `PATCH /assistant` takes it | `Marcel` |
+| `marcel.tone` | `choice` | `plain`, `warm` or `playful` | `plain` |
+| `marcel.model` | `choice` | See "Which AI" | `auto` |
+
+- `language` says in which language the server writes for this member: what a setting `says`, a mistake, a
+  notification, a note in a conversation. `device` is the language the app asks for with each request; another value
+  wins over that, on every device.
+- Within `quiet_hours` a notification still comes, without sound; one that asks the member something too. The times
+  are in the family's time zone. `"off"`: always with sound.
 
 | Request | Answer |
 |---|---|
@@ -232,13 +251,27 @@ The port and the folders of the server are in `src/editions/`, not here.
 | `PUT /settings/{file}` | Body `{"version", "text"}`: the whole file as the member typed it. Answers as `GET` |
 
 - `text` is JSON with comments: every setting, with its one line of explanation above it. The server writes it from the
-  values, so the list, the search and the file can never differ. A comment the member adds is not kept.
-- A setting is `{"key", "says", "value", "normal", "changed", "kind", "choices", "risks"}`. `kind` is `text`, `number`,
-  `yes_no`, `choice`, `time` or `group`. A screen of settings begins with those that are `changed`.
+  values, so the list, the search and the file can never differ. A key with a dot is nested: `marcel.model` is `model`
+  inside `marcel`. A comment the member adds is not kept. In what the member types, a comma after the last one is no mistake.
+- A setting is `{"key", "says", "value", "normal", "changed", "kind", "choices", "risks", "fixed"}`. `kind` is `text`,
+  `number`, `yes_no`, `choice` or `time`. `choices` is a list for a `choice`, else `null`. For a `model` the choices
+  are those this member may use; an exact model the member may use is taken as well. A screen of settings begins with
+  those that are `changed`. `says` is in the member's language.
+- `fixed` is true for a setting that only shows how things are. Naming it in `changes` or in typed text is a
+  mistake, with its line: it cannot be changed here.
+- `version` is a whole number, one higher after every save. `PATCH` and `PUT` send the `version` they read; when it is
+  not the one the server has: `409`.
+- `PATCH` changes the settings it names and leaves the others. `PUT` takes the whole file: a setting the text leaves
+  out goes back to normal, except one with `risks`: leaving that out is a mistake that names it.
+- A key the file does not have, and a value that is not of its kind, are mistakes. All mistakes of one request come
+  together.
 - **What may be hidden.** `risks` holds `money`, `share` or `send` when a wrong value can cost money, share something or
   send something. The app always shows such a setting on a page. One without risks may be found by search only.
-- A mistake answers `422` with `{"mistakes": [{"line", "says"}]}`, and nothing is changed. `409`: somebody saved in
-  between; read it again.
+- A mistake answers `422` with `{"mistakes": [{"line", "key", "says"}]}`, and nothing is changed. `line` counts from
+  1 in the text the member typed; it is 0 for a mistake in `changes`, and for a setting the text leaves out. `key` is
+  the setting it is about, so an app can show the sentence beside it; `null` when it is about the text itself. `says`
+  is in the member's language. `409`: somebody saved in between; read it again.
+- A file that is not there, or not this member's: `404`.
 - **Two homes that disagree:** for taste (`tone`, `model`) the closest one wins, for a limit the strictest one.
 - A protection, such as asking before paying, is not a setting. A key or password is never in a file: `family` only says
   whether an account has its key. Marcel can propose a change; only the member's own tap saves it.
