@@ -1,5 +1,6 @@
 """Which model answers a member: their account, their levels, what they chose, and the key of the account."""
 
+import json
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -484,3 +485,23 @@ def test_an_account_kept_without_free_is_not_free(tmp_path: Path) -> None:
     (tmp_path / FILE).write_text(kept + ', "people": {}}')
 
     assert FamilyAI(tmp_path / FILE, HOME).accounts() == (Account('work', 'openai', 'a', 'b', 'c'),)
+
+
+# The levels a member may use, as the file holds them
+
+
+def test_the_file_names_the_levels_a_member_may_use_and_no_other(tmp_path: Path) -> None:
+    """The owner reads this file, and a copy of it is put back after a loss. What the server writes is what it
+    means: written and read wrong the same way, the server would go on as if nothing were the matter."""
+    the_family(tmp_path, WORK, ann=('work', ('deep', 'quick')))
+
+    assert json.loads((tmp_path / FILE).read_text())['people'] == {
+        'ann': {'account': 'work', 'levels': ['quick', 'deep']}
+    }
+
+
+def test_a_file_that_gives_a_member_quick_alone_gives_them_no_dearer_level(tmp_path: Path) -> None:
+    kept = '{"saves": 1, "accounts": {"work": {"provider": "openai", "quick": "a", "normal": "b", "deep": "c"}}'
+    (tmp_path / FILE).write_text(kept + ', "people": {"ann": {"account": "work", "levels": ["quick"]}}}')
+
+    assert FamilyAI(tmp_path / FILE, HOME).of('ann')[1] == ('quick',)
