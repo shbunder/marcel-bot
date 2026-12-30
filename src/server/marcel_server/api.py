@@ -1923,12 +1923,16 @@ def _projects(door: _ProjectDoor) -> APIRouter:
         return {'projects': [door.shown(project) for project in projects.of(member.id)]}
 
     @router.post('/projects', status_code=201)
-    async def add_project(given: _ProjectGiven, credentials: _Credentials) -> dict[str, Any]:
+    async def add_project(given: _ProjectGiven, credentials: _Credentials, response: Response) -> dict[str, Any]:
         member = _member_for(door.family, credentials)
         try:
-            return door.shown(projects.add(member.id, given, macs_of(member)))
+            project, made = projects.add(member.id, given, macs_of(member))
         except ProjectRefusedError as refused:
             raise HTTPException(status_code=422, detail=refused.said) from None
+        if not made:
+            # The same `request` again, as after an answer that got lost: the project it made then.
+            response.status_code = 200
+        return door.shown(project)
 
     @router.get('/projects/{project_id}')
     async def one_project(project_id: str, credentials: _Credentials) -> dict[str, Any]:

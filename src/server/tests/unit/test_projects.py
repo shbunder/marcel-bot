@@ -5,11 +5,14 @@ The Mac here is the stand-in of `tests/support/stand_in_device.py`, and every si
 
 import asyncio
 import json
+import threading
 import time
-from collections.abc import AsyncIterator, Callable, Generator, Mapping
+from collections.abc import AsyncIterator, Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx2 import Response
@@ -21,11 +24,12 @@ from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls
 from pydantic_ai_harness.spend_limits import SpendLimits, Spent
 
 from marcel_server.config import Settings
+from marcel_server.export import export
 from marcel_server.family import hash_token
 from marcel_server.link import DeviceOffError, NotTheFormError, RefusedError
 from marcel_server.outside import is_outside
 from marcel_server.project_runs import ProjectRuns
-from marcel_server.projects import Projects
+from marcel_server.projects import Project, Projects
 from marcel_server.sidekick import LONGEST_RESULT, Reach, build_sidekick
 from tests.support.app_driver import SIDEKICK_MODEL, AppDriver, reply_text, turn_body
 from tests.support.contract import example, form
@@ -1485,3 +1489,170 @@ def test_the_stream_tells_a_member_of_their_own_projects_only_also_when_one_is_d
         assert of_projects(heard_by_ben) == [{'event': 'project_changed', 'project': bens, 'number': 0}]
         assert bens not in {event['project'] for event in of_projects(heard_by_ann)}
         assert of_projects(heard_by_ann)[-2] == {'event': 'project_changed', 'project': anns, 'number': 2}
+
+
+# `request`: an answer that got lost does not make a second project
+
+
+def made_with(marcel: AppDriver, request: object, who: dict[str, str] = ANN, **changed: object) -> Response:
+    return marcel.client.post('/projects', json={**given(), **changed, 'request': request}, headers=who)
+
+
+def listed(marcel: AppDriver, who: dict[str, str] = ANN) -> list[dict[str, Any]]:
+    return marcel.client.get('/projects', headers=who).json()['projects']
+
+
+def test_the_same_request_again_gets_the_project_it_made_and_makes_no_second_one(marcel: AppDriver) -> None:
+    first = made_with(marcel, 'r4nd0m')
+    again = made_with(marcel, 'r4nd0m')
+
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json() == first.json()
+    assert [one['id'] for one in listed(marcel)] == [first.json()['id']]
+    # It is the app's own word for its request: no part of a project.
+    assert 'request' not in first.json()
+    assert 'r4nd0m' not in json.dumps(listed(marcel))
+
+
+def test_without_a_request_every_request_makes_a_project(marcel: AppDriver) -> None:
+    assert new_project(marcel) != new_project(marcel)
+    assert len(listed(marcel)) == 2
+
+
+def test_another_request_makes_another_project(marcel: AppDriver) -> None:
+    first, second = made_with(marcel, 'one'), made_with(marcel, 'two')
+
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert first.json()['id'] != second.json()['id']
+
+
+def test_the_same_request_gets_the_project_as_it_is_now_whatever_else_is_sent(marcel: AppDriver) -> None:
+    made = made_with(marcel, 'r4nd0m').json()['id']
+    marcel.client.patch(f'/projects/{made}', json={'name': 'Terrace'}, headers=ANN)
+
+    # Not even looked at: the project exists.
+    again = made_with(marcel, 'r4nd0m', name='', goal=5, sidekick='nobody', folders='none')
+
+    assert again.status_code == 200
+    assert (again.json()['id'], again.json()['name']) == (made, 'Terrace')
+    assert [one['name'] for one in listed(marcel)] == ['Terrace']
+
+
+def test_two_of_the_same_request_at_the_same_moment_make_one_project(marcel: AppDriver) -> None:
+    together = threading.Barrier(8)
+    answers: list[Response] = []
+
+    def make() -> None:
+        together.wait()
+        answers.append(made_with(marcel, 'r4nd0m'))
+
+    threads = [threading.Thread(target=make) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(answer.status_code for answer in answers) == [200] * 7 + [201]
+    assert len({answer.json()['id'] for answer in answers}) == 1
+    assert len(listed(marcel)) == 1
+
+
+def test_two_of_the_same_request_on_two_threads_make_one_project_however_slow_the_disk_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A tool of the sidekick changes the file on a worker thread, so the door is not the only one that writes.
+    kept = Projects(tmp_path, lambda: datetime(2026, 5, 4, tzinfo=UTC))
+    keep, together = kept._keep, threading.Barrier(4)
+
+    def slowly(member_id: str, projects: Sequence[Project]) -> None:
+        time.sleep(0.05)
+        keep(member_id, projects)
+
+    monkeypatch.setattr(kept, '_keep', slowly)
+    made: list[tuple[Project, bool]] = []
+
+    def make() -> None:
+        together.wait()
+        made.append(kept.add('ann', given(request='r4nd0m'), []))
+
+    threads = [threading.Thread(target=make) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(now for _, now in made) == [False, False, False, True]
+    assert len({project.id for project, _ in made}) == 1
+    assert len(kept.of('ann')) == 1
+
+
+def test_of_a_deleted_project_nothing_is_kept_so_its_request_makes_a_new_one(marcel: AppDriver) -> None:
+    made = made_with(marcel, 'r4nd0m').json()['id']
+    assert marcel.client.delete(f'/projects/{made}', headers=ANN).status_code == 204
+
+    again = made_with(marcel, 'r4nd0m')
+
+    assert again.status_code == 201
+    assert again.json()['id'] != made
+    assert 'r4nd0m' in (marcel.conversations.members_dir / 'ann' / 'projects.json').read_text()
+
+
+def test_the_same_request_after_a_restart_of_the_server_still_gets_its_project(marcel: AppDriver) -> None:
+    made = made_with(marcel, 'r4nd0m').json()['id']
+
+    after_a_restart = Projects(marcel.conversations.members_dir, marcel.clock)
+    project, made_now = after_a_restart.add('ann', given(request='r4nd0m'), [])
+
+    assert (project.id, made_now) == (made, False)
+    assert len(after_a_restart.of('ann')) == 1
+
+
+def test_another_members_same_request_has_nothing_to_do_with_it(marcel: AppDriver) -> None:
+    anns, bens = made_with(marcel, 'r4nd0m'), made_with(marcel, 'r4nd0m', BEN)
+
+    assert (anns.status_code, bens.status_code) == (201, 201)
+    assert anns.json()['id'] != bens.json()['id']
+    assert [one['id'] for one in listed(marcel, BEN)] == [bens.json()['id']]
+
+
+@pytest.mark.parametrize('request_', ['', 'With-Capitals', 'x' * 41, 'two words', 'é', 5, None, ['r4nd0m']])
+def test_a_request_that_is_not_1_to_40_small_letters_or_digits_is_refused(marcel: AppDriver, request_: object) -> None:
+    refused = made_with(marcel, request_)
+
+    assert refused.status_code == 422
+    assert refused.json() == {'detail': 'request is 1 to 40 small letters or digits'}
+    assert listed(marcel) == []
+
+
+def test_a_request_of_40_characters_is_taken(marcel: AppDriver) -> None:
+    assert made_with(marcel, 'x' * 40).status_code == 201
+
+
+def test_the_request_of_a_project_cannot_be_changed_afterwards(marcel: AppDriver) -> None:
+    made = made_with(marcel, 'r4nd0m').json()['id']
+
+    marcel.client.patch(f'/projects/{made}', json={'request': 'other', 'goal': 'New'}, headers=ANN)
+
+    assert made_with(marcel, 'r4nd0m').json()['goal'] == 'New'
+    assert made_with(marcel, 'other').status_code == 201
+
+
+def test_a_members_export_holds_the_request_with_the_rest_of_the_projects_record(
+    marcel: AppDriver, tmp_path: Path
+) -> None:
+    made_with(marcel, 'r4nd0m')
+
+    members = marcel.conversations.members_dir
+    export(
+        'ann',
+        tmp_path / 'out',
+        family=marcel.family,
+        data=members,
+        members=members,
+        timezone=ZoneInfo('Europe/Brussels'),
+    )
+
+    kept = [
+        file for file in (tmp_path / 'out').rglob('*') if file.is_file() and 'r4nd0m' in file.read_text(errors='ignore')
+    ]
+    assert [file.name for file in kept] == ['projects.json']
