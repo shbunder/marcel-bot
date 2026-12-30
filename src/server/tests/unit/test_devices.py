@@ -7,6 +7,7 @@ import asyncio
 import json
 import re
 import stat
+import tempfile
 from collections.abc import MutableMapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -20,7 +21,7 @@ from starlette.types import Receive, Scope, Send
 from marcel_server.api import _NotesWhoAsked  # pyright: ignore[reportPrivateUsage]
 from marcel_server.config import Settings
 from marcel_server.devices import MOST_WAITING, Seen, SignInRequests, as_typed
-from marcel_server.family import hash_token
+from marcel_server.family import FamilyFile, hash_token
 from tests.support.app_driver import AppDriver, Clock, start_marcel
 from tests.support.contract import example, form
 
@@ -421,11 +422,10 @@ def test_a_member_sees_their_own_devices_and_which_one_asks(marcel: AppDriver) -
 
     # No device offers anything yet, so the list of what it offers is empty where the example names tools.
     assert form({**answer['devices'][0], 'offers': ['a_tool']}) == form(example('devices')['devices'][0])
-    phone = f'dev_{hash_token("ann-app-token")[:8]}'
     assert answer == {
         'devices': [
             {
-                'id': phone,
+                'id': 'dev_ann1',
                 'name': 'iPhone',
                 'kind': 'iphone',
                 'on': False,
@@ -444,7 +444,7 @@ def test_a_member_sees_their_own_devices_and_which_one_asks(marcel: AppDriver) -
     }
     theirs = devices(marcel, {'Authorization': f'Bearer {macbook["access_token"]}'})
     assert [device['this_one'] for device in theirs] == [False, True]
-    assert [device['id'] for device in devices(marcel, BEN)] == [f'dev_{hash_token("ben-app-token")[:8]}']
+    assert [device['id'] for device in devices(marcel, BEN)] == ['dev_ben1']
 
 
 def test_the_list_says_when_each_device_last_asked_something(marcel: AppDriver) -> None:
@@ -467,7 +467,7 @@ def test_a_device_that_is_refused_was_not_seen(marcel: AppDriver) -> None:
     marcel.clock.passes(hours=1)
 
     assert [device['seen_at'] for device in devices(marcel, BEN)] == ['2026-12-13T11:00:00+00:00']
-    signed_in = marcel.family.sign_in('ann', name='A Mac', kind='mac')
+    signed_in = marcel.family.sign_in('ann', name='A Mac', kind='mac', let_in_by=hash_token('ann-app-token'))
     assert signed_in is not None
     assert [device['seen_at'] for device in devices(marcel, {'Authorization': f'Bearer {signed_in[1]}'})] == [
         '2026-12-13T09:00:00+00:00',
@@ -582,8 +582,11 @@ def test_without_a_file_it_is_known_until_the_server_stops() -> None:
 
 
 def _asked_with(headers: list[tuple[bytes, bytes]], status: int, scope_type: str = 'http') -> Seen:
-    """What is noted of one request with these headers that is answered with this status."""
+    """What is noted of one request with these headers that is answered with this status. Ann's phone has the
+    token `ann-token`."""
     seen = Seen(None, _At())
+    family = FamilyFile(Path(tempfile.mkdtemp()) / 'family.json')
+    family.add(name='Ann')
 
     async def app(scope: Scope, receive: Receive, send: Send) -> None:
         if scope['type'] == 'http':
@@ -596,17 +599,95 @@ def _asked_with(headers: list[tuple[bytes, bytes]], status: int, scope_type: str
         pass
 
     scope = {'type': scope_type, 'method': 'GET', 'path': '/devices', 'headers': headers, 'query_string': b''}
-    asyncio.run(_NotesWhoAsked(app, seen)(scope, receive, send))
+    asyncio.run(_NotesWhoAsked(app, seen, family)(scope, receive, send))
     return seen
 
 
 def test_only_a_request_that_was_answered_and_carries_a_token_is_noted() -> None:
-    token = [(b'authorization', b'Bearer t1')]
-
-    assert _asked_with(token, 200).at(hash_token('t1')) == NINE
-    assert _asked_with(token, 204).at(hash_token('t1')) == NINE
-    assert _asked_with(token, 299).at(hash_token('t1')) == NINE
-    assert _asked_with(token, 300).at(hash_token('t1')) is None
-    assert _asked_with(token, 401).at(hash_token('t1')) is None
     assert _asked_with([], 200).at(hash_token('')) is None
-    assert _asked_with(token, 200, 'lifespan').at(hash_token('t1')) is None
+    assert _asked_with([(b'authorization', b'Bearer t1')], 200).at(hash_token('t1')) is None
+    assert _asked_with([(b'authorization', b'Bearer t1')], 200, 'lifespan').at(hash_token('t1')) is None
+
+
+@pytest.mark.parametrize(('status', 'noted'), [(200, True), (204, True), (299, True), (300, False), (401, False)])
+def test_a_known_device_is_noted_when_it_was_answered(marcel: AppDriver, status: int, noted: bool) -> None:
+    seen = Seen(None, marcel.clock)
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        await PlainTextResponse('ok', status_code=status)(scope, receive, send)
+
+    async def receive() -> MutableMapping[str, Any]:
+        return {'type': 'http.request', 'body': b'', 'more_body': False}
+
+    async def send(message: MutableMapping[str, Any]) -> None:
+        pass
+
+    headers = [(b'authorization', b'Bearer ann-app-token')]
+    scope = {'type': 'http', 'method': 'GET', 'path': '/devices', 'headers': headers, 'query_string': b''}
+    asyncio.run(_NotesWhoAsked(app, seen, marcel.family)(scope, receive, send))
+
+    assert (seen.at(hash_token('ann-app-token')) is not None) is noted
+
+
+def _kept_seen(marcel: AppDriver) -> dict[str, str]:
+    return json.loads(marcel.family.path.with_name('devices-seen.json').read_text())
+
+
+@pytest.mark.parametrize('address', ['/devices/dev_ann1', '/phone'])
+def test_a_device_that_signs_itself_out_is_not_kept_as_seen(marcel: AppDriver, address: str) -> None:
+    devices(marcel)
+    devices(marcel, BEN)
+    assert set(_kept_seen(marcel)) == {hash_token('ann-app-token'), hash_token('ben-app-token')}
+
+    assert marcel.client.delete(address, headers=ANN).status_code == 204
+
+    assert set(_kept_seen(marcel)) == {hash_token('ben-app-token')}
+
+
+def test_times_are_given_in_whole_seconds(marcel: AppDriver) -> None:
+    marcel.clock.passes(microseconds=283931)
+    _, user_code = asked(marcel)
+
+    asked_at = marcel.client.get(f'/sign-in-requests/{user_code}', headers=ANN).json()['asked_at']
+    macbook = signed_in(marcel)
+    marcel.clock.passes(microseconds=5)
+    seen = [device['seen_at'] for device in devices(marcel, {'Authorization': f'Bearer {macbook["access_token"]}'})]
+
+    assert asked_at == '2026-12-13T09:00:00+00:00'
+    assert seen == ['2026-12-13T09:00:00+00:00', '2026-12-13T09:00:03+00:00']
+    assert list(_kept_seen(marcel).values()) == ['2026-12-13T09:00:00+00:00', '2026-12-13T09:00:03+00:00']
+
+
+# ---- a yes does not outlive the device that gave it -----------------------------------------
+
+
+@pytest.mark.parametrize('how', ['DELETE /devices/dev_ann1', 'DELETE /phone', 'relink', 'relink this phone'])
+def test_a_yes_from_a_device_that_is_signed_out_before_it_is_collected_lets_nobody_in(
+    marcel: AppDriver, how: str
+) -> None:
+    """Whoever holds a stolen phone cannot let a device of their own in just before the phone is cut off."""
+    other = marcel.family.sign_in('ann', name='A Mac', kind='mac', let_in_by=hash_token('ann-app-token'))
+    assert other is not None
+    device_code, user_code = asked(marcel)
+    assert say_yes(marcel, user_code).status_code == 204
+
+    if how.startswith('DELETE'):
+        assert marcel.client.delete(how.split()[1], headers=ANN).status_code == 204
+    elif how == 'relink':
+        marcel.family.relink('ann')
+    else:
+        marcel.family.relink('ann', phone='1')
+
+    assert refused(collect(marcel, device_code)) == (400, {'error': 'access_denied'})
+    assert refused(collect(marcel, device_code)) == (400, {'error': 'expired_token'})
+    assert all(phone.name != "Ann's MacBook" for member in marcel.family.members() for phone in member.phones)
+
+
+def test_a_yes_holds_while_another_device_of_the_member_is_signed_out(marcel: AppDriver) -> None:
+    macbook = signed_in(marcel)
+    device_code, user_code = asked(marcel)
+    say_yes(marcel, user_code)
+
+    assert marcel.client.delete(f'/devices/{macbook["device"]["id"]}', headers=ANN).status_code == 204
+
+    assert collect(marcel, device_code).status_code == 200

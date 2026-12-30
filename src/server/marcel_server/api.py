@@ -265,7 +265,6 @@ def create_app(
     app.state.cut_off = cut_off
     app.include_router(_conversation(answering, family, conversations, main_turns, cut_off, services))
     app.include_router(_stopping(family, main_turns))
-    app.include_router(_this_phone(family, cut_off.push.addresses))
     app.include_router(_changes_stream(family, live))
     side = _SideChatDoor(family, conversations, cut_off)
     app.include_router(_side_chats(conversations, side))
@@ -278,11 +277,12 @@ def create_app(
 def _know_the_devices(app: FastAPI, family: FamilyFile, answering: Answering, addresses: PushAddresses) -> None:
     """Signing a next device in, the list of a member's devices, and signing one out (docs/contract.md)."""
     seen = Seen(answering.devices_seen, family.now)
-    app.add_middleware(_NotesWhoAsked, seen=seen)
+    app.add_middleware(_NotesWhoAsked, seen=seen, family=family)
     requests = SignInRequests(family.now)
     app.include_router(_new_device(family, requests, answering))
     app.include_router(_signing_in(family, requests, WrongCodes(family.now)))
     app.include_router(_devices(family, addresses, seen))
+    app.include_router(_this_phone(family, addresses, seen))
 
 
 _NO_SERVICE = Said(
@@ -308,9 +308,10 @@ class _NotesWhoAsked:
     """Notes when each device last asked something, for the list of devices: a request with an app token that was
     answered, so the token was a known one. Not a redirect: that is given to anyone."""
 
-    def __init__(self, app: ASGIApp, seen: Seen) -> None:
+    def __init__(self, app: ASGIApp, seen: Seen, family: FamilyFile) -> None:
         self._app = app
         self._seen = seen
+        self._family = family
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope['type'] != 'http' or scope['path'] in _NO_TOKEN_NEEDED:
@@ -320,7 +321,8 @@ class _NotesWhoAsked:
         async def noting(message: Message) -> None:
             if message['type'] == 'http.response.start' and message['status'] < 300:
                 credentials = await _bearer(Request(scope))
-                if credentials is not None:
+                # Still known: a device that just signed itself out was answered too, and is to be forgotten.
+                if credentials is not None and self._family.phone(credentials.credentials) is not None:
                     self._seen.now(hash_token(credentials.credentials))
             await send(message)
 
@@ -635,12 +637,12 @@ def _new_device(family: FamilyFile, requests: SignInRequests, answering: Answeri
             raise _OAuthError('unsupported_grant_type')
         answer = requests.collect(fields.get('device_code', ''))
         signed_in = (
-            family.sign_in(answer.member_id, name=answer.name, kind=answer.kind)
+            family.sign_in(answer.member_id, name=answer.name, kind=answer.kind, let_in_by=answer.let_in_by)
             if isinstance(answer, Approved)
             else None
         )
         if signed_in is None:
-            # A member who said yes and was removed before the device came back: the device was let in by nobody.
+            # The device the yes was given on was signed out before the new one came back: it was let in by nobody.
             raise _OAuthError(answer if isinstance(answer, str) else 'access_denied')
         member, app_token = signed_in
         return JSONResponse(
@@ -692,7 +694,7 @@ def _signing_in(family: FamilyFile, requests: SignInRequests, wrong: WrongCodes)
     async def answer(user_code: str, said: _SignInAnswer, credentials: _Credentials) -> Response:
         """The member says yes or no. After a yes the new device is theirs, as soon as it asks again."""
         member, device = asking(credentials)
-        if not requests.answer(user_code, member.id, approve=said.approve):
+        if not requests.answer(user_code, member.id, device, approve=said.approve):
             raise no_such_code(device)
         return Response(status_code=204)
 
@@ -743,7 +745,7 @@ def _devices(family: FamilyFile, addresses: PushAddresses, seen: Seen) -> APIRou
 def _seen_at(seen: Seen, phone: Phone) -> str | None:
     """When the device last asked something; before it asked anything, when it signed in."""
     at = seen.at(phone.token_sha256) or phone.paired
-    return None if at is None else at.isoformat()
+    return None if at is None else at.replace(microsecond=0).isoformat()
 
 
 def _own_assistant(family: FamilyFile) -> APIRouter:
@@ -1306,7 +1308,7 @@ def _conversation(
     return door
 
 
-def _this_phone(family: FamilyFile, addresses: PushAddresses) -> APIRouter:
+def _this_phone(family: FamilyFile, addresses: PushAddresses, seen: Seen) -> APIRouter:
     door = APIRouter()
 
     @door.delete('/phone', status_code=204)
@@ -1316,6 +1318,7 @@ def _this_phone(family: FamilyFile, addresses: PushAddresses) -> APIRouter:
         _member_for(family, credentials)
         phone = _phone(credentials)
         addresses.forget_phone(phone)
+        seen.forget(phone)
         family.disconnect(phone)
         return Response(status_code=204)
 

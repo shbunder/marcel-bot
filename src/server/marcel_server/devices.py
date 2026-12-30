@@ -53,9 +53,11 @@ class Waiting:
 
 @dataclass(frozen=True)
 class Approved:
-    """A member said yes: this device is theirs."""
+    """A member said yes: this device is theirs, as long as the device they said it on is still signed in."""
 
     member_id: str
+    # The token hash of the device the yes was given on.
+    let_in_by: str
     name: str
     kind: Kind
 
@@ -65,8 +67,9 @@ class _Asked:
     device_code_sha256: str
     waiting: Waiting
     expires: datetime
-    # The member who said yes. None until then.
+    # The member who said yes, and the token hash of the device they said it on. None until then.
     member_id: str | None = None
+    let_in_by: str = ''
     refused: bool = False
     asked_again_at: datetime | None = None
 
@@ -94,7 +97,8 @@ class SignInRequests:
         user_code = as_typed(''.join(secrets.choice(_LETTERS) for _ in range(8)))
         while user_code in self._asked:  # pragma: no cover  (one chance in hundreds of millions)
             user_code = as_typed(''.join(secrets.choice(_LETTERS) for _ in range(8)))
-        self._asked[user_code] = _Asked(hash_token(device_code), Waiting(name, kind, now), now + LASTS)
+        waiting = Waiting(name, kind, now.replace(microsecond=0))
+        self._asked[user_code] = _Asked(hash_token(device_code), waiting, now + LASTS)
         return device_code, user_code
 
     def waiting(self, user_code: str) -> Waiting | None:
@@ -102,13 +106,14 @@ class SignInRequests:
         asked = self._open(user_code)
         return None if asked is None else asked.waiting
 
-    def answer(self, user_code: str, member_id: str, *, approve: bool) -> bool:
-        """This member says yes or no to the device that shows this code. False when no device waits with it."""
+    def answer(self, user_code: str, member_id: str, on: str, *, approve: bool) -> bool:
+        """This member says yes or no to the device that shows this code, on their device with the token hash `on`.
+        False when no device waits with it."""
         asked = self._open(user_code)
         if asked is None:
             return False
         if approve:
-            asked.member_id = member_id
+            asked.member_id, asked.let_in_by = member_id, on
         else:
             asked.refused = True
         return True
@@ -132,7 +137,7 @@ class SignInRequests:
         if asked.member_id is None:
             return 'authorization_pending'
         del self._asked[user_code]
-        return Approved(asked.member_id, asked.waiting.name, asked.waiting.kind)
+        return Approved(asked.member_id, asked.let_in_by, asked.waiting.name, asked.waiting.kind)
 
     def _open(self, user_code: str) -> _Asked | None:
         asked = self._asked.get(as_typed(user_code))
@@ -185,7 +190,7 @@ class Seen:
 
     def now(self, token_sha256: str) -> None:
         now = self._clock()
-        self._at[token_sha256] = now
+        self._at[token_sha256] = now = now.replace(microsecond=0)
         kept = self._kept.get(token_sha256)
         if kept is None or now - kept >= _KEEP_EVERY:
             self._kept[token_sha256] = now

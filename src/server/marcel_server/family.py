@@ -195,7 +195,7 @@ class FamilyFile:
     """
 
     def __init__(self, path: Path, *, clock: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
-        self._path = path
+        self._path = self.path = path
         self._clock = clock
 
     def now(self) -> datetime:
@@ -272,13 +272,18 @@ class FamilyFile:
                     return paired, app_token
         return None
 
-    def sign_in(self, member_id: str, *, name: str, kind: Kind) -> tuple[Member, str] | None:
-        """One more device of this member, let in by a device of theirs that was signed in already. Gives the member
-        and the new device's app token, shown this once; the device is the last of `phones`. None for a member who
-        is gone."""
+    def phone(self, token: str) -> tuple[Member, Phone] | None:
+        """The member this app token belongs to and which of their devices sends it, or None."""
+        return Family(self.members()).phone(token)
+
+    def sign_in(self, member_id: str, *, name: str, kind: Kind, let_in_by: str) -> tuple[Member, str] | None:
+        """One more device of this member, let in by a device of theirs that is signed in: `let_in_by` is that
+        device's token hash. Gives the member and the new device's app token, shown this once; the device is the
+        last of `phones`. None when the device that said yes is signed in no longer, or the member is gone: a yes
+        does not outlive the device that gave it."""
         with self._changing() as members:
             for member in members:
-                if member.id == member_id:
+                if member.id == member_id and any(phone.token_sha256 == let_in_by for phone in member.phones):
                     signed_in, app_token = _with_one_more(member, name, kind, self._clock())
                     self._write(tuple(signed_in if other is member else other for other in members))
                     return signed_in, app_token
@@ -520,21 +525,27 @@ def _pairing(waiting: Any) -> Pairing:
 
 def _phones(record: dict[str, Any]) -> tuple[Phone, ...]:
     try:
-        listed = record['phones']
-        return tuple(
-            Phone(
-                str(_phone_number(phone['id'])),
-                str(phone['token_sha256']),
-                None if phone.get('paired') is None else datetime.fromisoformat(phone['paired']),
-                # A device that signed in before devices had an id and a name gets both here, the same every time.
-                device=str(phone.get('device') or f'dev_{str(phone["token_sha256"])[:8]}'),
-                name=str(phone.get('name') or 'iPhone'),
-                kind='mac' if phone.get('kind') == 'mac' else 'iphone',
-            )
-            for phone in listed
-        )
+        return tuple(_phone_from(phone) for phone in record['phones'])
     except (KeyError, TypeError, ValueError, AttributeError):
         raise ValueError('its phones cannot be read') from None
+
+
+def _phone_from(phone: dict[str, Any]) -> Phone:
+    name, kind = device_named(phone['name'], phone['kind'])
+    return Phone(
+        str(_phone_number(phone['id'])),
+        str(phone['token_sha256']),
+        None if phone.get('paired') is None else datetime.fromisoformat(phone['paired']),
+        device=_device_id(phone['device']),
+        name=name,
+        kind=kind,
+    )
+
+
+def _device_id(value: object) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError
+    return value
 
 
 def _phone_number(value: object) -> int:

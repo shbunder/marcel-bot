@@ -59,7 +59,16 @@ def data_dir(tmp_path: Path) -> Path:
             'id': 'ann',
             'name': 'Ann',
             'role': 'owner',
-            'phones': [{'id': '1', 'token_sha256': hash_token('ann-token'), 'paired': None}],
+            'phones': [
+                {
+                    'id': '1',
+                    'token_sha256': hash_token('ann-token'),
+                    'paired': None,
+                    'device': 'dev_ann1',
+                    'name': 'iPhone',
+                    'kind': 'iphone',
+                }
+            ],
             'assistant': {'name': 'Marcel', 'tone': 'plain', 'avatar': None},
         }
     ]

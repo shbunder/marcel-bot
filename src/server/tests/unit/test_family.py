@@ -735,12 +735,13 @@ def test_which_phone_sends_a_token_is_known(tmp_path: Path) -> None:
     'phones',
     [
         'not a list',
-        [{'id': '1'}],
-        [{'token_sha256': 'x'}],
-        [{'id': 'one', 'token_sha256': 'x'}],
-        [{'id': 1, 'token_sha256': 'x'}],
-        [{'id': '-1', 'token_sha256': 'x'}],
-        [{'id': '1', 'token_sha256': 'x', 'paired': 'yesterday'}],
+        [{**_phone(), 'id': 'one'}],
+        [{**_phone(), 'id': 1}],
+        [{**_phone(), 'id': '-1'}],
+        [{**_phone(), 'paired': 'yesterday'}],
+        [{**_phone(), 'kind': 'watch'}],
+        [{**_phone(), 'name': ''}],
+        [{**_phone(), 'device': 7}],
         ['x'],
     ],
 )
@@ -1082,10 +1083,15 @@ def test_a_record_without_its_assistant_or_its_phones_is_named(missing: str, why
     assert _refusal([record]) == f"family.json, member 1 ('ann'): {why}"
 
 
-def test_a_device_kept_without_an_id_or_a_name_gets_the_same_ones_every_time() -> None:
-    record = {**_record(), 'phones': [{'id': '1', 'token_sha256': hash_token('ann-token'), 'paired': None}]}
+@pytest.mark.parametrize('missing', ['device', 'name', 'kind', 'id', 'token_sha256'])
+def test_a_device_on_file_without_one_of_its_parts_is_named(missing: str) -> None:
+    phone = _phone()
+    del phone[missing]
 
-    [first], [again] = _load([record]), _load([record])
+    assert _refusal([{**_record(), 'phones': [phone]}]) == "family.json, member 1 ('ann'): its phones cannot be read"
 
-    assert first.phones == again.phones
-    assert first.phones == (Phone('1', hash_token('ann-token'), device=f'dev_{hash_token("ann-token")[:8]}'),)
+
+def test_a_device_on_file_with_an_empty_id_is_named() -> None:
+    record = {**_record(), 'phones': [{**_phone(), 'device': ''}]}
+
+    assert _refusal([record]) == "family.json, member 1 ('ann'): its phones cannot be read"
