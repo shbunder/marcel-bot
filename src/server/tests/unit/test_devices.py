@@ -22,7 +22,7 @@ from marcel_server.api import _NotesWhoAsked  # pyright: ignore[reportPrivateUsa
 from marcel_server.config import Settings
 from marcel_server.devices import MOST_WAITING, Seen, SignInRequests, as_typed
 from marcel_server.family import FamilyFile, hash_token
-from tests.support.app_driver import AppDriver, Clock, start_marcel
+from tests.support.app_driver import AN_IPHONE, AppDriver, Clock, start_marcel
 from tests.support.contract import example, form
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
@@ -500,6 +500,14 @@ def test_a_device_can_sign_itself_out(marcel: AppDriver) -> None:
 
     assert marcel.client.get('/devices', headers=ANN).status_code == 401
     assert len(devices(marcel, BEN)) == 1
+
+
+def test_a_link_given_out_for_one_more_device_still_works_after_a_device_signed_out(marcel: AppDriver) -> None:
+    code = marcel.family.another_phone('ann')
+
+    assert marcel.client.delete('/devices/dev_ann1', headers=ANN).status_code == 204
+
+    assert marcel.client.post('/pair', json={'code': code, 'device': AN_IPHONE}).status_code == 200
 
 
 def test_nobody_signs_out_a_device_that_is_not_theirs(marcel: AppDriver) -> None:

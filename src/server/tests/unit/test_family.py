@@ -1040,9 +1040,6 @@ def test_a_switch_for_the_web_that_is_not_yes_or_no_is_named() -> None:
     )
 
 
-# ---- a phone that disconnects itself (MAR-261) -------------------------------------------------------
-
-
 # ---- what a member's record must hold ----------------------------------------------------------------
 
 

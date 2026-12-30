@@ -130,10 +130,10 @@ MAIN_MODEL = 'scripted-main'
 SIDE_CHAT_MODEL = 'scripted-side-chat'
 JOB_MODEL = 'scripted-job'
 SIDEKICK_MODEL = 'scripted-sidekick'
+"""The names the stand-in model answers under, in the main conversation, in side chats and in jobs."""
 
 AN_IPHONE = {'name': 'iPhone', 'kind': 'iphone'}
 """What a new device says of itself when it pairs."""
-"""The names the stand-in model answers under, in the main conversation, in side chats and in jobs."""
 
 ADDRESS = 'https://marcel.test'
 """Where phones reach this Marcel, as the owner would set it."""
