@@ -58,8 +58,8 @@ What else holds:
 ## The link: what a device can do
 
 A signed-in device opens a WebSocket at `/devices/link`, with the same `Authorization` header as every request. Over it the **device is an MCP server and Marcel's server is the
-client**: each text frame is one JSON-RPC message of MCP. So a device names its tools itself, and a new kind of
-device needs no new contract. Which version of MCP they speak is settled by MCP's own `initialize`; neither side
+client**: each text frame is one JSON-RPC message of MCP. A new tool or a new kind of device is added to this page
+first. Which version of MCP they speak is settled by MCP's own `initialize`; neither side
 fixes one. The device opens the link again after 1, 2, 4 and at most 30 seconds. A device is `on` while its link
 is open.
 
@@ -77,7 +77,11 @@ is open.
   not answer either within 30 seconds, or sends what is not MCP, is closed with code `1002`; it may open again.
 - **Limits.** One message is at most 2 MB: a larger one closes the link with code `1009`, and the device may open
   it again. A call is answered within 60 seconds; after that the server stops waiting and sends MCP's
-  `notifications/cancelled`. The server sends a device at most 4 calls at one time.
+  `notifications/cancelled`; the device then stops the work and sends no result, and a result that comes too late
+  anyway is ignored. The server sends a device at most 4 calls at one time.
+- **The device keeps every result under 1 MB**: it gives fewer lines or entries than asked and sets `more` to
+  `true`. A line longer than 10,000 characters is cut there and ends in "…". The 2 MB above is only the server's
+  own guard.
 - **Only the tools below.** The server uses the tools this page names for the device's kind (`iphone` or `mac`)
   and ignores every other tool a device lists. `offers` in `GET /devices` names only those.
 - **One member.** A device is asked only on behalf of the member it is signed in for.
