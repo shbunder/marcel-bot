@@ -54,8 +54,8 @@ public actor DemoSettings: SettingsClient {
             throw refusal
         }
         guard var file = all[name] else { throw SettingsError.gone("") }
-        // not shown: the demo; the server's own sentence
         guard file.version == version else {
+            // not shown: the demo; the server's own sentence
             throw SettingsError.savedInBetween("Somebody saved these settings in between. Read them again.")
         }
         for (key, value) in changes {
