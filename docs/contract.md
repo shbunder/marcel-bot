@@ -179,8 +179,9 @@ A project belongs to the member who made it. Nobody else sees it: to anyone else
 A project is `{"id", "name", "goal", "sidekick", "folders": [{"device", "folder", "name", "on"}], "waiting": [{"id",
 "device", "what", "since"}]}`. Its id is `prj_` and eight characters, that of something that waits `wait_` and eight.
 
-- **Sizes.** `name` 1 to 60 characters, `goal` at most 2000, at most 10 folders in a project and 20 projects for a
-  member. A mistake answers `422` with `{"detail"}`.
+- **Sizes.** `name` 1 to 60 characters on one line: no line break and no other control sign. `goal` at most 2000,
+  and it may have several lines. At most 10 folders in a project and 20 projects for a member. A mistake answers
+  `422` with `{"detail"}`.
 - **Folders.** A folder names a device of the member that is a `mac`, else `422`. The server does not know which
   folders a Mac lends while it is off, so it does not check `folder`. `on` says whether that device's link is
   open. `PATCH` with `folders` replaces the whole list; what waited for a device that is no longer in it is dropped.

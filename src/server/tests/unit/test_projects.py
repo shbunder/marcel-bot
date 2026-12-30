@@ -258,6 +258,31 @@ def test_a_project_is_kept_in_the_members_own_folder_and_read_by_a_new_store(mar
     assert (marcel.conversations.members_dir / 'ann' / 'projects.json').stat().st_mode & 0o777 == 0o600
 
 
+@pytest.mark.parametrize('name', ['a\nb', 'a\r\nb', 'a\tb', 'a\x00b', 'a\x1bb', 'a\u2028b', 'a\u2029b', 'a\x85b'])
+def test_a_name_is_one_line_when_a_project_is_made_and_when_it_is_changed(marcel: AppDriver, name: str) -> None:
+    """It is one line in every list and in what the sidekick is told."""
+    made = new_project(marcel)
+
+    new = marcel.client.post('/projects', json=given(name=name), headers=ANN)
+    change = marcel.client.patch(f'/projects/{made}', json={'name': name}, headers=ANN)
+
+    for answer in (new, change):
+        assert (answer.status_code, answer.json()) == (422, {'detail': 'name is 1 to 60 characters on one line'})
+    listed = marcel.client.get('/projects', headers=ANN).json()['projects']
+    assert [one['name'] for one in listed] == [given()['name']]
+
+
+def test_a_line_break_around_a_name_is_taken_off_and_a_goal_keeps_its_lines(marcel: AppDriver) -> None:
+    made = new_project(marcel)
+
+    answer = marcel.client.patch(
+        f'/projects/{made}', json={'name': '\n Garden \n', 'goal': 'A path.\nA pond.'}, headers=ANN
+    )
+
+    assert answer.status_code == 200, answer.text
+    assert (answer.json()['name'], answer.json()['goal']) == ('Garden', 'A path.\nA pond.')
+
+
 @pytest.mark.parametrize(
     'changed',
     [

@@ -27,7 +27,7 @@ from marcel_server.words import Language, Said
 FILES = 'projects/'
 """What the file of a project is called in a request: this, and the project's id."""
 
-_NO_NAME = Said('"{key}" is 1 to {longest} characters.', '"{key}" is 1 tot {longest} tekens.')
+_NO_NAME = Said('"{key}" is 1 to {longest} characters on one line.', '"{key}" is 1 tot {longest} tekens op één regel.')
 _NO_GOAL = Said('"{key}" is at most {longest} characters.', '"{key}" is hoogstens {longest} tekens.')
 
 
@@ -37,7 +37,7 @@ class GoneError(LookupError):
 
 def _project_name(key: str, value: object) -> object:
     try:
-        return text_of({key: value}, key, longest=LONGEST_NAME)
+        return text_of({key: value}, key, longest=LONGEST_NAME, one_line=True)
     except ProjectRefusedError:
         raise WrongError(_NO_NAME.format(key=key, longest=LONGEST_NAME)) from None
 

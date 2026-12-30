@@ -44,10 +44,10 @@ _WHO = Said(
     'verander.',
 )
 _NOTHING_CONNECTED = Said(
-    'One thing to start with: tap my picture at the top and open Connections, and I can help with whatever '
-    'you connect there.',
-    'Om te beginnen: tik bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met alles wat je daar '
-    'verbindt.',
+    'One thing to start with: on your iPhone, tap my picture at the top and open Connections, and I can help with '
+    'whatever you connect there.',
+    'Om te beginnen: tik op je iPhone bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met alles '
+    'wat je daar verbindt.',
 )
 _CONNECTED = Said(
     '{connected} is connected already, so you can ask me about it right away.',

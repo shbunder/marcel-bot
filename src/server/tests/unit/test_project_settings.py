@@ -209,7 +209,10 @@ def test_null_puts_back_what_has_a_normal_value_and_is_a_mistake_for_a_name(marc
 @pytest.mark.parametrize(
     ('changes', 'says'),
     [
-        *(({'name': name}, (0, 'name', '"name" is 1 to 60 characters.')) for name in ('', '  ', 'x' * 61, 7, '\ud800')),
+        *(
+            ({'name': name}, (0, 'name', '"name" is 1 to 60 characters on one line.'))
+            for name in ('', '  ', 'x' * 61, 7, '\ud800', 'a\nb', 'a\r\nb', 'a\tb', 'a\x00b', 'a\u2028b', 'a\x85b')
+        ),
         *(
             ({'goal': goal}, (0, 'goal', '"goal" is at most 2000 characters.'))
             for goal in ('x' * 2001, 3, ['a'], '\ud800')
@@ -256,6 +259,15 @@ def test_the_goal_may_be_as_long_as_a_project_takes_and_a_name_too(marcel: AppDr
     changed(marcel, made, {'goal': 'g' * 2000, 'name': 'n' * 60, 'sidekick.name': 's' * 30})
 
     assert project(marcel, made)['goal'] == 'g' * 2000
+
+
+def test_a_goal_may_have_several_lines_and_a_name_an_emoji_made_of_several_signs(marcel: AppDriver) -> None:
+    made = new_project(marcel)
+    family = '\U0001f468\u200d\U0001f469\u200d\U0001f467 Garden'
+
+    changed(marcel, made, {'goal': 'A path.\nA pond.\n\tAnd a shed.', 'name': family})
+
+    assert (project(marcel, made)['name'], project(marcel, made)['goal']) == (family, 'A path.\nA pond.\n\tAnd a shed.')
 
 
 # MARK: The whole file as typed
