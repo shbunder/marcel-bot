@@ -8,19 +8,22 @@ import socket
 import threading
 import time
 from base64 import b64encode
-from collections.abc import Callable, Generator
+from collections.abc import AsyncIterator, Callable, Generator
 from concurrent.futures import Future
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
+import anyio
 import pytest
 import uvicorn
 from starlette.testclient import WebSocketDenialResponse, WebSocketTestSession
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from factory.install import _SERVE  # pyright: ignore[reportPrivateUsage]
 from marcel_server.family import hash_token
 from marcel_server.link import (
+    Device,
     DeviceOffError,
     LinkError,
     Links,
@@ -731,7 +734,13 @@ def served(marcel: AppDriver, ping_every: float = 20.0) -> Generator[str]:
     held = hold_a_port()
     server = uvicorn.Server(
         uvicorn.Config(
-            marcel.server, log_level='warning', lifespan='off', ws_ping_interval=ping_every, ws_ping_timeout=ping_every
+            marcel.server,
+            log_level='warning',
+            # What the server logs is heard by the test, as by the journal of an installed one.
+            log_config=None,
+            lifespan='off',
+            ws_ping_interval=ping_every,
+            ws_ping_timeout=ping_every,
         )
     )
     running = threading.Thread(target=server.run, kwargs={'sockets': [held]}, daemon=True)
@@ -768,6 +777,48 @@ def test_a_device_that_stops_answering_the_pings_is_off(marcel: AppDriver) -> No
             until(lambda: not links(marcel).on('dev_ann1'), within=10)
         finally:
             silent.close()
+
+
+def test_a_link_that_is_dropped_logs_no_error(marcel: AppDriver, caplog: pytest.LogCaptureFixture) -> None:
+    with served(marcel) as address:
+        dropped, answer = _handshake(address, 'ann-app-token')
+        assert answer.startswith(b'HTTP/1.1 101')
+        until(lambda: links(marcel).on('dev_ann1'))
+
+        # Gone without a goodbye, as a Mac that goes to sleep or loses its network: after it heard the server.
+        # What it heard may have come with the answer to the handshake.
+        assert answer.partition(b'\r\n\r\n')[2] or dropped.recv(4096)
+        dropped.close()
+        until(lambda: not links(marcel).on('dev_ann1'), within=10)
+
+    assert [record.getMessage() for record in caplog.records if record.levelname == 'ERROR'] == []
+
+
+class _GoneAtOnce:
+    """A WebSocket whose other side is gone when the server first writes to it, as starlette then has it."""
+
+    async def accept(self) -> None:
+        pass
+
+    async def iter_text(self) -> AsyncIterator[str]:
+        await anyio.sleep_forever()
+        yield ''
+
+    async def send_text(self, text: str) -> None:
+        raise WebSocketDisconnect(1006)
+
+    async def close(self, code: int) -> None:
+        raise WebSocketDisconnect(1006)
+
+
+def test_a_link_that_is_gone_before_the_server_wrote_to_it_is_closed_without_an_error(marcel: AppDriver) -> None:
+    portal = marcel.client.portal
+    assert portal is not None
+    device = Device('dev_gone', 'mac', 'ann', lambda: True)
+
+    portal.call(links(marcel).serve, cast(WebSocket, _GoneAtOnce()), device)
+
+    assert not links(marcel).on('dev_gone')
 
 
 def test_a_real_server_answers_an_unknown_token_with_401_and_opens_nothing(marcel: AppDriver) -> None:

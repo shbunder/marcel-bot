@@ -19,7 +19,7 @@ from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStre
 from mcp import ClientSession, MCPError
 from mcp.shared.message import SessionMessage
 from pydantic import BaseModel, ValidationError
-from starlette.websockets import WebSocket
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from marcel_server.devices import keep_closed
 from marcel_server.family import Kind
@@ -267,8 +267,8 @@ class Links:
         finally:
             if self._open.get(device.id) is link:
                 del self._open[device.id]
-            # The device may have closed it itself.
-            with suppress(RuntimeError):
+            # The device may have closed it itself, or be gone without a goodbye.
+            with suppress(RuntimeError, WebSocketDisconnect):
                 await websocket.close(link.code)
 
     async def call(self, member_id: str, device: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -404,5 +404,9 @@ async def _read(link: _Link, to_session: MemoryObjectSendStream[SessionMessage |
 
 
 async def _write(link: _Link, from_session: MemoryObjectReceiveStream[SessionMessage]) -> None:
-    async for message in from_session:
-        await link.websocket.send_text(message.message.model_dump_json(by_alias=True, exclude_unset=True))
+    try:
+        async for message in from_session:
+            await link.websocket.send_text(message.message.model_dump_json(by_alias=True, exclude_unset=True))
+    except WebSocketDisconnect:
+        # The device is gone without a goodbye: nothing more can be sent.
+        link.end(1000)
