@@ -25,6 +25,7 @@ from marcel_server.files import MEMBERS, clear_staged, memory_store
 from marcel_server.helper_tasks import HelpWithTasks
 from marcel_server.jobs import Jobs
 from marcel_server.no_key import key_missing_for
+from marcel_server.own_settings import OwnSettings
 from marcel_server.projects import Projects
 from marcel_server.proofs import Proofs
 from marcel_server.push import ApplePush, Push, PushAddresses
@@ -215,7 +216,8 @@ def assemble(
         ],
         kept=Kept(jobs=jobs, conversations=conversations, spending=spending),
     )
-    push = Push(PushAddresses(data / 'push.json'), apple_push(settings))
+    own = OwnSettings(data / MEMBERS, family, ZoneInfo(settings.timezone))
+    push = Push(PushAddresses(data / 'push.json'), apple_push(settings), own, family.now)
     drawings = AvatarDrawings.of(settings, data / MEMBERS, family.now, spending)
     sidekicks = Sidekicks.of(settings, Projects(data / MEMBERS, family.now), spending)
     backups = BackupWatch(
@@ -240,6 +242,7 @@ def assemble(
             devices_offers=data / DEVICES_OFFERS,
             sidekicks=sidekicks,
             drawings=drawings,
+            own=own,
         ),
         family=family,
         proofs=proofs,
