@@ -134,6 +134,37 @@ final class WindowSnapshotTests: XCTestCase {
                         })
     }
 
+    /// Making a project: the form in the middle, with its sidekick ready and this Mac's lent folders to tick.
+    func testMakingAProject() async throws {
+        let phone = await signedIn(projects: true)
+        let member = try XCTUnwrap(phone.member)
+        await member.projects.reload()
+        let places = member.projects.projects.map { Place(id: $0.id, name: $0.name, avatar: $0.sidekick.assistant.look) }
+        let window = model()
+        Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "NewProject",
+                        size: CGSize(width: 1180, height: 1100), before: {
+                            window.signedIn = true
+                            window.show(places)
+                            window.startProject()
+                        })
+    }
+
+    func testANewProjectStartsWithAnAnimalNoOtherBotOfTheMemberHasAndThisMacsFolders() async throws {
+        let phone = await signedIn(projects: true)
+        let member = try XCTUnwrap(phone.member)
+        await member.projects.reload()
+        let form = try XCTUnwrap(MarcelWindow.newProject(for: member))
+        XCTAssertFalse(["frog", "owl"].contains(form.avatar.code), "the garden has the frog and the taxes the owl")
+        XCTAssertFalse(form.sidekickName.isEmpty)
+        XCTAssertNil(MarcelWindow.newProject(for: nil))
+
+        let lent = [LentFolderStore.Lent(id: "fld_a", name: "Garden plans", path: "/Users/sam/Documents/Garden plans", isThere: true),
+                    LentFolderStore.Lent(id: "fld_b", name: "Photos 2025", path: "/Volumes/Backup/Photos 2025", isThere: false)]
+        XCTAssertEqual(NewProjectPage.folders(lent, home: "/Users/sam"),
+                       [NewProjectModel.Folder(id: "fld_a", name: "Garden plans", place: "~/Documents/Garden plans")],
+                       "a folder that cannot be found now is not offered")
+    }
+
     func testAProjectsPageSaysWhichMacAFolderIsOnAndWhatWaits() {
         let folder = ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: false)
         let devices = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac")]

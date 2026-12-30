@@ -17,14 +17,31 @@ struct Strip: View {
                 Button { model.choose(place.id) } label: {
                     AvatarStillView(look: place.avatar, box: WindowLook.stripAvatar)
                         .frame(width: 52, height: 52)
-                        .background(place.id == model.chosen ? WindowLook.sheet(scheme) : .clear)
+                        .background(place.id == model.chosen && !model.making ? WindowLook.sheet(scheme) : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: WindowLook.corner, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(place.name)
-                .accessibilityAddTraits(place.id == model.chosen ? .isSelected : [])
+                .accessibilityAddTraits(place.id == model.chosen && !model.making ? .isSelected : [])
                 .help(place.name)
+            }
+            // A new project: only where one can be made, so it never does nothing.
+            if model.signedIn {
+                let title = Page.newProject.title
+                Button { model.startProject() } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(WindowLook.quiet(scheme))
+                        .frame(width: 52, height: 52)
+                        .background(model.making ? WindowLook.sheet(scheme) : .clear)
+                        .clipShape(RoundedRectangle(cornerRadius: WindowLook.corner, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(model.making ? .isSelected : [])
+                .help(title)
             }
             Spacer(minLength: 0)
         }

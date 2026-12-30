@@ -19,6 +19,8 @@ public struct MarcelWindow: View {
 
     /// The sign-in with a code, kept while this Mac is not signed in.
     @State private var newDevice: NewDeviceModel?
+    /// A project the member is making, kept until it is made: going elsewhere and coming back loses nothing typed.
+    @State private var newProject: NewProjectModel?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
 
@@ -53,7 +55,7 @@ public struct MarcelWindow: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            Strip(model: model, marcel: place)
+            Strip(model: model, marcel: marcel)
                 // Under the window's three round buttons.
                 .padding(.top, WindowLook.bar - WindowLook.gap)
             VStack(spacing: 0) {
@@ -62,7 +64,8 @@ public struct MarcelWindow: View {
                     if model.showsList { PlaceList(model: model, place: place).padding(.trailing, -WindowLook.gap) }
                     middle.onSheet(scheme)
                     if model.showsTalk {
-                        TalkPanel(place: place, member: phone.member, project: project, aboutIsOpen: model.page == .about)
+                        TalkPanel(place: place, member: phone.member, project: project, aboutIsOpen: model.page == .about,
+                                  making: model.making ? newProject : nil)
                             .onSheet(scheme)
                     }
                 }
@@ -87,6 +90,12 @@ public struct MarcelWindow: View {
         #if DEBUG
         .onChange(of: newDevice?.step) { _, step in TryOut.say(step) }
         #endif
+        // The plus of the strip: a form for a new project, the same one until it is made.
+        .onChange(of: model.making, initial: true) { _, making in
+            if making, newProject == nil { newProject = Self.newProject(for: phone.member) }
+        }
+        // Signed out: what was typed for a project is not kept for whoever signs in next.
+        .onChange(of: phone.member == nil) { _, out in if out { newProject = nil } }
         // Each project is a place in the strip. The names of the Macs come with the devices.
         .onChange(of: projectPlaces, initial: true) { _, places in model.show(places) }
         .task(id: phone.member?.backend.address) {
@@ -107,6 +116,16 @@ public struct MarcelWindow: View {
         .onChange(of: scenePhase) { _, now in phone.scene(now) }
     }
 
+    /// A new project for this member: its sidekick starts with an animal that neither their Marcel nor another of
+    /// their sidekicks has, and talks as their Marcel does. Nil when this Mac is not signed in.
+    static func newProject(for member: MemberModel?) -> NewProjectModel? {
+        guard let member else { return nil }
+        // This Mac as the server knows it: from its sign-in, or else from the list of devices.
+        let mac = member.backend.device ?? member.devices.devices?.first(where: \.thisOne)?.id ?? ""
+        let taken = [member.chat.assistant.avatar].compactMap(\.self) + member.projects.projects.map(\.sidekick.avatar)
+        return NewProjectModel(projects: member.projects, mac: mac, tone: member.chat.assistant.tone, taken: taken)
+    }
+
     /// The chosen project, as it is now; nil when Marcel is chosen.
     private var project: Project? {
         model.showsAProject ? phone.member?.projects.project(model.chosen) : nil
@@ -121,8 +140,18 @@ public struct MarcelWindow: View {
 
     /// The chosen place, with the look the member gave their Marcel.
     private var place: Place {
-        var place = model.place
-        if let member = phone.member, place.id == Place.marcel(name: "").id {
+        // A project being made is a place of its own, with the animal chosen for its sidekick so far.
+        if model.making {
+            return Place(id: "new", name: Page.newProject.title, avatar: newProject?.avatar ?? .standIn) // not shown: an id
+        }
+        return model.place.id == marcel.id ? marcel : model.place
+    }
+
+    /// Marcel's own place, with the name and the look the member gave their Marcel: in the strip whichever place is
+    /// chosen.
+    private var marcel: Place {
+        var place = model.places[0]
+        if let member = phone.member {
             place.name = member.chat.assistantName
             place.avatar = phone.avatar
         }
@@ -137,6 +166,14 @@ public struct MarcelWindow: View {
             case .about:
                 if let member = phone.member, let project {
                     ProjectPage(project: project, projects: member.projects, devices: member.devices.devices)
+                }
+            case .newProject:
+                if let newProject {
+                    NewProjectPage(form: newProject, lending: lending) { project in
+                        self.newProject = nil
+                        model.made(Place(id: project.id, name: project.name, avatar: project.sidekick.assistant.look),
+                                   among: projectPlaces)
+                    }
                 }
             case .devices:
                 if let member = phone.member { DevicesPage(devices: member.devices, model: model) }

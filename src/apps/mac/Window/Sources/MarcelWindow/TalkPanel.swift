@@ -13,11 +13,15 @@ struct TalkPanel: View {
     var project: Project?
     /// Whether the project's own page is open in the middle: its folders and what waits stand there then.
     var aboutIsOpen = false
+    /// A project that is being made: its sidekick shows already, and the talk starts once it is made.
+    var making: NewProjectModel?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
-            if let member, let project {
+            if let making {
+                notYet(making)
+            } else if let member, let project {
                 ProjectTalk(project: project, projects: member.projects, devices: member.devices.devices,
                             showsNotes: !aboutIsOpen)
                     .padding(.top, 12)
@@ -35,6 +39,22 @@ struct TalkPanel: View {
         }
         .frame(width: WindowLook.talk)
         .frame(maxHeight: .infinity)
+    }
+
+    private func notYet(_ making: NewProjectModel) -> some View {
+        VStack(spacing: 0) {
+            LivingAvatarView(look: making.avatar, state: .idle, box: 96, name: making.sidekickName)
+                .padding(.top, 12)
+            Spacer(minLength: 0)
+            Text("The talk with \(making.sidekickName) starts once the project is made.", bundle: .module)
+                .font(.body)
+                .foregroundStyle(WindowLook.quiet(scheme))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+            Spacer(minLength: 0)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var notSignedIn: some View {

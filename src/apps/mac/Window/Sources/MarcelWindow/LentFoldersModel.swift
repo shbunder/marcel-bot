@@ -95,13 +95,19 @@ public final class LentFoldersModel {
 
     private func reallyLend(_ chosen: URL) {
         do {
-            try store.lend(chosen)
+            justLent = try store.lend(chosen).id
             problem = nil
         } catch {
             problem = ((error as? LendRefused) ?? .notAllowed).sentence
         }
         show()
     }
+
+    /// The folder that was lent last, for whoever asked for it: the page that makes a project ticks it.
+    public private(set) var justLent: String?
+
+    /// That folder was taken note of.
+    public func tookNote() { justLent = nil }
 
     /// The system's folder window gave no folder, and not because the member closed it.
     public func couldNotChoose() {

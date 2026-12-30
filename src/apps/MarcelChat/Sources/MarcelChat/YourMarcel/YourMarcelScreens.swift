@@ -474,14 +474,24 @@ struct AvatarChoice: View {
     static let box: CGFloat = 56
 
     var body: some View {
+        AvatarGrid(chosen: model.avatar) { model.choose($0) }
+    }
+}
+
+/// The same grid for whoever chooses an animal: the member for their Marcel, or for a project's sidekick.
+struct AvatarGrid: View {
+    var chosen: AvatarLook
+    var choose: (AvatarLook) -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             ForEach(YourMarcelModel.avatarRows, id: \.name) { row in
                 VStack(alignment: .leading, spacing: 8) {
                     GroupLabel(text: row.name)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.box + 4), spacing: 6, alignment: .leading)],
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: AvatarChoice.box + 4), spacing: 6, alignment: .leading)],
                               alignment: .leading, spacing: 10) {
                         ForEach(row.looks, id: \.self) { look in
-                            AvatarCell(look: look, isOn: look == model.avatar) { model.choose(look) }
+                            AvatarCell(look: look, isOn: look == chosen) { choose(look) }
                         }
                     }
                 }

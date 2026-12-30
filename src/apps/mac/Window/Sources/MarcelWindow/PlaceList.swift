@@ -19,7 +19,8 @@ struct PlaceList: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 8)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(model.pages) { page in
+            // A project being made has its name on top and no line under it yet: the form is all there is.
+            ForEach(model.making ? [] : model.pages) { page in
                 Button { model.open(page) } label: {
                     Text(page.title)
                         .font(.body)
