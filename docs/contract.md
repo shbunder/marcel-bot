@@ -245,6 +245,23 @@ The settings of `mine`:
 - Within `quiet_hours` a notification still comes, without sound; one that asks the member something too. The times
   are in the family's time zone. `"off"`: always with sound.
 
+The settings of `projects/{id}`, one file for each project of the member:
+
+| Key | Kind | Value | Normal |
+|---|---|---|---|
+| `name` | `text` | As `PATCH /projects/{id}` takes it | None |
+| `goal` | `text` | As `PATCH /projects/{id}` takes it | `""` |
+| `sidekick.name` | `text` | As `PATCH /projects/{id}` takes it | None |
+| `sidekick.tone` | `choice` | `plain`, `warm` or `playful` | `plain` |
+| `sidekick.model` | `choice` | See "Which AI" | `auto` |
+
+- A setting without a normal value: `normal` is the `value`, `changed` is false, and `null` for it, or leaving it out
+  of typed text, is a mistake: a project and a sidekick need a name.
+- `GET /settings` names a file for each project the member has, in the order of `GET /projects`. The file of a project
+  that is gone, or is somebody else's: `404`.
+- A change through `PATCH /projects/{id}` makes the `version` of the file one higher too, and a change of the file is
+  told on the stream as any change of the project.
+
 | Request | Answer |
 |---|---|
 | `GET /settings` | `{"files": ["mine", "family", "projects/prj_garden"]}`, those this member may change |

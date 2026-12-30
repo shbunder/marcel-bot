@@ -1,0 +1,71 @@
+{
+  "version": 2,
+  "text": "{\n  // What the project is called\n  \"name\": \"Garden\",\n\n  // What the project is for\n  \"goal\": \"A new terrace before summer\",\n\n  \"sidekick\": {\n    // What the sidekick of this project is called\n    \"name\": \"Moss\",\n\n    // How the sidekick talks to you: plain, warm or playful\n    \"tone\": \"warm\",\n\n    // Which AI the sidekick uses: auto, quick, normal, deep, or an exact model\n    \"model\": \"auto\"\n  }\n}\n",
+  "settings": [
+    {
+      "key": "name",
+      "says": "What the project is called",
+      "value": "Garden",
+      "normal": "Garden",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
+      "risks": [],
+      "fixed": false
+    },
+    {
+      "key": "goal",
+      "says": "What the project is for",
+      "value": "A new terrace before summer",
+      "normal": "",
+      "changed": true,
+      "kind": "text",
+      "choices": null,
+      "risks": [],
+      "fixed": false
+    },
+    {
+      "key": "sidekick.name",
+      "says": "What the sidekick of this project is called",
+      "value": "Moss",
+      "normal": "Moss",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
+      "risks": [],
+      "fixed": false
+    },
+    {
+      "key": "sidekick.tone",
+      "says": "How the sidekick talks to you: plain, warm or playful",
+      "value": "warm",
+      "normal": "plain",
+      "changed": true,
+      "kind": "choice",
+      "choices": [
+        "plain",
+        "warm",
+        "playful"
+      ],
+      "risks": [],
+      "fixed": false
+    },
+    {
+      "key": "sidekick.model",
+      "says": "Which AI the sidekick uses: auto, quick, normal, deep, or an exact model",
+      "value": "auto",
+      "normal": "auto",
+      "changed": false,
+      "kind": "choice",
+      "choices": [
+        "auto",
+        "quick",
+        "normal"
+      ],
+      "risks": [
+        "money"
+      ],
+      "fixed": false
+    }
+  ]
+}
