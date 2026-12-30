@@ -19,7 +19,7 @@ PIECES = LARGEST_BODY // len(PIECE) * 3
 """Three times what is allowed: a body read whole is told from one refused on the way."""
 
 ANN = 'Bearer ann-app-token'
-TAKES_NO_BODY = {'/side-chats', '/assistant/introduction', '/agent/stop'}
+TAKES_NO_BODY = {'/side-chats', '/assistant/introduction', '/agent/stop', '/projects/{project_id}/agent/stop'}
 """Asked for with POST, but it reads nothing of what is sent along."""
 
 SMALL_FORMS = {'/device_authorization', '/token'}
@@ -82,6 +82,16 @@ def send(marcel: AppDriver, method: str, path: str, *, token: str | None = ANN, 
     return answer
 
 
+def a_project(marcel: AppDriver) -> str:
+    made = marcel.client.post(
+        '/projects',
+        json={'name': 'Garden', 'goal': '', 'sidekick': {'name': 'Moss', 'avatar': 'frog', 'tone': 'warm'}},
+        headers={'Authorization': ANN},
+    )
+    assert made.status_code == 201, made.text
+    return made.json()['id']
+
+
 def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
     """Every address that takes a body, from the app itself, so that a new one is tried too."""
     names = {
@@ -90,6 +100,7 @@ def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
         'listed': 'keys',
         'entry': '1f0c9a2b7d3e',
         'user_code': 'WDJB-MJHT',
+        'project_id': a_project(marcel),
     }
     found = [
         (str(method).upper(), str(path).format(**names))
@@ -98,6 +109,7 @@ def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
         if method in {'post', 'put', 'patch'} and path not in TAKES_NO_BODY
     ]
     known = {'/pair', '/agent', '/assistant', '/push', '/connections/vault/sign-in', '/token', '/device_authorization'}
+    known |= {'/projects'}
     assert known <= {path for _, path in found}
     return found
 

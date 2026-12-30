@@ -20,17 +20,24 @@ from marcel_server.at_the_limit import broken_off, unfinished
 
 
 async def keep_what_was_written(
-    store: ConversationStore, member_id: str, stopped: RunCancelled, *, hung: bool = False
+    store: ConversationStore,
+    member_id: str,
+    stopped: RunCancelled,
+    *,
+    hung: bool = False,
+    project: str | None = None,
 ) -> list[ToolCallPart]:
-    """Adds what the stopped turn wrote to the end of the member's conversation. `hung`: the turn ran out of time, and
-    each step still under way is kept as broken off, not finished (MAR-226). Returns those steps."""
+    """Adds what the stopped turn wrote to the end of the member's conversation, or of their `project`'s. `hung`: the
+    turn ran out of time, and each step still under way is kept as broken off, not finished (MAR-226). Returns those
+    steps."""
     # What the turn brought: everything before it is the conversation as it was, which may have been trimmed for the
     # model, so it is not saved from here.
     written = [message for message in stopped.all_messages() if message.run_id == stopped.run_id]
     steps = unfinished(written) if hung else []
     if steps:
         written.append(broken_off(steps, stopped.run_id))
-    conversation = await store.load(member_id, scope=member_id) or Conversation(conversation_id=member_id)
+    kept_as = project or member_id
+    conversation = await store.load(kept_as, scope=member_id) or Conversation(conversation_id=kept_as)
     conversation.messages += _without_what_is_kept(written, conversation.messages)
     await store.save(conversation, scope=member_id)
     return steps

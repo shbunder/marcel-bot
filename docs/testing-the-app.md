@@ -268,3 +268,15 @@ The token is the one a device got when it signed in (`token` from `POST /pair`, 
 and `--kind` must be the kind that device signed in as. A `mac` lends each `--folder`, read only; an `iphone` gives a
 made-up place. It says when the link opens and closes, opens it again as an app does, and stops when the device is
 signed out. `GET /devices` then shows the device `on` with what it offers.
+
+A folder it lends has the id `fld_` and the folder's name in small letters, with `_` for a space: `~/Garden plans`
+is `fld_garden_plans`. With that a project can be tried without an app:
+
+```sh
+curl -s -X POST http://127.0.0.1:7466/projects -H "Authorization: Bearer <app token>" -H 'Content-Type: application/json' \
+    -d '{"name": "Garden", "goal": "", "sidekick": {"name": "Moss", "avatar": "frog", "tone": "warm", "model": "auto"},
+         "folders": [{"device": "<the Mac'"'"'s id from GET /devices>", "folder": "fld_garden_plans", "name": "Garden plans"}]}'
+```
+
+`GET /projects` shows the folder `on` while the stand-in runs. Stop the stand-in, and what the sidekick could not
+read shows under `waiting`; start it again, and the answer is added to `GET /projects/<id>/conversation`.

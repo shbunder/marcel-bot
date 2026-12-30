@@ -109,7 +109,9 @@ The avatar of Marcel and of every sidekick is one of two things, wherever this p
 
 - **a ready-made one**: its name as a string, such as `"frog"`;
 - **one of your own**: its recipe, an object in AvatarKit's recipe format. Its `name` is `own-` and an id the server gives,
-  so it is never taken for a ready-made one or for another of your own.
+  so it is never taken for a ready-made one or for another of your own. The server takes a recipe that is a JSON
+  object of at most 20 kB whose `name` is `own-` and 1 to 40 small letters or digits. Its lists and objects are at most
+  32 deep, and it holds no number that JSON cannot write, such as `NaN`. Any other recipe is refused with `422`.
 
 A member describes an avatar in words, and the AI writes the recipe. **The app checks and draws it**, with the same rules
 as the ready-made ones; the server only checks that it is well formed and at most 20 kB. The member sees only drawings
@@ -126,21 +128,56 @@ The member gets up to three drawings to choose from: three times `POST /avatar-d
 
 ## Projects
 
+A project belongs to the member who made it. Nobody else sees it: to anyone else it answers `404`.
+
 | Request | Answer |
 |---|---|
 | `GET /projects` | `{"projects": [project]}` |
 | `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `avatar`, `tone`, `model`), `folders` (`[{"device", "folder", "name"}]`). `201` with the project |
-| `GET`, `PATCH`, `DELETE /projects/{id}` | One project; `PATCH` takes any of those fields |
-| `POST /projects/{id}/agent`, `GET /projects/{id}/agent`, `GET /projects/{id}/conversation`, `POST /projects/{id}/agent/stop` | The talk with the sidekick, in the same form as the main conversation |
+| `GET`, `PATCH`, `DELETE /projects/{id}` | One project; `PATCH` takes any of those fields. `DELETE` also deletes its conversation and what waits: `204` |
+| `POST /projects/{id}/agent`, `GET /projects/{id}/agent`, `POST /projects/{id}/agent/stop` | The talk with the sidekick, in the same form as the main conversation |
+| `GET /projects/{id}/conversation` | `{"messages", "times", "running", "number"}`, the first three as in the main conversation. With `after=<number>`: only the messages that came after that number, and `"fits": true`; `"fits": false` with no messages when the app's copy is not the server's, and the app then asks again without `after` |
 | `DELETE /projects/{id}/waiting/{waiting}` | Takes away one thing that waits. `204` |
 
 A project is `{"id", "name", "goal", "sidekick", "folders": [{"device", "folder", "name", "on"}], "waiting": [{"id",
-"device", "what", "since"}]}`. The sidekick reads only the folders of its own project. It does not get the member's
-memory, mail or main conversation.
+"device", "what", "since"}]}`. Its id is `prj_` and eight characters, that of something that waits `wait_` and eight.
 
-**When the device is off** the sidekick still answers. What needs the folder is kept in `waiting`, with `what` in one
-sentence. Once the device's link is open again the server does that work and adds the answer to the project's
-conversation, once. Everything open for longer than 7 days is dropped, and the conversation says so.
+- **Sizes.** `name` 1 to 60 characters, `goal` at most 2000, at most 10 folders in a project and 20 projects for a
+  member. A mistake answers `422` with `{"detail"}`.
+- **Folders.** A folder names a device of the member that is a `mac`, else `422`. The server does not know which
+  folders a Mac lends while it is off, so it does not check `folder`. `on` says whether that device's link is
+  open. `PATCH` with `folders` replaces the whole list; what waited for a device that is no longer in it is dropped.
+- **A Mac that is signed out** never comes back under the same id. However it was signed out, its folders are taken
+  out of the member's projects, and what waited for it is dropped, with one line in the conversation for each.
+- **The sidekick** reads only the folders of its own project, with `list_files`, `read_file` and `search_files`.
+  It does not get the member's memory, mail, files on the server, the web, jobs or main conversation. What it
+  spends counts in the member's daily limit.
+- **Its model.** `model` is kept as given. Until the family's AI accounts exist (see "Which AI"), every sidekick
+  runs on the server's one model.
+- **Not for a project in the first version:** side chats, photos and files in a message, and a notification when
+  an answer ends unseen. A message with a photo or a file answers `422` with one sentence.
+- **Showing it.** An app asks for a project's conversation only while it shows it: the server takes a device that
+  was given an answer as one that showed it.
+
+**When the device is off** the sidekick still answers. What needs the folder is kept in `waiting`, with `what` in
+one sentence: the sidekick's own words for it, or, when it gave none, the member's message, cut to 200 characters.
+At most 10 things wait in a project. After the member's stop the server keeps nothing itself; what the sidekick
+kept before the stop stays. Once the device's link is open again the server does that work and adds the
+answer to the project's conversation, once. When a device goes off during that work, it waits again, for the
+device that was off, with the same `since`. It is tried three times at most. After the third, or when the work
+fails for another reason, one line in the conversation says so and it waits no longer. While the member is at
+their daily limit the work keeps waiting, and is done once they can spend again; that is no try. Everything open for longer than 7 days is dropped, and the conversation says so. When waiting work was
+done, the member's devices get a notification, but not a device that is showing that conversation.
+
+**Hearing of changes.** `GET /conversation/changes`, the one stream a device keeps open, also tells of projects,
+with an event of its own: `event: project_changed` with `{"project": "<id>", "number": <the newest number of its
+conversation>}`. It comes once for each project when the stream opens, and again whenever its number moves or
+something else of the project changes that an app shows: a folder going on or off, something added to or taken
+from `waiting`, and the project being changed or deleted, also from another device. The app then asks
+`GET /projects/{id}`, and `GET /projects/{id}/conversation` with `after`; a `404` means the project is gone. For a
+project that is gone `number` is the last one told. Nothing is kept of a project that was deleted while a device had no
+stream open: each time the stream opens the app also asks `GET /projects`, and a project that is not in that list
+is gone. `event: changed` is about the main conversation only, as before.
 
 ## Settings
 
@@ -150,7 +187,7 @@ Every setting has one home:
 |---|---|---|
 | The device itself | The folders it lends, how its window is laid out | The member, on that device. The server does not know them |
 | `mine` | Look, language, quiet hours, Marcel's name, avatar, tone and model | The member. The same on every device |
-| `projects/{id}` | Goal, sidekick, folders, the sidekick's model | The members of the project |
+| `projects/{id}` | Goal, sidekick, folders, the sidekick's model | The member the project belongs to |
 | `family` | AI accounts, what each level means, limits, who may do what | Parents and the owner |
 
 The port and the folders of the server are in `src/editions/`, not here.

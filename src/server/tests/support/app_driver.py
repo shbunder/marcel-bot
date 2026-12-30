@@ -39,8 +39,10 @@ from marcel_server.conversations import MemberConversations
 from marcel_server.family import FamilyFile, Member, Phone, hash_token
 from marcel_server.jobs import Jobs
 from marcel_server.members import pairing_link
+from marcel_server.projects import Projects
 from marcel_server.proofs import Proofs
 from marcel_server.push import Outcome, Push, PushAddress, PushAddresses
+from marcel_server.sidekick import Sidekicks
 from marcel_server.summaries import writes_its_own
 from marcel_server.turns import Turn
 
@@ -127,6 +129,7 @@ def _said(part: UserPromptPart) -> str | None:
 MAIN_MODEL = 'scripted-main'
 SIDE_CHAT_MODEL = 'scripted-side-chat'
 JOB_MODEL = 'scripted-job'
+SIDEKICK_MODEL = 'scripted-sidekick'
 """The names the stand-in model answers under, in the main conversation, in side chats and in jobs."""
 
 ADDRESS = 'https://marcel.test'
@@ -200,6 +203,7 @@ class AppDriver:
     # The members' jobs (JOB-1), on the test's clock.
     jobs: Jobs
     patience: Patience
+    sidekicks: Sidekicks
     # How long the server waits for the app's word that a reply was shown (`SEEN_WITHIN`).
     seen_within: float = SEEN_WITHIN
 
@@ -539,6 +543,9 @@ def start_marcel(
     side_chat_model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDE_CHAT_MODEL)
     job_model = FunctionModel(model.answer, stream_function=model.reply, model_name=JOB_MODEL)
     apple = StandInApple()
+    # Every sidekick is the same scripted stand-in, under a name of its own.
+    sidekicks = Sidekicks.of(settings, Projects(members, clock), spending)
+    sidekicks.agent.model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDEKICK_MODEL)
     app = create_app(
         answering=Answering(
             agent,
@@ -555,6 +562,9 @@ def start_marcel(
             public_url=settings.public_url,
             devices_seen=family.path.with_name('devices-seen.json'),
             devices_offers=family.path.with_name('devices-offers.json'),
+            sidekicks=sidekicks,
+            # A test looks itself, with `server.state.project_runs.look()`.
+            look_at_projects_every=None,
             cut_off_shown_within=CUT_OFF_SHOWN_WITHIN,
             # A test looks itself, with `look_at_the_cut_offs`.
             look_at_cut_offs_every=None,
@@ -585,6 +595,7 @@ def start_marcel(
             jobs=jobs,
             patience=patience,
             seen_within=seen_within,
+            sidekicks=sidekicks,
         )
 
 

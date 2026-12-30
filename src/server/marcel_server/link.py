@@ -228,11 +228,18 @@ class Links:
     def __init__(self, kept: Path) -> None:
         self._kept = kept
         self.timing = Timing()
+        # Told when a device's link is ready to be asked: after its tools were read.
+        self.when_on: Callable[[Device], None] = lambda device: None
         self._open: dict[str, _Link] = {}
         self._offers: dict[str, list[str]] = json.loads(kept.read_text()) if kept.exists() else {}
 
     def on(self, device: str) -> bool:
         return device in self._open
+
+    def ready(self, device: str) -> bool:
+        """Whether the device can be asked now: its link is open and its tools were read."""
+        link = self._open.get(device)
+        return link is not None and link.session is not None
 
     def offers(self, device: str) -> list[str]:
         """The names of the tools of the device's last list, sorted: only those the contract names for its kind."""
@@ -360,6 +367,7 @@ class Links:
                     # results against.
                     self._offered(link.device, await session.send_request(mcp_types.ListToolsRequest(), _Listed))
                     link.session = session
+                    self.when_on(link.device)
                     await link.tools_changed.wait()
             except Exception as wrong:  # whatever a device sends closes its link
                 _log.warning('The device %s does not speak MCP: %s', link.device.id, str(wrong)[:200])

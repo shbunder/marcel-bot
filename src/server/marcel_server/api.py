@@ -3,7 +3,7 @@
 import asyncio
 import json
 import os
-from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
+from collections.abc import AsyncGenerator, AsyncIterable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -11,7 +11,7 @@ from typing import Annotated, Any, NotRequired, TypedDict
 from urllib.parse import parse_qs
 
 from ag_ui.core import AssistantMessage, RunAgentInput, TextInputContent, ToolMessage, UserMessage
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints
 from pydantic_ai import CancellationToken, UsageLimits
@@ -45,18 +45,22 @@ from marcel_server.cut_off import SHOWN_WITHIN, CutOffTurns
 from marcel_server.cut_off import Said as Typed
 from marcel_server.devices import INTERVAL, LASTS, Approved, Seen, SignInRequests, TooManyWaitError, WrongCodes
 from marcel_server.errors import PlainAdapter, TookTooLongError, questions_answered, questions_said_yes
-from marcel_server.family import FamilyFile, Kind, Member, Phone, device_named, hash_token
+from marcel_server.family import FamilyFile, Kind, Member, Phone, avatar_shown, device_named, hash_token
 from marcel_server.files import folder_of
 from marcel_server.introduction import introduce, words
 from marcel_server.job_runs import JobRuns, owes_an_answer, running_every
 from marcel_server.jobs import Jobs, Outcome, UnreadableJobsError
 from marcel_server.link import Device, Links
 from marcel_server.live import Live
+from marcel_server.project_runs import ProjectRuns, ProjectStates
+from marcel_server.projects import Project, ProjectRefusedError, macs_of
+from marcel_server.projects import shown as project_shown
 from marcel_server.proofs import Proofs
 from marcel_server.push import ANSWERED, GO_ON, Push, PushAddress, PushAddresses
 from marcel_server.questions import Card, asked_in
 from marcel_server.sent_before import CannotKeepError, SentBefore
 from marcel_server.side_chats import LONGEST_NOTE, SideChats, WaitingForAnAnswerError
+from marcel_server.sidekick import Met, Sidekicks, deps_for
 from marcel_server.stopped import keep_what_was_written
 from marcel_server.task_watch import LOOK_EVERY, TaskWatch
 from marcel_server.turns import SEEN_WITHIN, Turns, Unheard, cannot_be_stopped
@@ -110,8 +114,8 @@ class _SignInAnswer(BaseModel):
 class _AssistantShown(TypedDict):
     name: str
     tone: str
-    # The app's code for the avatar; None until the member has picked one.
-    avatar: str | None
+    # The avatar's name, or the recipe of one of the member's own; None until the member has picked one.
+    avatar: str | dict[str, Any] | None
 
 
 class _AssistantChange(BaseModel):
@@ -119,7 +123,7 @@ class _AssistantChange(BaseModel):
 
     name: str | None = None
     tone: str | None = None
-    avatar: str | None = None
+    avatar: str | dict[str, Any] | None = None
 
 
 class _Latest(TypedDict):
@@ -142,7 +146,7 @@ class _ConversationSoFar(history.SoFar):
 
 def _assistant(member: Member) -> _AssistantShown:
     assistant = member.assistant
-    return {'name': assistant.name, 'tone': assistant.tone, 'avatar': assistant.avatar}
+    return {'name': assistant.name, 'tone': assistant.tone, 'avatar': avatar_shown(assistant.avatar)}
 
 
 @dataclass(frozen=True)
@@ -182,6 +186,10 @@ class Answering:
     # offered over its link.
     devices_seen: Path | None = field(default=None, kw_only=True)
     devices_offers: Path = field(kw_only=True)
+    # The members' projects and their sidekick, and how often the work that waits for a device is looked at; None:
+    # not on its own.
+    sidekicks: Sidekicks = field(kw_only=True)
+    look_at_projects_every: float | None = field(default=60.0, kw_only=True)
 
 
 def create_app(
@@ -230,7 +238,9 @@ def create_app(
     )
 
     # The phones' open connections (MAR-164). Ended when the server stops, so the stop does not wait for them.
-    live = Live(conversations, family)
+    links = Links(answering.devices_offers)
+    project_runs = _project_runs(answering, family, conversations, cut_off, links)
+    live = Live(conversations, family, projects=ProjectStates(project_runs.projects, conversations, links.on))
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
@@ -247,6 +257,7 @@ def create_app(
                 watching(answering.backups),
                 watching(tasks, answering.look_at_tasks_every, at="the connection services' tasks"),
                 watching(cut_off, answering.look_at_cut_offs_every, at='the turns that were cut off'),
+                watching(project_runs, answering.look_at_projects_every, at='what waits in the projects'),
             ):
                 yield
         live.close()
@@ -257,7 +268,7 @@ def create_app(
     app.add_exception_handler(_OAuthError, _in_oauths_words)
     app.add_middleware(_SignInBeforeBody, family=family)
     app.include_router(_without_a_token(family, proofs, answering.get_the_app))
-    _know_the_devices(app, family, answering, cut_off.push.addresses)
+    _know_the_devices(app, family, answering, cut_off.push.addresses, (links, project_runs.look_soon))
     app.include_router(_own_assistant(family))
     app.include_router(_introduction(family, conversations, main_turns, services[0] if services else None))
     # Reachable from outside, so a test can wait for a turn the app no longer follows, run due jobs, or
@@ -273,22 +284,64 @@ def create_app(
     side = _SideChatDoor(family, conversations, cut_off)
     app.include_router(_side_chats(conversations, side))
     app.include_router(_side_chat_turns(answering, conversations, side, main_turns))
+    _know_the_projects(app, _ProjectDoor(answering, family, conversations, cut_off, links, project_runs))
     app.include_router(_connection_screens(family, services[0] if services else None))
     app.include_router(_inbox(family, conversations))
     return app
 
 
-def _know_the_devices(app: FastAPI, family: FamilyFile, answering: Answering, addresses: PushAddresses) -> None:
-    """Signing a next device in, the list of a member's devices, and signing one out (docs/contract.md)."""
+def _project_runs(
+    answering: Answering, family: FamilyFile, conversations: MemberConversations, cut_off: CutOffTurns, links: Links
+) -> ProjectRuns:
+    """What does the work that waited for a device, started whenever a device can be asked."""
+    sidekicks = answering.sidekicks
+    sidekicks.reach.links = links
+    runs = ProjectRuns(
+        projects=sidekicks.projects,
+        agent=sidekicks.agent,
+        family=family,
+        conversations=conversations,
+        # A project's turns are kept beside the side chats', each by its own id.
+        turns=cut_off.side_turns,
+        push=cut_off.push,
+        ready=links.ready,
+        max_seconds=answering.max_seconds_per_turn,
+        seen_within=answering.seen_within,
+    )
+    links.when_on = lambda device: runs.device_on(device.member_id)
+    sidekicks.reach.device_names = lambda member_id: {
+        phone.device: phone.name for member in family.members() if member.id == member_id for phone in member.phones
+    }
+    # A project's turn that a restart cut off is told of in the project's conversation, also when it was its first.
+    cut_off.is_project = lambda member_id, project_id: sidekicks.projects.find(member_id, project_id) is not None
+    return runs
+
+
+def _know_the_projects(app: FastAPI, door: '_ProjectDoor') -> None:
+    # Reachable from outside, so a test can look at what waits itself.
+    app.state.project_runs = door.runs
+    for part in (_projects, _project_parts, _project_turns, _project_turn_again):
+        app.include_router(part(door))
+
+
+def _know_the_devices(
+    app: FastAPI,
+    family: FamilyFile,
+    answering: Answering,
+    addresses: PushAddresses,
+    reached: tuple[Links, Callable[[], None]],
+) -> None:
+    """Signing a next device in, the list of a member's devices, and signing one out (docs/contract.md). `reached`:
+    the devices' links, and what takes a device that is gone out of the members' projects."""
+    links, look_at_projects = reached
     seen = Seen(answering.devices_seen, family.now)
     app.add_middleware(_NotesWhoAsked, seen=seen, family=family)
     requests = SignInRequests(family.now)
     app.include_router(_new_device(family, requests, answering))
     app.include_router(_signing_in(family, requests, WrongCodes(family.now)))
-    links = Links(answering.devices_offers)
     # Reachable from outside: what asks a device something goes through it.
     app.state.links = links
-    known = _Known(family, addresses, seen, links)
+    known = _Known(family, addresses, seen, links, look_at_projects)
     app.include_router(_devices(known))
     app.include_router(_this_phone(known))
 
@@ -459,13 +512,13 @@ def _connection_screens(family: FamilyFile, service: KitService | None) -> APIRo
 
 
 def _stopped_or_took_too_long(
-    store: ConversationStore, member_id: str, clock: WorkClock
+    store: ConversationStore, member_id: str, clock: WorkClock, *, project: str | None = None
 ) -> Callable[[RunCancelled], Coroutine[Any, Any, None]]:
     """What ends a turn of the member's conversation that was cut short: by the member (MAR-259), or by its time limit
     (MAR-226). Either keeps what was done and written so far."""
 
     async def cut_short(cancelled: RunCancelled) -> None:
-        hung = await keep_what_was_written(store, member_id, cancelled, hung=clock.ran_out)
+        hung = await keep_what_was_written(store, member_id, cancelled, hung=clock.ran_out, project=project)
         if clock.ran_out:
             raise TookTooLongError(_took_too_long_and_kept(hung))
 
@@ -721,12 +774,15 @@ class _Known:
     addresses: PushAddresses
     seen: Seen
     links: Links
+    # Takes a device that is gone out of the members' projects.
+    look_at_projects: Callable[[], None]
 
     def signed_out(self, phone: Phone) -> None:
-        """Nothing is told to it or asked of it any more, and its link closes at once."""
+        """Nothing is told to it or asked of it any more, its link closes at once, and no project names it."""
         self.addresses.forget_phone(phone.token_sha256)
         self.seen.forget(phone.token_sha256)
         self.links.forget(phone.device)
+        self.look_at_projects()
 
 
 def _devices(known: _Known) -> APIRouter:
@@ -1571,6 +1627,230 @@ def _side_chat_turns(
         return shown
 
     return door
+
+
+_NO_PROJECT = Said('There is no project with that id.', 'Er is geen project met die id.')
+_STILL_ANSWERING_IN_THE_PROJECT = Said(
+    'The sidekick is still answering your last message in this project',
+    'De sidekick is nog bezig met je vorige bericht in dit project',
+)
+_ONLY_WORDS = Said(
+    'A message in a project holds only words for now: no photo and no file.',
+    'Een bericht in een project bevat voorlopig alleen woorden: geen foto en geen bestand.',
+)
+
+
+@dataclass(frozen=True)
+class _ProjectDoor:
+    """What the project endpoints share: who may see which project, the devices' links, and the projects' turns."""
+
+    answering: Answering
+    family: FamilyFile
+    conversations: MemberConversations
+    cut_off: CutOffTurns
+    links: Links
+    runs: ProjectRuns
+
+    @property
+    def turns(self) -> Turns:
+        return self.cut_off.side_turns
+
+    def found(self, credentials: HTTPAuthorizationCredentials | None, project_id: str) -> tuple[Member, Project]:
+        member = _member_for(self.family, credentials)
+        project = self.runs.projects.find(member.id, project_id)
+        if project is None:
+            # The same answer for another member's project as for none at all: nothing is given away.
+            raise HTTPException(status_code=404, detail=_NO_PROJECT)
+        return member, project
+
+    def shown(self, project: Project) -> dict[str, Any]:
+        return project_shown(project, self.links.on)
+
+
+_ProjectGiven = Annotated[dict[str, Any], Body()]
+
+
+def _projects(door: _ProjectDoor) -> APIRouter:
+    """A member's projects (docs/contract.md, "Projects"): each belongs to the member who made it."""
+    router = APIRouter()
+    projects, found = door.runs.projects, door.found
+
+    @router.get('/projects')
+    async def list_projects(credentials: _Credentials) -> dict[str, list[dict[str, Any]]]:
+        member = _member_for(door.family, credentials)
+        return {'projects': [door.shown(project) for project in projects.of(member.id)]}
+
+    @router.post('/projects', status_code=201)
+    async def add_project(given: _ProjectGiven, credentials: _Credentials) -> dict[str, Any]:
+        member = _member_for(door.family, credentials)
+        try:
+            return door.shown(projects.add(member.id, given, macs_of(member)))
+        except ProjectRefusedError as refused:
+            raise HTTPException(status_code=422, detail=refused.said) from None
+
+    @router.get('/projects/{project_id}')
+    async def one_project(project_id: str, credentials: _Credentials) -> dict[str, Any]:
+        return door.shown(found(credentials, project_id)[1])
+
+    @router.patch('/projects/{project_id}')
+    async def change_project(project_id: str, given: _ProjectGiven, credentials: _Credentials) -> dict[str, Any]:
+        member = _member_for(door.family, credentials)
+        try:
+            changed = projects.change(member.id, project_id, given, macs_of(member))
+        except ProjectRefusedError as refused:
+            raise HTTPException(status_code=422, detail=refused.said) from None
+        if changed is None:
+            raise HTTPException(status_code=404, detail=_NO_PROJECT)
+        return door.shown(changed)
+
+    return router
+
+
+def _project_parts(door: _ProjectDoor) -> APIRouter:
+    """Deleting a project, taking away what waits in it, and its conversation."""
+    router = APIRouter()
+    projects, found = door.runs.projects, door.found
+
+    @router.delete('/projects/{project_id}', status_code=204)
+    async def delete_project(project_id: str, credentials: _Credentials) -> Response:
+        """The project, what waits in it and its conversation. An answer under way is stopped; work that waited and
+        is being done finds the project gone, and writes nothing back."""
+        member, _ = found(credentials, project_id)
+        projects.remove(member.id, project_id)
+        await door.turns.stop(project_id)
+        # Stored under this member's scope only. The scope is a second lock.
+        await door.conversations.for_the_model(member.id).delete(project_id, scope=member.id)  # pragma: no mutate
+        door.runs.shown.forget(member.id, project_id)
+        return Response(status_code=204)
+
+    @router.delete('/projects/{project_id}/waiting/{waiting_id}', status_code=204)
+    async def wait_no_longer(project_id: str, waiting_id: str, credentials: _Credentials) -> Response:
+        member, _ = found(credentials, project_id)
+        projects.no_longer_waits(member.id, project_id, waiting_id)
+        return Response(status_code=204)
+
+    @router.get('/projects/{project_id}/conversation')
+    async def project_conversation(
+        project_id: str, credentials: _Credentials, after: Annotated[int | None, Query(ge=0)] = None
+    ) -> dict[str, Any]:
+        """The project's conversation, shaped like `/conversation`, with the number of its newest entry. With
+        `after`: only what came after that number, when the app's copy can be the server's."""
+        member, _ = found(credentials, project_id)
+        store = door.conversations.of(member.id)
+        # The member's own database holds no one else's conversation. The scope is a second lock.
+        entries = await store.load_entries(project_id, scope=member.id) or []  # pragma: no mutate
+        number = len(entries)
+        turn = door.turns.latest(project_id)
+        # A count of entries, not the id of one: nothing rewrites the copy an app reads, so a copy that is as long
+        # as the server's, or shorter, is its beginning.
+        fits = after is None or after <= number
+        so_far = history.for_the_app(entries[after or 0 :] if fits else [], running=turn is not None and turn.running)
+        # This device has the conversation up to here: it is not told of what it was given (project_runs.py).
+        door.runs.shown.note(member.id, project_id, _phone(credentials), number)
+        return {**so_far, 'number': number} if after is None else {**so_far, 'number': number, 'fits': fits}
+
+    return router
+
+
+def _words_alone(body: bytes) -> tuple[bool, str | None]:
+    """Whether every message in a turn's request is words alone, and the newest of them. A request that is no turn
+    is left to the model library to refuse."""
+    try:
+        run = RunAgentInput.model_validate_json(body)
+    except ValueError:
+        return True, None
+    typed = [message for message in run.messages if isinstance(message, UserMessage)]
+    alone = all(isinstance(message.content, str) for message in typed)
+    return alone, _words_of(typed[-1]) if typed else None
+
+
+async def _then_keep_what_waits(
+    reply: AsyncIterable[Any], keep: Callable[[str, str], object], met: Met, typed: Callable[[], str | None]
+) -> AsyncGenerator[Any]:
+    """The reply, and at its end what waits: when a Mac was off and the sidekick kept nothing itself, the member's
+    own message does. `keep` takes the device and the words. `typed`: that message at the end of the turn, None when
+    there is none or it is not to wait, as after the member's stop. A turn that fails ends here too: the model
+    library tells of the failure in the reply itself. Not when the server stops: that turn is told of as cut off."""
+    async for piece in reply:
+        yield piece
+    words = typed()
+    if met.off and not met.waits and words:
+        keep(met.off[0], words)
+
+
+def _project_turns(door: _ProjectDoor) -> APIRouter:
+    """The talk with a project's sidekick, in the same form as the main conversation."""
+    router = APIRouter()
+    answering, conversations, turns = door.answering, door.conversations, door.turns
+    sent_before = SentBefore(conversations)
+
+    @router.post('/projects/{project_id}/agent')
+    async def run_project(project_id: str, request: Request, credentials: _Credentials) -> Response:
+        """One turn of a project's conversation, streamed back as AG-UI events, handled like a turn of `/agent`."""
+        _member_for(door.family, credentials)
+        only_words, typed = _words_alone(await request.body())
+        # After the body was read: a project deleted meanwhile gets no turn, and so no conversation.
+        member, project = door.found(credentials, project_id)
+        if not only_words:
+            raise HTTPException(status_code=422, detail=_ONLY_WORDS)
+        language = _language(request)
+        store = conversations.for_the_model(member.id)
+        stopping = CancellationToken()
+        clock = WorkClock(answering.max_seconds_per_turn, stopping.cancel)
+        deps = replace(
+            deps_for(member, project, language=language),
+            yes_began=lambda question: sent_before.begun(member.id, project_id, {question}),
+            clock=clock,
+        )
+        response = await PlainAdapter.where(answering.jobs.zone, language).dispatch_request(
+            request,
+            agent=answering.sidekicks.agent,
+            deps=deps,
+            # Kept beside the member's own conversation, under their scope, by the project's id.
+            conversation_store=store,
+            conversation_scope=member.id,
+            conversation_id=project_id,
+            usage_limits=UsageLimits(request_limit=None),
+            cancellation_token=stopping,
+            on_cancel=_stopped_or_took_too_long(store, member.id, clock, project=project_id),
+        )
+        if not isinstance(response, StreamingResponse):
+            return response
+        response.body_iterator = _then_keep_what_waits(
+            response.body_iterator,
+            lambda device, what: door.runs.projects.wait(member.id, project_id, device, what),
+            deps.met,
+            # After a stop the server keeps nothing itself.
+            lambda: None if stopping.cancelled else typed,
+        )
+        here = _Conversation(project_id, member.id, turns, sent_before, _STILL_ANSWERING_IN_THE_PROJECT, door.cut_off)
+        return await here.answer(request, response, stop=stopping.cancel, phone=_phone(credentials))
+
+    return router
+
+
+def _project_turn_again(door: _ProjectDoor) -> APIRouter:
+    """Following a project's latest turn again, and stopping it."""
+    router = APIRouter()
+    turns = door.turns
+
+    @router.get('/projects/{project_id}/agent')
+    async def latest_project_turn(project_id: str, credentials: _Credentials) -> Response:
+        """The project's latest turn again, from its first event to its last, like `GET /agent`."""
+        door.found(credentials, project_id)
+        turn = turns.latest(project_id)
+        if turn is None:
+            return Response(status_code=204)
+        return StreamingResponse(turn.follow(), media_type=turn.media_type)
+
+    @router.post('/projects/{project_id}/agent/stop', status_code=204)
+    async def stop_project(project_id: str, credentials: _Credentials) -> Response:
+        """Stops the sidekick's running turn, and answers once it is over. What it wrote so far is kept."""
+        door.found(credentials, project_id)
+        await turns.stop(project_id)
+        return Response(status_code=204)
+
+    return router
 
 
 _STILL_ANSWERING = Said('Marcel is still answering your last message', 'Marcel is nog bezig met je vorige bericht')

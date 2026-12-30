@@ -24,8 +24,10 @@ from marcel_server.files import MEMBERS, clear_staged, memory_store
 from marcel_server.helper_tasks import HelpWithTasks
 from marcel_server.jobs import Jobs
 from marcel_server.no_key import key_missing_for
+from marcel_server.projects import Projects
 from marcel_server.proofs import Proofs
 from marcel_server.push import ApplePush, Push, PushAddresses
+from marcel_server.sidekick import Sidekicks
 from marcel_server.spending import SqliteSpendStore
 from marcel_server.summaries import writes_its_own
 
@@ -212,6 +214,7 @@ def assemble(
         kept=Kept(jobs=jobs, conversations=conversations, spending=spending),
     )
     push = Push(PushAddresses(data / 'push.json'), apple_push(settings))
+    sidekicks = Sidekicks.of(settings, Projects(data / MEMBERS, family.now), spending)
     backups = BackupWatch(
         backups=settings.backup_dir,
         told=data / BACKUPS_TOLD,
@@ -232,6 +235,7 @@ def assemble(
             public_url=settings.public_url,
             devices_seen=data / DEVICES_SEEN,
             devices_offers=data / DEVICES_OFFERS,
+            sidekicks=sidekicks,
         ),
         family=family,
         proofs=proofs,
