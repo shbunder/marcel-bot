@@ -8,10 +8,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from pydantic_ai import Conversation
+from pydantic_ai import AgentRunResult, Conversation
 from pydantic_ai.conversation_store import (
     ConversationConflict,
     ConversationEntry,
@@ -97,6 +98,12 @@ def _exchanges(count: int, *, sent_last: int, answered: int = 3_000) -> list[Mod
     return history
 
 
+def asks_for_a_summary(instructions: str | None) -> bool:
+    """Whether a request is the one that writes a summary. It begins with Marcel's own instructions for it; the
+    library adds after them how the conversation it shows is to be read."""
+    return (instructions or '').startswith(SUMMARY_INSTRUCTIONS)
+
+
 class StandIn:
     """One stand-in model that answers and summarises, and keeps what it was sent for each."""
 
@@ -105,7 +112,7 @@ class StandIn:
         self.answered: list[list[ModelMessage]] = []
 
     def __call__(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions == SUMMARY_INSTRUCTIONS:
+        if asks_for_a_summary(info.instructions):
             self.summaries.append(messages)
             return ModelResponse(parts=[TextPart(SUMMARY)])
         self.answered.append(messages)
@@ -263,7 +270,7 @@ async def test_after_a_summary_the_notes_the_hour_and_the_assistants_name_are_st
     model = StandIn()
 
     def reply(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions != SUMMARY_INSTRUCTIONS:
+        if not asks_for_a_summary(info.instructions):
             told.append((info.instructions or '') + _texts(messages))
         return model(messages, info)
 
@@ -292,7 +299,7 @@ async def test_a_summary_written_for_a_request_gives_that_request_todays_fixed_t
     model = StandIn()
 
     def reply(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        if info.instructions != SUMMARY_INSTRUCTIONS:
+        if not asks_for_a_summary(info.instructions):
             told.append((info.instructions or '') + _texts(messages))
         return model(messages, info)
 
@@ -503,17 +510,25 @@ async def test_the_copy_is_listed_with_no_side_chat_and_no_conversation(conversa
     assert [record.conversation_id for record in listed] == ['ann']
 
 
+@pytest.mark.parametrize('kept_before_it', [2, 0])
 async def test_a_turn_sent_again_is_refused_and_the_whole_conversation_is_left_as_it_was(
-    conversations: MemberConversations,
+    conversations: MemberConversations, kept_before_it: int
 ) -> None:
     await _seeded(conversations, _exchanges(2, sent_last=1_000))
     store = conversations.for_the_model('ann')
     main = await store.load('ann', scope='ann')
     assert main is not None
     before = await _whole(conversations)
-    # What the app adapter saves when a message the store already has is sent again: without where the run started.
+    # What the app adapter saves when a message the store already has is sent again: what was kept before that
+    # message, the message as it was sent now, and its answer, without where the run started.
     again = replace(
-        main, messages=[*main.messages, ModelRequest(parts=[UserPromptPart('again')])], new_message_index=None
+        main,
+        messages=[
+            *main.messages[:kept_before_it],
+            ModelRequest(parts=[UserPromptPart('message 1 ' + 'words ' * 2_000)]),
+            ModelResponse(parts=[TextPart('answered again')]),
+        ],
+        new_message_index=None,
     )
 
     with pytest.raises(ConversationConflict) as refused:
@@ -523,6 +538,97 @@ async def test_a_turn_sent_again_is_refused_and_the_whole_conversation_is_left_a
     assert str(refused.value) == 'A message the conversation already holds was sent again. Send it as a new message.'
 
     assert await _whole(conversations) == before
+
+
+async def _handed_in(conversations: MemberConversations, text: str) -> tuple[ConversationStore, Conversation]:
+    """Ann's conversation with a message of hers that is not kept yet at its end, as the app's turns hand it in."""
+    store = conversations.for_the_model('ann')
+    conversation = await store.load('ann', scope='ann')
+    assert conversation is not None
+    conversation.messages.append(ModelRequest(parts=[UserPromptPart(text)]))
+    return store, conversation
+
+
+async def _answered(agent: MarcelAgent, model: StandIn, conversation: Conversation) -> AgentRunResult[Any]:
+    with agent.override(model=_answering(model)):
+        return await agent.run(conversation=conversation, deps=ANN)
+
+
+async def test_a_turn_in_which_a_summary_is_written_is_kept_when_its_message_was_handed_in_with_the_conversation(
+    conversations: MemberConversations,
+) -> None:
+    model = StandIn()
+    agent = build_agent(GPT_5, memory_store=InMemoryMemoryStore(), toolsets=[])
+    history = _exchanges(10, sent_last=270_000)
+    await _seeded(conversations, history)
+
+    said_where_it_starts = []
+    for text in ['the new message', 'and one more']:
+        store, conversation = await _handed_in(conversations, text)
+        result = await _answered(agent, model, conversation)
+        said_where_it_starts.append(result.conversation.new_message_index is not None)
+        await store.save(result, scope='ann')
+
+    assert len(model.summaries) == 1
+    # In the turn with the summary the model library does not say where the new messages start.
+    assert said_where_it_starts == [False, True]
+    whole = await _whole(conversations)
+    assert whole.startswith(_texts(history))
+    for once in ['message 0 ', 'message 9 ', 'the new message', 'and one more', SUMMARY]:
+        assert whole.count(once) == 1, once
+    assert whole.count('Fine.') == 2
+    # The second turn went on from the summary: it was not sent what the summary took up.
+    assert 'message 0 ' not in _texts(model.answered[1])
+    assert 'the new message' in _texts(model.answered[1])
+
+
+async def test_such_a_turn_is_kept_too_when_it_writes_the_second_summary_of_a_conversation(
+    conversations: MemberConversations,
+) -> None:
+    model = StandIn()
+    agent = build_agent(GPT_5, memory_store=InMemoryMemoryStore(), toolsets=[])
+    await _seeded(conversations, _exchanges(10, sent_last=270_000))
+    store, conversation = await _handed_in(conversations, 'the new message')
+    await store.save(await _answered(agent, model, conversation), scope='ann')
+    # The conversation grows past the share of the window once more.
+    grown = await store.load('ann', scope='ann')
+    assert grown is not None
+    later = [ModelRequest(parts=[UserPromptPart('much later')]), *_exchanges(1, sent_last=270_000)[1:]]
+    grown.messages.extend([*later, *_exchanges(10, sent_last=270_000)])
+    await store.save(grown, scope='ann')
+
+    store, conversation = await _handed_in(conversations, 'and one more')
+    result = await _answered(agent, model, conversation)
+    assert result.conversation.new_message_index is None
+    await store.save(result, scope='ann')
+
+    assert len(model.summaries) == 2
+    whole = await _whole(conversations)
+    for once in ['the new message', 'much later', 'and one more']:
+        assert whole.count(once) == 1, once
+    assert whole.count(SUMMARY) == 2
+    assert whole.count('Fine.') == 2
+
+
+async def test_of_two_such_turns_at_one_moment_the_second_is_refused_and_cuts_nothing(
+    conversations: MemberConversations,
+) -> None:
+    model = StandIn()
+    agent = build_agent(GPT_5, memory_store=InMemoryMemoryStore(), toolsets=[])
+    await _seeded(conversations, _exchanges(10, sent_last=270_000))
+    first_store, first = await _handed_in(conversations, 'from the phone')
+    second_store, second = await _handed_in(conversations, 'from the Mac')
+    one, other = await _answered(agent, model, first), await _answered(agent, model, second)
+    assert (one.conversation.new_message_index, other.conversation.new_message_index) == (None, None)
+
+    await first_store.save(one, scope='ann')
+    after_the_first = await _whole(conversations)
+    with pytest.raises(ConversationConflict):
+        await second_store.save(other, scope='ann')
+
+    assert await _whole(conversations) == after_the_first
+    assert 'from the phone' in after_the_first
+    assert 'from the Mac' not in after_the_first
 
 
 async def test_a_members_first_turn_is_kept_and_continued_from(conversations: MemberConversations) -> None:
@@ -734,8 +840,8 @@ def test_the_apps_turns_continue_from_the_summary_and_the_app_shows_every_messag
             marcel.say('ann', text)
         shown = marcel.client.get('/conversation', headers={'Authorization': 'Bearer ann-app-token'}).json()
 
-    summaries = [sent for instructions, sent in marcel.model.sent if instructions == SUMMARY_INSTRUCTIONS]
-    answered = [sent for instructions, sent in marcel.model.sent if instructions != SUMMARY_INSTRUCTIONS]
+    summaries = [sent for instructions, sent in marcel.model.sent if asks_for_a_summary(instructions)]
+    answered = [sent for instructions, sent in marcel.model.sent if not asks_for_a_summary(instructions)]
     assert len(summaries) == 1
     assert len(answered) == 3
     for later in answered[1:]:
@@ -755,8 +861,8 @@ def _summarised_once_then(marcel: AppDriver) -> None:
 
 
 def _summaries_and_answers(marcel: AppDriver) -> tuple[list[list[ModelMessage]], list[list[ModelMessage]]]:
-    summaries = [sent for instructions, sent in marcel.model.sent if instructions == SUMMARY_INSTRUCTIONS]
-    answered = [sent for instructions, sent in marcel.model.sent if instructions != SUMMARY_INSTRUCTIONS]
+    summaries = [sent for instructions, sent in marcel.model.sent if asks_for_a_summary(instructions)]
+    answered = [sent for instructions, sent in marcel.model.sent if not asks_for_a_summary(instructions)]
     return summaries, answered
 
 
