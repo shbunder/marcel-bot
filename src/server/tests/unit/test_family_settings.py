@@ -248,7 +248,7 @@ def test_it_is_written_in_the_language_of_who_reads(marcel: AppDriver) -> None:
     assert [setting['says'] for setting in shown['settings']][-4:] == [
         'Welk AI-account Ben gebruikt',
         'Welke niveaus Ben mag gebruiken: quick, normal, deep',
-        'Hoeveel dollar Ben per dag mag uitgeven; null is geen limiet',
+        'Hoeveel dollar Ben per dag mag uitgeven; leeg (null) is geen limiet',
         "Of Marcel voor Ben op het web mag zoeken en pagina's mag lezen",
     ]
     assert '// heeft zijn sleutel: ja' in shown['text']

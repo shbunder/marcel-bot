@@ -196,8 +196,8 @@ SETTINGS = (
     Setting(
         'language',
         Said(
-            'The language Marcel writes in: en, nl, or the same as your device',
-            'De taal waarin Marcel schrijft: en, nl, of zoals je toestel',
+            'The language Marcel writes in: English (en), Dutch (nl), or the same as your device',
+            'De taal waarin Marcel schrijft: Engels (en), Nederlands (nl), of zoals je toestel',
         ),
         DEVICE,
         'choice',
