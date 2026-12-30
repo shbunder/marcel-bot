@@ -157,6 +157,36 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.page, .thisMac)
     }
 
+    // MARK: The field on top
+
+    /// Words in the field on top put what was found in the middle. Going somewhere, by the strip, the list or the
+    /// plus, empties the field: the member asked for that place. A Mac that is not signed in finds nothing.
+    func testWhatTheFieldOnTopFoundShowsUntilTheMemberGoesSomewhere() {
+        let window = WindowModel(marcel: .marcel(name: "Marcel"), memory: Remembered())
+        window.finding = "tone"
+        XCTAssertFalse(window.isFinding, "not signed in: no settings to find")
+
+        window.signedIn = true
+        window.show([Place(id: "prj_garden", name: "Garden", avatar: .standIn)])
+        XCTAssertTrue(window.isFinding)
+        window.finding = "   "
+        XCTAssertFalse(window.isFinding)
+
+        window.finding = "tone"
+        window.open(.settings)
+        XCTAssertEqual(window.finding, "")
+        window.finding = "tone"
+        window.choose("prj_garden")
+        XCTAssertEqual(window.finding, "")
+        window.finding = "tone"
+        window.startProject()
+        XCTAssertEqual(window.finding, "")
+
+        window.finding = "tone"
+        window.signedIn = false
+        XCTAssertEqual(window.finding, "", "not kept for whoever signs in next")
+    }
+
     func testAProjectThatWasMadeIsInTheStripAndChosen() {
         let window = model()
         window.signedIn = true

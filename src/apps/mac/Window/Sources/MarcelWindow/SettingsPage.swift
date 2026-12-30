@@ -1,8 +1,9 @@
 import MarcelChat
 import MarcelCore
+import PixelKit
 import SwiftUI
 
-/// The member's own settings, in the middle: what was changed first, each with the server's one line above it.
+/// The member's own settings, in the middle: as a list, or as the file itself.
 struct SettingsPage: View {
     var settings: SettingsModel
 
@@ -23,12 +24,159 @@ struct SettingsPage: View {
 /// What the page shows, with nothing behind it: the tests draw it as it is.
 struct SettingsPageContent: View {
     var settings: SettingsModel
+    @State var asAFile = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             ScreenHeader(title: Page.settings.title)
             if let problem = settings.problem { WarningBox(text: problem) }
-            SettingsFileContent(name: SettingsModel.mine, model: settings)
+            ListOrFile(name: SettingsModel.mine, settings: settings, asAFile: $asAFile)
+        }
+    }
+}
+
+/// One file of settings in either of its two forms: the list, or the file as text. The same settings, whichever
+/// form: the server writes the text from the values.
+struct ListOrFile: View {
+    var name: String
+    var settings: SettingsModel
+    @Binding var asAFile: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(spacing: 8) {
+                form(String(localized: "As a list", bundle: .module), isOn: !asAFile) { asAFile = false }
+                form(String(localized: "As a file", bundle: .module), isOn: asAFile) { asAFile = true }
+            }
+            if asAFile {
+                SettingsTextContent(name: name, settings: settings)
+            } else {
+                SettingsFileContent(name: name, model: settings)
+            }
+        }
+    }
+
+    private func form(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .font(.subheadline.weight(isOn ? .semibold : .regular))
+            .foregroundStyle(isOn ? WindowLook.text(scheme) : WindowLook.quiet(scheme))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 30)
+            .background(isOn ? Neutral.field(scheme).color : .clear, in: Capsule())
+            .contentShape(Capsule())
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// A file of settings as text: JSON with a line of explanation above each setting, as the server writes it. What is
+/// typed is saved whole. Mistakes come back all together, each with its line, in the server's words.
+struct SettingsTextContent: View {
+    var name: String
+    var settings: SettingsModel
+    @State private var draft = ""
+    @Environment(\.colorScheme) private var scheme
+
+    private var saved: String { settings.file(name)?.text ?? "" }
+    private var kept: SettingsModel.KeptText? { settings.keptText(in: name) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let problem = settings.problem(of: name) { WarningBox(text: problem) }
+            TextEditor(text: $draft)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(WindowLook.text(scheme))
+                .scrollContentBackground(.hidden)
+                .autocorrectionDisabled()
+                .padding(12)
+                .frame(minHeight: 320)
+                .background(Neutral.field(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityLabel(String(localized: "The file as text", bundle: .module))
+            ForEach(Array(settings.textMistakes(in: name).enumerated()), id: \.offset) { _, mistake in
+                WarningBox(bold: Self.where_(mistake), text: mistake.says)
+            }
+            if let kept, let theirs = kept.theirs {
+                savedMeanwhile(theirs)
+            } else if draft != saved {
+                HStack(spacing: 8) {
+                    small(String(localized: "Save the file", bundle: .module)) {
+                        Task { await settings.write(draft, to: name) }
+                    }
+                    small(String(localized: "Put back what is saved", bundle: .module)) {
+                        settings.letGoOfText(in: name)
+                        draft = saved
+                    }
+                }
+            }
+        }
+        .disabled(settings.isWriting(name))
+        // What the member typed and is not saved stays; else the file as the server has it, also when it changes.
+        .onChange(of: saved, initial: true) { _, now in if kept == nil { draft = now } }
+        .onChange(of: kept?.mine, initial: true) { _, mine in if let mine { draft = mine } }
+    }
+
+    /// Where a mistake is: its line in what was typed. Nothing for one that is about no line.
+    static func where_(_ mistake: SettingsMistake) -> String? {
+        mistake.line > 0 ? String(localized: "Line \(mistake.line)", bundle: .module) : nil
+    }
+
+    /// Somebody saved the file meanwhile. What they saved stands under what the member typed, and nothing is sent
+    /// until the member chooses; each button says what becomes of both texts.
+    private func savedMeanwhile(_ theirs: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("As it was saved meanwhile:", bundle: .module)
+                .font(.subheadline)
+                .foregroundStyle(WindowLook.text(scheme))
+            Text(theirs)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(WindowLook.quiet(scheme))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Neutral.field(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            WideButton(title: String(localized: "Save what I typed. It replaces what was saved meanwhile.", bundle: .module),
+                       isMain: false) { Task { await settings.keepMyText(in: name) } }
+            WideButton(title: String(localized: "Leave it as it was saved meanwhile. What I typed is not saved.", bundle: .module),
+                       isMain: false) {
+                settings.letGoOfText(in: name)
+                draft = saved
+            }
+        }
+    }
+
+    private func small(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .font(.subheadline)
+            .foregroundStyle(WindowLook.text(scheme))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 32)
+            .background(Neutral.field(scheme).color, in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
+/// What the field on top found, in the middle: each setting under the name of its file, to change right there.
+struct FoundPage: View {
+    var words: String
+    var settings: SettingsModel
+    var projects: [Project]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                ScreenHeader(title: FindASettingField.title)
+                SettingsFoundContent(words: words, model: settings, projects: projects)
+            }
+            .padding(28)
+            .frame(maxWidth: 520, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // The field looks in every file the member has.
+        .task {
+            await settings.reload()
+            await settings.openAll()
         }
     }
 }

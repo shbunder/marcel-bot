@@ -165,6 +165,17 @@ public struct MarcelWindow: View {
 
     @ViewBuilder private var middle: some View {
         Group {
+            if model.isFinding, let member = phone.member {
+                FoundPage(words: model.finding, settings: member.settings, projects: member.projects.projects)
+            } else {
+                pageInTheMiddle
+            }
+        }
+        .frame(minWidth: WindowLook.middle, maxHeight: .infinity, alignment: .top)
+    }
+
+    @ViewBuilder private var pageInTheMiddle: some View {
+        Group {
             switch model.page {
             case .thisMac: ThisMacPage(app: app, phone: phone, newDevice: newDevice)
             case .lentFolders: LentFoldersPage(model: lending)
@@ -187,19 +198,46 @@ public struct MarcelWindow: View {
                 if let member = phone.member { SettingsPage(settings: member.settings) }
             }
         }
-        .frame(minWidth: WindowLook.middle, maxHeight: .infinity, alignment: .top)
     }
 }
 
 /// The bar on top: at its ends the two buttons that fold the list and the talk away. Its middle is left free.
 struct TopBar: View {
-    var model: WindowModel
+    @Bindable var model: WindowModel
+    @FocusState private var finds: Bool
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(spacing: 0) {
             fold(Fold.list, shown: model.showsList, symbol: "sidebar.left", action: model.foldList)
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            if model.signedIn {
+                // The field on top: finds a setting in any file, to change it there. ⌘K puts the cursor in it, and
+                // Escape empties it.
+                FindASettingField(words: $model.finding)
+                    .focused($finds)
+                    .overlay(alignment: .trailing) {
+                        if model.finding.isEmpty {
+                            Text(verbatim: "⌘K")
+                                .font(.footnote)
+                                .foregroundStyle(WindowLook.quiet(scheme))
+                                .padding(.trailing, 14)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(maxWidth: 320)
+                    .onExitCommand {
+                        model.finding = ""
+                        finds = false
+                    }
+                    .background {
+                        Button("") { finds = true } // not shown: a button nobody sees, for its keys
+                            .keyboardShortcut("k", modifiers: .command)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                    }
+                Spacer(minLength: 8)
+            }
             fold(Fold.talk, shown: model.showsTalk, symbol: "sidebar.right", action: model.foldTalk)
         }
         .padding(.leading, 10)
