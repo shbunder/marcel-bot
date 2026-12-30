@@ -560,12 +560,12 @@ final class AvatarDrawingModelTests: XCTestCase {
         await server.reached(1)
         server.letPass()
         await server.reached(2)
-        XCTAssertEqual(server.asked.map(\.what), ["draw", "again"])
 
         model.forget()
         server.letPass()
         await making.value
 
+        XCTAssertEqual(server.asked.map(\.what), ["draw", "again"], "the one that was under way, and no other")
         assertNothingCameBack(model)
     }
 
