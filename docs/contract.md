@@ -233,8 +233,8 @@ The settings of `mine`:
 | `look` | `choice` | `device`, `light` or `dark` | `device` |
 | `language` | `choice` | `device`, `en` or `nl` | `device` |
 | `quiet_hours` | `time` | Two times of the day, as `"22:00-07:00"`, or `"off"` | `"22:00-07:00"` |
-| `marcel.name` | `text` | As `PATCH /assistant` takes it | The name the member gave |
-| `marcel.tone` | `text` | As `PATCH /assistant` takes it | The tone the member gave |
+| `marcel.name` | `text` | As `PATCH /assistant` takes it | `Marcel` |
+| `marcel.tone` | `choice` | `plain`, `warm` or `playful` | `plain` |
 | `marcel.model` | `choice` | See "Which AI" | `auto` |
 
 - `language` says in which language the server writes for this member: what a setting `says`, a mistake, a
@@ -242,8 +242,6 @@ The settings of `mine`:
   wins over that, on every device.
 - Within `quiet_hours` a notification still comes, without sound; one that asks the member something too. The times
   are in the family's time zone. `"off"`: always with sound.
-- `marcel.name` and `marcel.tone` have no normal value of their own: `normal` is the `value`, `changed` is false, and
-  `null` changes nothing.
 
 | Request | Answer |
 |---|---|
@@ -259,8 +257,8 @@ The settings of `mine`:
   `number`, `yes_no`, `choice` or `time`. `choices` is a list for a `choice`, else `null`. For a `model` the choices
   are those this member may use; an exact model the member may use is taken as well. A screen of settings begins with
   those that are `changed`. `says` is in the member's language.
-- `fixed` is true for a setting that only shows how things are. It cannot be changed here: naming it in `changes` is
-  a mistake, and in typed text it is not read.
+- `fixed` is true for a setting that only shows how things are. Naming it in `changes` or in typed text is a
+  mistake, with its line: it cannot be changed here.
 - `version` is a whole number, one higher after every save. `PATCH` and `PUT` send the `version` they read; when it is
   not the one the server has: `409`.
 - `PATCH` changes the settings it names and leaves the others. `PUT` takes the whole file: a setting the text leaves
@@ -269,9 +267,10 @@ The settings of `mine`:
   together.
 - **What may be hidden.** `risks` holds `money`, `share` or `send` when a wrong value can cost money, share something or
   send something. The app always shows such a setting on a page. One without risks may be found by search only.
-- A mistake answers `422` with `{"mistakes": [{"line", "says"}]}`, and nothing is changed. `line` counts from 1 in
-  the text the member typed; it is 0 for a mistake in `changes`, and for a setting the text leaves out. `says` is in
-  the member's language. `409`: somebody saved in between; read it again.
+- A mistake answers `422` with `{"mistakes": [{"line", "key", "says"}]}`, and nothing is changed. `line` counts from
+  1 in the text the member typed; it is 0 for a mistake in `changes`, and for a setting the text leaves out. `key` is
+  the setting it is about, so an app can show the sentence beside it; `null` when it is about the text itself. `says`
+  is in the member's language. `409`: somebody saved in between; read it again.
 - A file that is not there, or not this member's: `404`.
 - **Two homes that disagree:** for taste (`tone`, `model`) the closest one wins, for a limit the strictest one.
 - A protection, such as asking before paying, is not a setting. A key or password is never in a file: `family` only says
