@@ -545,7 +545,8 @@ final class AvatarDrawingModelTests: XCTestCase {
         server.draws = [.bad, .good]
         let (model, making) = await forgottenWhileMade()
 
-        server.letPass()
+        // More than one, so that an `again` sent for nobody is seen and not waited for.
+        server.letPass(5)
         await making.value
 
         XCTAssertEqual(server.asked.map(\.what), ["draw"], "no `again` is sent")
