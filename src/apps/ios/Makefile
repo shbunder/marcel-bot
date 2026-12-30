@@ -167,8 +167,10 @@ test-scripts:
 
 # Put the app on an iPhone this Mac can reach (scripts/iphone.py). Started by `make install-iphone-app`.
 # With more than one iPhone in reach it installs on none and lists them: say which with IPHONE="<its name>".
+# make hands that name on by itself, in the environment. Written into the command here, a name such as "Ann's iPhone"
+# would break it.
 install-iphone:
-	@IPHONE='$(IPHONE)' python3 scripts/iphone.py $(EDITION)
+	@python3 scripts/iphone.py $(EDITION)
 
 # The twenty-three fixed journeys through the app, each against a stand-in server of its own, in a simulator of its own
 # ("Marcel Bot Journeys" unless MARCEL_SIMULATOR names another). `JOURNEYS="comes-back 5"` runs some. See

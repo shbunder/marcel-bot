@@ -47,6 +47,7 @@ class Stop(Exception):
 
 
 # What to do, in plain words. Each ends with what to run then.
+COMMAND = 'make install-iphone-app'
 AGAIN = 'Then run `make install-iphone-app` again.'
 NO_IPHONE = (
     'No iPhone found. Connect your iPhone to this Mac with a cable, unlock it, and tap "Trust" if it asks. '
@@ -112,9 +113,14 @@ def iphones(devices_json: dict) -> list[IPhone]:
     return found
 
 
+def is_called(phone: IPhone, named: str) -> bool:
+    """By its name or its id. iOS writes the apostrophe in "Ann’s iPhone" curled, and a keyboard types it straight."""
+    return named.replace('’', "'") in (phone.name.replace('’', "'"), phone.id)
+
+
 def named_one(found: list[IPhone], named: str) -> IPhone:
     """The iPhone the person named, by its name or its id. Never another one in its place."""
-    mine = [phone for phone in found if named in (phone.name, phone.id)]
+    mine = [phone for phone in found if is_called(phone, named)]
     if not mine:
         raise Stop(NO_SUCH_IPHONE.format(named=named, names=', '.join(phone.name for phone in found)))
     if len(mine) > 1:
@@ -164,8 +170,9 @@ def find_iphone(runner: Run = run, named: str = '') -> IPhone:
     it, so each one that is not connected is asked for its details first, which brings its connection up. With a
     name, only that one is asked."""
     found = listed(runner)
-    asleep = [phone for phone in found if not phone.reachable and named in ('', phone.name, phone.id)]
-    if asleep and not any(phone.reachable for phone in found if named in ('', phone.name, phone.id)):
+    meant = [phone for phone in found if not named or is_called(phone, named)]
+    asleep = [phone for phone in meant if not phone.reachable]
+    if asleep and len(asleep) == len(meant):
         woken = [
             runner(['xcrun', 'devicectl', 'device', 'info', 'details', '--device', phone.id, '--quiet', '--timeout',
                     str(WAKE_SECONDS)]).returncode == 0
@@ -258,6 +265,11 @@ def install(phone: IPhone, app: Path, own_id: str, runner: Run = run) -> None:
         raise Stop(install_failure(result.stdout + result.stderr))
 
 
+def for_the_edition(advice: str, edition: str) -> str:
+    """The advice with the edition in every command it names: run without one, the command installs the real Marcel."""
+    return advice if edition == THE_REAL_ONE else advice.replace(COMMAND, f'{COMMAND} EDITION={edition}')
+
+
 THIS_MAC = ('127.0.0.1', 'localhost', '::1')
 
 
@@ -285,7 +297,7 @@ def main(argv: Sequence[str], runner: Run = run, ask: Callable[[str], str] | Non
         say(f'Building {name} from the branch you are on. The first time takes a few minutes.')
         install(phone, build(edition, runner=runner), own_id, runner)
     except (Stop, editions.Refused) as stop:
-        print(stop, file=sys.stderr)
+        print(for_the_edition(str(stop), edition), file=sys.stderr)
         return 1
     say(f'{name} is on {phone.name}.')
     note = cannot_reach_its_server(settings)

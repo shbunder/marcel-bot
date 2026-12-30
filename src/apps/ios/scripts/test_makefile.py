@@ -87,6 +87,16 @@ def refused(target: str, *make_arguments: str, env: dict[str, str] | None = None
     return result.returncode, result.stdout + result.stderr, asked
 
 
+class WhichIPhone(unittest.TestCase):
+    def test_a_name_with_an_apostrophe_reaches_the_command_as_it_was_given(self):
+        for name in ("Ann's iPhone", "Ann’s iPhone", 'iPhone 2'):
+            with self.subTest(name=name), copy_of_the_makefile() as folder:
+                Path(folder, "scripts", "iphone.py").write_text("import os\nprint('for:' + os.environ['IPHONE'])\n")
+                result = subprocess.run(["make", "-C", folder, "install-iphone", "EDITION=test", f"IPHONE={name}"],
+                                        env=environment(None), capture_output=True, text=True)
+                self.assertIn(f"for:{name}\n", result.stdout, result.stderr)
+
+
 class WhichSimulator(unittest.TestCase):
     def test_a_simulator_exported_in_the_shell_is_used(self):
         self.assertEqual(used_simulator(env={"SIM": "from-shell"}), "from-shell")
