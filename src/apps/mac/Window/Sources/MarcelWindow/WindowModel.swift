@@ -29,6 +29,8 @@ public enum Page: String, CaseIterable, Identifiable, Sendable {
     case lentFolders
     /// The member's signed-in devices, and letting a new one in. Only while this Mac is signed in.
     case devices
+    /// The member's own settings. Only while this Mac is signed in.
+    case settings
     /// A project's own page: its goal, the folders lent to it, and what waits for a Mac.
     case about
     /// Making a project.
@@ -41,6 +43,7 @@ public enum Page: String, CaseIterable, Identifiable, Sendable {
         case .thisMac: String(localized: "This Mac", bundle: .module)
         case .lentFolders: String(localized: "Lent folders", bundle: .module)
         case .devices: String(localized: "Devices", bundle: .module)
+        case .settings: String(localized: "Settings", bundle: .module)
         case .about: String(localized: "About", bundle: .module)
         case .newProject: String(localized: "New project", bundle: .module)
         }
@@ -134,7 +137,7 @@ public final class WindowModel {
     public var pages: [Page] {
         if making { return [.newProject] }
         if chosen != places[0].id { return [.about] }
-        return signedIn ? [.thisMac, .lentFolders, .devices] : [.thisMac]
+        return signedIn ? [.thisMac, .lentFolders, .devices, .settings] : [.thisMac]
     }
 
     /// Whether the chosen place is a project, and not Marcel or a project being made.

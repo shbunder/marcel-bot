@@ -188,7 +188,7 @@ private struct SwitchRow: View {
 }
 
 /// A switch drawn here rather than by UIKit: the member's button colour when on, and the snapshot tests can draw it.
-private struct MemberSwitch: ToggleStyle {
+struct MemberSwitch: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Switch(configuration: configuration)
     }

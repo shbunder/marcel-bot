@@ -244,6 +244,59 @@ final class WindowSnapshotTests: XCTestCase {
         Snapshot.assert(page, named: "ProjectDeleteFailed", size: CGSize(width: 576, height: 460))
     }
 
+    // MARK: Settings
+
+    /// The member's own settings: what was changed first, each with the server's one line above it.
+    func testSettings() async throws {
+        let phone = await signedIn()
+        let member = try XCTUnwrap(phone.member)
+        await member.settings.reload()
+        await member.settings.open(SettingsModel.mine)
+        let window = model()
+        Snapshot.assert(self.window(window, phone), named: "Settings", size: Self.size, before: {
+            window.signedIn = true
+            window.open(.settings)
+        })
+    }
+
+    /// What can stand under a setting: a mistake in the server's words, the value somebody else saved meanwhile
+    /// beside what the member gave, a risk, one that only shows how things are, a model that is none of the choices,
+    /// and a value this version cannot show.
+    func testWhatCanStandUnderASetting() async throws {
+        let demo = DemoSettings(files: [SettingsFile(name: "family", version: 3, text: "", settings: [
+            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; null is no limit",
+                    value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]),
+            Setting(key: "accounts.home.normal", says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
+                    value: .text("claude-sonnet-5-6"), normal: .text("claude-sonnet-5-6"), changed: false, kind: .text,
+                    risks: ["money"]),
+            Setting(key: "people.ben.web", says: "Whether Marcel may search the web and read pages for Ben",
+                    value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, risks: ["share"]),
+            Setting(key: "accounts.home.has_key", says: "Whether the server has the key of \"home\"", value: .yesNo(true),
+                    normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
+            Setting(key: "people.ben.model", says: "Which AI Ben's Marcel uses: auto, quick, normal, deep, or an exact model",
+                    value: .text("anthropic:claude-opus-5-6"), normal: .text("auto"), changed: true, kind: .choice,
+                    choices: ["auto", "quick", "normal"]),
+            Setting(key: "people.ben.pays", says: "Who pays for Ben", value: .unreadable, normal: .none, changed: false,
+                    kind: .text, risks: ["later"]),
+        ])])
+        let settings = SettingsModel(client: demo)
+        await settings.reload()
+        await settings.open("family")
+        // Somebody else gave Ben 5 dollars a day while this member typed 10.
+        await demo.savedElsewhere("people.ben.dollars_a_day", .number(5), in: "family")
+        await settings.change("people.ben.dollars_a_day", to: .number(10), in: "family")
+        await demo.refuseNext(.mistakes([SettingsMistake(
+            line: 0, key: "accounts.home.normal", says: "\"claude-sonet\" is not a model the price list knows.")]))
+        await settings.change("accounts.home.normal", to: .text("claude-sonet"), in: "family")
+
+        let page = OnASheet {
+            SettingsFileContent(name: "family", model: settings)
+                .padding(28)
+                .frame(width: 520, alignment: .leading)
+        }
+        Snapshot.assert(page, named: "SettingsUnderASetting", size: CGSize(width: 576, height: 990))
+    }
+
     func testAProjectsPageSaysWhichMacAFolderIsOnAndWhatWaits() {
         let folder = ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: false)
         let devices = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac")]

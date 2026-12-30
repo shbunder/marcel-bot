@@ -9,9 +9,12 @@ public enum SettingValue: Equatable, Sendable {
     case number(Decimal)
     case yesNo(Bool)
     case list([String])
+    /// A value in a form this version of the app cannot read, such as one a newer server nests. Its setting is
+    /// still shown, with what it says; it cannot be changed here, and it is never sent.
+    case unreadable
 
-    /// From what `JSONSerialization` read. Nil for a value this version does not know, such as a nested object.
-    init?(json: Any) {
+    /// From what `JSONSerialization` read.
+    init(json: Any) {
         switch json {
         case is NSNull: self = .none
         case let text as String: self = .text(text)
@@ -21,17 +24,17 @@ public enum SettingValue: Equatable, Sendable {
             } else if let exact = Decimal(string: number.stringValue, locale: Locale(identifier: "en_US_POSIX")) { // not shown: a locale's name
                 self = .number(exact)
             } else {
-                return nil
+                self = .unreadable
             }
         case let list as [String]: self = .list(list)
-        default: return nil
+        default: self = .unreadable
         }
     }
 
     /// For `JSONSerialization` to write.
     var json: Any {
         switch self {
-        case .none: NSNull()
+        case .none, .unreadable: NSNull()
         case .text(let text): text
         case .number(let number): NSDecimalNumber(decimal: number)
         case .yesNo(let yes): yes
@@ -79,11 +82,11 @@ public struct Setting: Equatable, Sendable, Identifiable {
 
     public var id: String { key }
 
-    /// Whether the member can give it another value here: not a fixed one, and not one of a kind this version does
-    /// not know how to give.
+    /// Whether the member can give it another value here: not a fixed one, not one of a kind this version does
+    /// not know how to give, and not one whose value it cannot read.
     public var canChange: Bool {
         if case .other = kind { return false }
-        return !fixed
+        return !fixed && value != .unreadable
     }
 
     public init(key: String, says: String, value: SettingValue, normal: SettingValue, changed: Bool, kind: Kind,
@@ -217,8 +220,8 @@ public struct BackendSettings: SettingsClient {
                                               body: JSONSerialization.data(withJSONObject: body)))
     }
 
-    /// The file from the server's answer. A setting without a key, or with a value this version cannot read, is left
-    /// out; what else is missing counts as empty.
+    /// The file from the server's answer. A setting without a key is left out; what else is missing counts as empty.
+    /// A value this version cannot read stays in the list as `unreadable`.
     static func read(_ name: String, _ answer: (Data, Int)) throws -> SettingsFile {
         let (data, status) = answer
         guard status == 200 else { throw error(status, data) }
@@ -230,9 +233,10 @@ public struct BackendSettings: SettingsClient {
     }
 
     private static func setting(_ read: [String: Any]) -> Setting? {
-        guard let key = read["key"] as? String, let value = SettingValue(json: read["value"] ?? NSNull()) else { return nil }
+        guard let key = read["key"] as? String else { return nil }
+        let value = SettingValue(json: read["value"] ?? NSNull())
         // No normal given: its own value, as for a setting that has none. `null` is a normal of its own: no limit.
-        let normal = read["normal"].flatMap(SettingValue.init(json:)) ?? value
+        let normal = read["normal"].map(SettingValue.init(json:)) ?? value
         return Setting(key: key, says: read["says"] as? String ?? "", value: value, normal: normal,
                        changed: read["changed"] as? Bool ?? (value != normal),
                        kind: Setting.Kind(read["kind"] as? String ?? ""), choices: read["choices"] as? [String],

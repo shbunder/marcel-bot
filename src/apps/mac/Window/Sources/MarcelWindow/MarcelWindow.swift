@@ -168,7 +168,8 @@ public struct MarcelWindow: View {
             case .lentFolders: LentFoldersPage(model: lending)
             case .about:
                 if let member = phone.member, let project {
-                    ProjectPage(project: project, projects: member.projects, devices: member.devices.devices)
+                    ProjectPage(project: project, projects: member.projects, devices: member.devices.devices,
+                                settings: member.settings)
                 }
             case .newProject:
                 if let newProject {
@@ -180,6 +181,8 @@ public struct MarcelWindow: View {
                 }
             case .devices:
                 if let member = phone.member { DevicesPage(devices: member.devices, model: model) }
+            case .settings:
+                if let member = phone.member { SettingsPage(settings: member.settings) }
             }
         }
         .frame(minWidth: WindowLook.middle, maxHeight: .infinity, alignment: .top)

@@ -104,7 +104,7 @@ public final class SettingsModel {
     @discardableResult
     public func change(_ key: String, to value: SettingValue, in name: String) async -> Bool {
         guard let file = read[name], let setting = file.settings.first(where: { $0.key == key }), setting.canChange,
-              !isSaving(key, in: name) else { return false }
+              value != .unreadable, !isSaving(key, in: name) else { return false }
         saving[name, default: []].insert(key)
         defer { saving[name]?.remove(key) }
         kept[name, default: [:]][key] = Kept(mine: value)

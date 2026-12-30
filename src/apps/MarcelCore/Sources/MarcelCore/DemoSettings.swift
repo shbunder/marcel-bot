@@ -6,6 +6,7 @@ import Foundation
 public actor DemoSettings: SettingsClient {
     private var all: [String: SettingsFile] = [:]
     private var order: [String]
+    private var refusal: SettingsError?
 
     /// `parent`: with the family's file, as the owner and parents have it.
     public init(parent: Bool = false) {
@@ -16,6 +17,24 @@ public actor DemoSettings: SettingsClient {
         }
     }
 
+    /// These files, for a picture of something the examples do not show.
+    public init(files: [SettingsFile]) {
+        order = files.map(\.name)
+        for file in files { all[file.name] = file }
+    }
+
+    /// The next save is refused with this, once: a mistake, or a server that is out of reach.
+    public func refuseNext(_ error: SettingsError) { refusal = error }
+
+    /// Somebody else saves a value: the version goes up, so the next save from here comes too late.
+    public func savedElsewhere(_ key: String, _ value: SettingValue, in name: String) {
+        guard var file = all[name], let at = file.settings.firstIndex(where: { $0.key == key }) else { return }
+        file.settings[at].value = value
+        file.settings[at].changed = value != file.settings[at].normal
+        file.version += 1
+        all[name] = file
+    }
+
     public func files() async throws -> [String] { order }
 
     public func file(_ name: String) async throws -> SettingsFile {
@@ -24,8 +43,15 @@ public actor DemoSettings: SettingsClient {
     }
 
     public func change(_ changes: [String: SettingValue], in name: String, version: Int) async throws -> SettingsFile {
+        if let refusal {
+            self.refusal = nil
+            throw refusal
+        }
         guard var file = all[name] else { throw SettingsError.gone("") }
-        guard file.version == version else { throw SettingsError.savedInBetween("") }
+        // not shown: the demo; the server's own sentence
+        guard file.version == version else {
+            throw SettingsError.savedInBetween("Somebody saved these settings in between. Read them again.")
+        }
         for (key, value) in changes {
             guard let at = file.settings.firstIndex(where: { $0.key == key }) else { continue }
             file.settings[at].value = value == .none ? file.settings[at].normal : value
