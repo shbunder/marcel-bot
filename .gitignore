@@ -11,3 +11,9 @@ __pycache__/
 mutants/
 xcuserdata/
 DerivedData/
+.quality/
+.hypothesis/
+.import_linter_cache/
+*.sqlite-wal
+*.sqlite-shm
+*.p8
