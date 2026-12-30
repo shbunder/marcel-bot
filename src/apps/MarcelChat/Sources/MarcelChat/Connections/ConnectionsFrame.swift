@@ -133,13 +133,19 @@ struct BackButton: View {
 }
 
 /// The back button, the large bold title, and the grey line under it.
-struct ScreenHeader: View {
+public struct ScreenHeader: View {
     var title: String
     var subtitle: String?
     var back: (() -> Void)?
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    public init(title: String, subtitle: String? = nil, back: (() -> Void)? = nil) {
+        self.title = title
+        self.subtitle = subtitle
+        self.back = back
+    }
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let back { BackButton(action: back) }
             VStack(alignment: .leading, spacing: 4) {
@@ -180,12 +186,17 @@ struct GroupLabel: View {
 }
 
 /// Rows in one rounded card, with a thin line between rows.
-struct RowCard<Item: Identifiable, Row: View>: View {
+public struct RowCard<Item: Identifiable, Row: View>: View {
     var items: [Item]
     @ViewBuilder var row: (Item) -> Row
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    public init(items: [Item], @ViewBuilder row: @escaping (Item) -> Row) {
+        self.items = items
+        self.row = row
+    }
+
+    public var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 {

@@ -26,6 +26,9 @@ final class BackendDevicesTests: XCTestCase {
         XCTAssertEqual(listed.map(\.name), ["Ann's MacBook", "Ann's iPhone"])
         XCTAssertEqual(listed.map(\.kind), ["mac", "iphone"])
         XCTAssertEqual(listed.map(\.thisOne), [false, true])
+        XCTAssertEqual(listed.map(\.on), [false, true])
+        XCTAssertEqual(listed[0].offers, ["list_files", "list_folders", "read_file", "search_files"])
+        XCTAssertEqual(listed.map(\.lends), [.folders, .place])
         // 2027-01-04T08:10:00+01:00: whole seconds with an offset.
         XCTAssertEqual(listed[0].seenAt, Date(timeIntervalSince1970: 1_799_046_600))
         let request = try XCTUnwrap(server.requests.first)
@@ -39,6 +42,12 @@ final class BackendDevicesTests: XCTestCase {
         let listed = try await devices.devices()
 
         XCTAssertEqual(listed, [SignedInDevice(id: "dev_w1", name: "A watch", kind: "watch")])
+        XCTAssertNil(listed[0].lends)
+    }
+
+    func testADeviceThatOffersOnlyWhatThisVersionDoesNotKnowLendsNothing() {
+        XCTAssertNil(SignedInDevice(id: "d", name: "A Mac", kind: "mac", offers: ["make_coffee"]).lends)
+        XCTAssertEqual(SignedInDevice(id: "d", name: "A Mac", kind: "mac", offers: ["read_file"]).lends, .folders)
     }
 
     func testSigningADeviceOutAsksForThatDeviceOnly() async throws {

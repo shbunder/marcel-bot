@@ -13,6 +13,7 @@ let package = Package(
         .package(path: "../../PixelKit"),
         .package(path: "../../AvatarKit"),
         .package(path: "../../MarcelChat"),
+        .package(path: "../../MarcelLink"),
     ],
     targets: [
         .target(
@@ -22,6 +23,8 @@ let package = Package(
                 .product(name: "PixelKit", package: "PixelKit"),
                 .product(name: "AvatarKit", package: "AvatarKit"),
                 .product(name: "MarcelChat", package: "MarcelChat"),
+                .product(name: "LentFolders", package: "MarcelLink"),
+                .product(name: "MarcelLink", package: "MarcelLink"),
             ],
             resources: [.process("Localizable.xcstrings")]
         ),

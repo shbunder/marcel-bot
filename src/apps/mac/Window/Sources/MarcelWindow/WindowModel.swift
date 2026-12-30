@@ -25,6 +25,8 @@ public struct Place: Identifiable, Equatable, Sendable {
 /// One line of a place's list. What it opens shows in the middle.
 public enum Page: String, CaseIterable, Identifiable, Sendable {
     case thisMac
+    /// The folders of this Mac that Marcel may read. Only while this Mac is signed in.
+    case lentFolders
     /// The member's signed-in devices, and letting a new one in. Only while this Mac is signed in.
     case devices
 
@@ -33,6 +35,7 @@ public enum Page: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .thisMac: String(localized: "This Mac", bundle: .module)
+        case .lentFolders: String(localized: "Lent folders", bundle: .module)
         case .devices: String(localized: "Devices", bundle: .module)
         }
     }
@@ -99,7 +102,7 @@ public final class WindowModel {
     public var lettingIn = false
 
     /// The lines of the chosen place's list.
-    public var pages: [Page] { signedIn ? [.thisMac, .devices] : [.thisMac] }
+    public var pages: [Page] { signedIn ? [.thisMac, .lentFolders, .devices] : [.thisMac] }
 
     /// Chooses a place of the strip. One that is not there changes nothing.
     public func choose(_ id: Place.ID) {

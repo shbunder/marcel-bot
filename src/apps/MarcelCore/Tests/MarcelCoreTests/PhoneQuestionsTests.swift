@@ -36,6 +36,48 @@ final class PhoneQuestionsTests: XCTestCase {
 
     // MARK: The answer, as marcel-agent's model reads it
 
+    // MARK: "Say where this phone is"
+
+    /// The switch means what it says: while it is off, Marcel is not told where the phone is in a conversation
+    /// either, and iOS is not even asked. Marcel hears why, and where the member turns it on.
+    func testWhileThePlaceSwitchIsOffThePhoneIsNotAskedWhereItIs() async {
+        let phone = AskedPhone(answer: .located(place: "Gent, Belgium", latitude: 51.05, longitude: 3.72,
+                                                timeZone: "Europe/Brussels"))
+        let on = Flag(false)
+        let behind = BehindThePlaceSwitch(isOn: { on.isOn }, phone: phone)
+        let where_ = Reply.Step(id: "c1", name: "phone_location", done: false)
+
+        let off = await behind.answer(where_)
+
+        XCTAssertEqual(off, .placeTurnedOff)
+        XCTAssertEqual(phone.asked, [], "iOS is not asked, so it shows no question of its own")
+        XCTAssertTrue(off.json.contains("turned off"), off.json)
+        XCTAssertTrue(off.json.contains("This phone"), "Marcel can tell the member where to turn it on")
+        XCTAssertTrue(off.json.contains("Say where this phone is"))
+        XCTAssertFalse(off.json.contains("51.05"))
+
+        on.isOn = true
+        let now = await behind.answer(where_)
+        XCTAssertEqual(now, phone.answer)
+        XCTAssertEqual(phone.asked, ["phone_location"])
+    }
+
+    func testThePlaceSwitchHoldsNothingElseBack() async {
+        let phone = AskedPhone(answer: .unknown)
+        let behind = BehindThePlaceSwitch(isOn: { false }, phone: phone)
+        for name in ["phone_calendar", "phone_contacts", "phone_hand_off"] {
+            _ = await behind.answer(Reply.Step(id: "c", name: name, done: false))
+        }
+        XCTAssertEqual(phone.asked, ["phone_calendar", "phone_contacts", "phone_hand_off"])
+    }
+
+    func testAPositionIsGivenToAboutAKilometre() {
+        XCTAssertEqual(PhoneAnswer.toAboutAKilometre(51.054_34), 51.05)
+        XCTAssertEqual(PhoneAnswer.toAboutAKilometre(3.717_42), 3.72)
+        XCTAssertEqual(PhoneAnswer.toAboutAKilometre(-58.381_59), -58.38)
+        XCTAssertEqual(PhoneAnswer.toAboutAKilometre(0), 0)
+    }
+
     func testWhereThePhoneIsIsRoundedToAboutAKilometre() {
         let answer = PhoneAnswer.located(place: "Gent, Belgium", latitude: 51.054_34, longitude: 3.717_42,
                                          timeZone: "Europe/Brussels")
@@ -95,5 +137,34 @@ final class SlowPhone: PhoneAnswering, @unchecked Sendable {
             ask.yield()
         }
         return .unknown
+    }
+}
+
+
+/// A phone that notes which questions reached it.
+private final class AskedPhone: PhoneAnswering, @unchecked Sendable {
+    let answer: PhoneAnswer
+    private let lock = NSLock()
+    private var names: [String] = []
+
+    init(answer: PhoneAnswer) { self.answer = answer }
+
+    var asked: [String] { lock.withLock { names } }
+
+    func answer(_ question: Reply.Step) async -> PhoneAnswer {
+        lock.withLock { names.append(question.name) }
+        return answer
+    }
+}
+
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var on: Bool
+
+    init(_ on: Bool) { self.on = on }
+
+    var isOn: Bool {
+        get { lock.withLock { on } }
+        set { lock.withLock { on = newValue } }
     }
 }

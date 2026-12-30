@@ -1,5 +1,6 @@
 import MarcelChat
 import MarcelCore
+import MarcelLink
 import MarcelWelcome
 import PixelKit
 import SwiftUI
@@ -17,6 +18,8 @@ struct RootView: View {
     @State private var lock: AppLock
     /// Face ID and notifications, for "This phone" (PROFILE-1).
     @State private var settings: PhoneSettings
+    /// The link the server asks this phone over: open while the app is open and the phone is signed in.
+    @State private var link: LinkKeeper
     @State private var saidFirst = false
     /// A sign-in with a code that is under way, from the welcome screen.
     @State private var newDevice: NewDeviceModel?
@@ -28,9 +31,18 @@ struct RootView: View {
         let lock = AppLock()
         if !start.locks { lock.signedIn() }
         _lock = State(initialValue: lock)
-        _settings = State(initialValue: PhoneSettings(faceID: lock.enabled, lock: { lock.enabled = $0 },
-                                                      notifications: { await Notifications.shown() },
-                                                      openNotifications: Notifications.openSettings))
+        let link = LinkKeeper()
+        _link = State(initialValue: link)
+        _settings = State(initialValue: PhoneSettings(
+            faceID: lock.enabled, lock: { lock.enabled = $0 }, notifications: { await Notifications.shown() },
+            openNotifications: Notifications.openSettings, saysWhereItIs: PlaceSwitch.isOn,
+            share: { on in
+                PlaceSwitch.set(on)
+                // The server is told at once what this phone offers now.
+                link.lendingChanged()
+                // Turned on: iOS asks its own question now, while the member looks at it, not when Marcel first asks.
+                if on { Task { _ = try? await PhoneLocator.place() } }
+            }))
         _phone = State(initialValue: PhoneModel(pairing: start.pairing, unsent: start.unsent, creates: start.creates,
                                                 transport: start.transport, connections: start.connections,
                                                 assistant: start.assistant, sideChats: start.sideChats,
@@ -57,6 +69,33 @@ struct RootView: View {
                 phone.scene(now)
             }
             .onChange(of: scenePhase) { _, now in if now == .active { takeShared() } }
+            // The link: only while the app is open and in front, and only for a phone that is signed in. It closes as
+            // soon as the app is no longer in front: once in the background iOS stops the app before it can say so,
+            // and the server would think for some ten seconds that the phone still answers.
+            .onChange(of: Linked(to: phone.member?.backend, open: scenePhase == .active), initial: true) { _, now in
+                keepLink(now)
+            }
+            // The server no longer knows this phone, heard over the link.
+            .onChange(of: link.state) { _, state in if state == .signedOut { phone.refused() } }
+    }
+
+    /// Which server the link goes to, and whether the app is open.
+    private struct Linked: Equatable {
+        var address: URL?
+        var since: Date?
+        var open: Bool
+
+        init(to backend: PairedBackend?, open: Bool) {
+            address = backend?.address
+            since = backend?.pairedAt
+            self.open = open
+        }
+    }
+
+    private func keepLink(_ now: Linked) {
+        guard now.open, let backend = phone.member?.backend, let token = start.linkToken else { return link.close() }
+        link.open(server: backend.address, token: token(backend),
+                  lending: .place(isOn: { PlaceSwitch.isOn }, place: { try await PhoneLocator.place() }))
     }
 
     @ViewBuilder private var screen: some View {

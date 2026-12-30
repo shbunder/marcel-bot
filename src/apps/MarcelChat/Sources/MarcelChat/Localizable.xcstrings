@@ -828,6 +828,16 @@
         }
       }
     },
+    "Lends folders, read only": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leent mappen uit, alleen lezen"
+          }
+        }
+      }
+    },
     "Let a new device in": {
       "localizations": {
         "nl": {
@@ -1094,6 +1104,16 @@
         }
       }
     },
+    "Off now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu uit"
+          }
+        }
+      }
+    },
     "Older messages did not load. Try again": {
       "localizations": {
         "nl": {
@@ -1120,6 +1140,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Apparaten op een apparaat waarop je bent aangemeld, kies ‘Een nieuw apparaat toelaten’ en scan deze code of typ ze over."
+          }
+        }
+      }
+    },
+    "On now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu aan"
           }
         }
       }
@@ -1336,6 +1366,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "De naam bewaren"
+          }
+        }
+      }
+    },
+    "Say where this phone is": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeggen waar deze telefoon is"
+          }
+        }
+      }
+    },
+    "Says where it is": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zegt waar het is"
           }
         }
       }
@@ -2038,6 +2088,16 @@
         }
       }
     },
+    "When \"Say where this phone is\" is on, Marcel can ask where this phone is, only while this app is open. It gets a position to about a kilometre, never your street.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als ‘Zeggen waar deze telefoon is’ aan staat, kan Marcel vragen waar deze telefoon is, alleen zolang deze app open is. Marcel krijgt een positie tot op ongeveer een kilometer, nooit je straat."
+          }
+        }
+      }
+    },
     "Where Marcel runs at home.": {
       "localizations": {
         "nl": {
@@ -2280,6 +2340,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "antwoordt"
+          }
+        }
+      }
+    },
+    "off now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nu uit"
+          }
+        }
+      }
+    },
+    "on now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nu aan"
           }
         }
       }

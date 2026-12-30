@@ -1,0 +1,136 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Nothing is there under that name.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is niets met die naam."
+          }
+        }
+      }
+    },
+    "That file is kept in iCloud and is not on this Mac now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat bestand staat in iCloud en nu niet op deze Mac."
+          }
+        }
+      }
+    },
+    "That file is not text.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat bestand is geen tekst."
+          }
+        }
+      }
+    },
+    "That folder is a place where keys are kept, so it cannot be lent.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In die map worden sleutels bewaard, dus ze kan niet worden uitgeleend."
+          }
+        }
+      }
+    },
+    "That folder is not lent.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die map is niet uitgeleend."
+          }
+        }
+      }
+    },
+    "That is not a file that can be read.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat is geen bestand dat gelezen kan worden."
+          }
+        }
+      }
+    },
+    "That is not a folder.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat is geen map."
+          }
+        }
+      }
+    },
+    "That is one of the usual places for keys, so it is not read.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat is een van de gebruikelijke plaatsen voor sleutels, dus het wordt niet gelezen."
+          }
+        }
+      }
+    },
+    "That path leaves the lent folder.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat pad gaat buiten de uitgeleende map."
+          }
+        }
+      }
+    },
+    "That took too long. Ask for a smaller part.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dat duurde te lang. Vraag een kleiner deel."
+          }
+        }
+      }
+    },
+    "The folder “%@” cannot be found: it was moved or deleted, or its disk is not connected.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De map ‘%@’ is niet te vinden: ze is verplaatst of verwijderd, of haar schijf is niet aangesloten."
+          }
+        }
+      }
+    },
+    "This Mac did not allow that folder to be lent.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze Mac liet niet toe die map uit te lenen."
+          }
+        }
+      }
+    },
+    "This Mac did not allow that to be read.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze Mac liet niet toe dat te lezen."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

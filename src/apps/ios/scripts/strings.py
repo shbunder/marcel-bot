@@ -71,9 +71,12 @@ TARGETS = {"Marcel", "MarcelWidgetExtension", "MarcelShareExtension", "MarcelMac
 
 # The Mac app's own parts (`--mac`, run by `make -C src/apps/mac strings` after the Mac app is built). The packages it
 # shares with the iPhone app are checked with the iPhone app. The app itself only opens the window: it has no text.
+# Lent folders are a Mac's: why one is not lent or not read is said in the member's language. The link has no text.
 MAC = IOS.parent / "mac"
 MAC_PARTS = {
     "MarcelWindow": ("Window/Sources/MarcelWindow", ["Localizable.xcstrings"]),
+    "LentFolders": ("../MarcelLink/Sources/LentFolders", ["Localizable.xcstrings"]),
+    "MarcelLink": ("../MarcelLink/Sources/MarcelLink", []),
     "MarcelMac": ("App", []),
 }
 BUNDLE_AFTER = re.compile(r"\s*,\s*(?:table(?:Name)?:\s*[^,]+,\s*)?bundle:")

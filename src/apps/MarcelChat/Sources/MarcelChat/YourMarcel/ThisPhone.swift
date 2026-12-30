@@ -3,8 +3,8 @@ import MarcelCore
 import PixelKit
 import SwiftUI
 
-/// What belongs to this phone and not to the member's Marcel (PROFILE-1): whether it shows notifications, and whether
-/// Face ID locks the app. The app wires it to iOS and to its lock; the tests by hand.
+/// What belongs to this phone and not to the member's Marcel (PROFILE-1): whether it shows notifications, whether
+/// Face ID locks the app, and whether it says where it is. The app wires it to iOS and to its lock; the tests by hand.
 @MainActor
 @Observable
 public final class PhoneSettings {
@@ -28,14 +28,25 @@ public final class PhoneSettings {
         didSet { if faceID != oldValue { lock(faceID) } }
     }
 
+    /// Whether this phone says where it is when Marcel asks, while the app is open (docs/contract.md, `where_am_i`).
+    /// Off until the member turns it on here: iOS asks its own question only then.
+    public var saysWhereItIs: Bool {
+        didSet { if saysWhereItIs != oldValue { share(saysWhereItIs) } }
+    }
+
     @ObservationIgnored private let read: () async -> Notifications
     @ObservationIgnored private let lock: (Bool) -> Void
+    @ObservationIgnored private let share: (Bool) -> Void
     /// iOS's own settings for Marcel's notifications: only iOS can turn them on or off.
     @ObservationIgnored let openNotifications: () -> Void
 
+    /// `share` hears each change of "Say where this phone is"; `saysWhereItIs` is what was kept from the last time.
     public init(faceID: Bool, lock: @escaping (Bool) -> Void, notifications: @escaping () async -> Notifications,
-                openNotifications: @escaping () -> Void) {
+                openNotifications: @escaping () -> Void, saysWhereItIs: Bool = false,
+                share: @escaping (Bool) -> Void = { _ in }) {
         self.faceID = faceID
+        self.saysWhereItIs = saysWhereItIs
+        self.share = share
         self.lock = lock
         read = notifications
         self.openNotifications = openNotifications
@@ -52,18 +63,19 @@ public final class PhoneSettings {
 
 /// One row of "This phone".
 struct ThisPhoneRow: Identifiable, Equatable {
-    enum ID: Equatable { case notifications, faceID, widget, homeServer, disconnect }
+    enum ID: Equatable { case notifications, faceID, place, widget, homeServer, disconnect }
 
     var id: ID
     var title: String
     var value: String
 
-    /// Notifications, Face ID, the Home Screen widget and the home server this phone talks to, in one card. Quiet
+    /// Notifications, Face ID, its place, the Home Screen widget and the home server this phone talks to, in one card. Quiet
     /// hours come with the backend that keeps them; until then there is no row (PROFILE-1).
     static func rows(notifications: PhoneSettings.Notifications?, phone: PairedBackend?) -> [ThisPhoneRow] {
         [
             ThisPhoneRow(id: .notifications, title: String(localized: "Notifications", bundle: .module), value: notifications?.word ?? ""),
             ThisPhoneRow(id: .faceID, title: String(localized: "Face ID", bundle: .module), value: ""),
+            ThisPhoneRow(id: .place, title: String(localized: "Say where this phone is", bundle: .module), value: ""),
             ThisPhoneRow(id: .widget, title: String(localized: "Home Screen widget", bundle: .module), value: ""),
             ThisPhoneRow(id: .homeServer, title: String(localized: "Home server", bundle: .module),
                          value: phone.map { address($0.address) } ?? String(localized: "Not connected", bundle: .module)),
@@ -120,11 +132,22 @@ struct ThisPhoneContent: View {
             RowCard(items: ThisPhoneRow.rows(notifications: settings.notifications, phone: phone)) { row in
                 switch row.id {
                 case .notifications: ValueRow(title: row.title, value: row.value, action: settings.openNotifications)
-                case .faceID: FaceIDRow(title: row.title, isOn: $settings.faceID)
+                case .faceID: SwitchRow(title: row.title, isOn: $settings.faceID)
+                case .place: SwitchRow(title: row.title, isOn: $settings.saysWhereItIs)
                 case .widget: ValueRow(title: row.title, value: row.value, action: widget)
                 case .homeServer, .disconnect: ValueRow(title: row.title, value: row.value, action: nil)
                 }
             }
+            // What the switch for its place does, and what it does not.
+            Text("""
+                When "Say where this phone is" is on, Marcel can ask where this phone is, only while this app is \
+                open. It gets a position to about a kilometre, never your street.
+                """, bundle: .module)
+                .font(.footnote)
+                .foregroundStyle(Neutral.quiet(scheme).color)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .padding(.top, -12)
             RowCard(items: [ThisPhoneRow(id: .disconnect, title: String(localized: "Disconnect this phone", bundle: .module), value: "")]) { row in
                 Button { confirming = true } label: {
                     Text(row.title)
@@ -146,8 +169,8 @@ struct ThisPhoneContent: View {
     }
 }
 
-/// Face ID on or off, in the member's button colour.
-private struct FaceIDRow: View {
+/// A switch on a row, such as Face ID on or off, in the member's button colour.
+private struct SwitchRow: View {
     var title: String
     @Binding var isOn: Bool
     @Environment(\.colorScheme) private var scheme

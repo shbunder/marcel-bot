@@ -1,4 +1,5 @@
 import Foundation
+import LentFolders
 import MarcelChat
 import MarcelCore
 
@@ -8,8 +9,13 @@ import MarcelCore
 public struct WindowStart {
     /// Whether this Mac is signed in, and as whom.
     public var phone: PhoneModel
+    /// The folders this Mac lends, and the link they are asked over.
+    public var lending: LentFoldersModel
 
-    public init(phone: PhoneModel) { self.phone = phone }
+    public init(phone: PhoneModel, lending: LentFoldersModel) {
+        self.phone = phone
+        self.lending = lending
+    }
 
     /// From the launch arguments. `-MarcelDemo` is read in a debug build only: an installed app cannot turn it on.
     public static func from(arguments: [String]) -> WindowStart {
@@ -30,7 +36,8 @@ public struct WindowStart {
             transport: { KeepingTransport(pairing.transport(for: $0), copy: ConversationCopyFile(paired: $0)) },
             connections: { pairing.connections(for: $0) },
             assistant: { pairing.assistant(for: $0) },
-            devices: { pairing.devices(for: $0) }))
+            devices: { pairing.devices(for: $0) }),
+            lending: LentFoldersModel(token: { pairing.token(for: $0) }))
     }
 
     #if DEBUG
@@ -57,7 +64,8 @@ public struct WindowStart {
             connections: { _ in DemoConnections() },
             assistant: { _ in DemoAssistant() },
             disconnecting: { _ in NobodyToTell() },
-            devices: { _ in DemoDevices(asked: asked) }))
+            devices: { _ in DemoDevices(asked: asked) }),
+            lending: LentFoldersModel(store: MadeUpFolders(), pretending: .on))
     }
     #endif
 }
@@ -78,6 +86,35 @@ enum TryOut {
     static func say(_ step: NewDeviceModel.Step?) {
         guard ProcessInfo.processInfo.arguments.contains(showCodeArgument), case .waiting(let code) = step else { return }
         print("code: \(code.userCode)") // not shown: a debug build's output
+        fflush(stdout)
+    }
+
+    static let lendArgument = "-MarcelLend" // not shown: a launch argument
+    static let pageArgument = "-MarcelPage" // not shown: a launch argument
+
+    private static func value(of argument: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let at = arguments.firstIndex(of: argument), arguments.indices.contains(at + 1) else { return nil }
+        return arguments[at + 1]
+    }
+
+    /// Once this Mac is signed in. `-MarcelLend <folder>` lends a folder as if it was chosen in the folder window, and
+    /// says what came of it. macOS only lets the app do that with a folder it may read already: one in its own
+    /// temporary folder. `-MarcelPage <page>` opens a page: `thisMac`, `lentFolders` or `devices`.
+    static func signedIn(_ lending: LentFoldersModel, _ window: WindowModel) {
+        if let folder = value(of: lendArgument) {
+            lending.lend(URL(fileURLWithPath: folder))
+            for lent in lending.lent { print("lent: \(lent.id) \(lent.name)") } // not shown: a debug build's output
+            if let problem = lending.problem { print("not lent: \(problem)") } // not shown: a debug build's output
+            fflush(stdout)
+        }
+        if let page = value(of: pageArgument).flatMap(Page.init(rawValue:)) { window.open(page) }
+    }
+
+    /// Says on the output whether Marcel can reach this Mac, at every change.
+    static func say(link state: String) {
+        guard value(of: lendArgument) != nil else { return }
+        print("link: \(state)") // not shown: a debug build's output
         fflush(stdout)
     }
 
@@ -144,14 +181,49 @@ private struct NobodyToTell: DisconnectTelling {
     func disconnect(token: String) async -> Bool { true }
 }
 
+/// The demo's lent folders: two made-up ones. Nothing is read, and nothing is kept.
+final class MadeUpFolders: FolderLending, @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [LentFolderStore.Lent]
+
+    init(_ all: [LentFolderStore.Lent] = [
+        // not shown: the demo
+        .init(id: "fld_garden", name: "Garden plans", path: "~/Documents/Garden plans", isThere: true),
+        // not shown: the demo
+        .init(id: "fld_taxes", name: "Taxes 2026", path: "~/Documents/Taxes 2026", isThere: true),
+    ]) {
+        self.all = all
+    }
+
+    var lent: [LentFolderStore.Lent] { lock.withLock { all } }
+    var folders: [LentFolder] { [] }
+
+    func whole(_ chosen: URL) throws -> WholePlace? { LentFolderStore.whole(chosen.path) }
+
+    func lend(_ chosen: URL) throws -> LentFolder {
+        let id = "fld_" + String(chosen.lastPathComponent.hashValue.magnitude % 100_000) // not shown: an id
+        lock.withLock {
+            all.append(.init(id: id, name: chosen.lastPathComponent, path: chosen.path, isThere: true))
+        }
+        return LentFolder(id: id, name: chosen.lastPathComponent, url: nil)
+    }
+
+    func takeBack(_ id: String) { lock.withLock { all.removeAll { $0.id == id } } }
+    func takeAllBack() { lock.withLock { all = [] } }
+    func lookAgain() {}
+}
+
 /// The demo's devices: this Mac and an iPhone, and one new Mac that waits with the code WDJB-MJHT.
 private actor DemoDevices: DevicesClient {
     private var listed: [SignedInDevice]
 
     init(asked: Date) {
         // not shown: the demo
-        listed = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac", seenAt: asked, thisOne: true),
-                  SignedInDevice(id: "dev_phone1", name: "iPhone", kind: "iphone", seenAt: asked - 86_400)]
+        listed = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac", seenAt: asked, thisOne: true, on: true,
+                                 // not shown: names of tools
+                                 offers: ["list_files", "list_folders", "read_file", "search_files"]),
+                  SignedInDevice(id: "dev_phone1", name: "iPhone", kind: "iphone", seenAt: asked - 86_400,
+                                 offers: ["where_am_i"])] // not shown: a name of a tool
     }
 
     func devices() async throws -> [SignedInDevice] { listed }

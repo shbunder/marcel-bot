@@ -9,7 +9,7 @@ struct MarcelMacApp: App {
 
     var body: some Scene {
         Window(ThisApp.current.name, id: "main") { // not shown: an id
-            MarcelWindow(model: window, phone: start.phone)
+            MarcelWindow(model: window, phone: start.phone, lending: start.lending)
                 #if DEBUG
                 .onAppear { WindowPicture.takeIfAsked() }
                 #endif

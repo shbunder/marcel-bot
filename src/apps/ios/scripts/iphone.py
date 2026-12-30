@@ -249,6 +249,8 @@ def build(edition: str, out: Path = WORK, runner: Run = run) -> Path:
     result = runner([
         'xcodebuild', 'build', '-quiet', '-project', str(IOS / 'Marcel.xcodeproj'), '-target', 'Marcel',
         '-sdk', 'iphoneos', '-configuration', 'Debug', '-xcconfig', str(settings),
+        # What the link brings from outside, at the versions written beside the project and at no other.
+        '-disableAutomaticPackageResolution',
         '-allowProvisioningUpdates', f'SYMROOT={products}', f'OBJROOT={out / f"objects-{edition}"}',
         'SWIFT_ENABLE_EXPLICIT_MODULES=NO', 'COMPILER_INDEX_STORE_ENABLE=NO',
     ])  # fmt: skip

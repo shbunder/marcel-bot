@@ -59,6 +59,8 @@ BACKEND_START = 120.0
 OUT_OF_REACH = 60.0
 """Seconds the app may take to give up on a message: it tries five times over about half a minute."""
 APP_ARGUMENTS = ["-MarcelNoLock"]
+PLACE_SWITCH = "MarcelSaysWhereItIs"
+"""The app's own setting behind "Say where this phone is" (PlaceSwitch.swift)."""
 LOOK_AT_THE_FILE = 0.1
 """Seconds between two looks whether the phone has answered."""
 STILL = 0.3
@@ -300,6 +302,9 @@ class Tester:
         """The app as on a phone that never had it, started with these arguments."""
         self.phone.simctl("uninstall", self.phone.udid, hands.BUNDLE_ID)
         self.phone.simctl("install", self.phone.udid, hands.APP)
+        # "Say where this phone is" on, as a member who turned it on: a journey asks where the phone is. Kept in the
+        # app's own settings, so it also holds when the app is opened by its icon.
+        self.phone.simctl("spawn", self.phone.udid, "defaults", "write", hands.BUNDLE_ID, PLACE_SWITCH, "-bool", "YES")
         self.phone.simctl("launch", self.phone.udid, hands.BUNDLE_ID, *APP_ARGUMENTS, *arguments)
 
     def copy(self, text: str) -> None:

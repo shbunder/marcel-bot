@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Cannot be found now: it was moved or deleted, or its disk is not connected. It was at %@.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu niet te vinden: de map is verplaatst of verwijderd, of haar schijf is niet aangesloten. Ze stond in %@."
+          }
+        }
+      }
+    },
     "Connect": {
       "localizations": {
         "nl": {
@@ -51,12 +61,102 @@
         }
       }
     },
+    "Lend a folder…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een map uitlenen…"
+          }
+        }
+      }
+    },
+    "Lend all of it": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles uitlenen"
+          }
+        }
+      }
+    },
+    "Lent folders": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitgeleende mappen"
+          }
+        }
+      }
+    },
+    "Marcel can reach this Mac now, for as long as this app is open.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel kan deze Mac nu bereiken, zolang deze app open is."
+          }
+        }
+      }
+    },
+    "Marcel can read what is in these folders, and nothing else on this Mac. Read only: it cannot change, add or delete anything. It skips the usual places for keys, such as .env files and SSH keys. Everything else in a folder it can read, also a password you wrote in a document.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel kan lezen wat in deze mappen staat, en niets anders op deze Mac. Alleen lezen: Marcel kan niets wijzigen, toevoegen of verwijderen. De gebruikelijke plaatsen voor sleutels, zoals .env-bestanden en SSH-sleutels, slaat Marcel over. Al het andere in een map kan Marcel lezen, ook een wachtwoord dat je in een document schreef."
+          }
+        }
+      }
+    },
+    "Marcel can then read everything in it, except the usual places for keys.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel kan dan alles erin lezen, behalve de gebruikelijke plaatsen voor sleutels."
+          }
+        }
+      }
+    },
+    "Marcel cannot reach this Mac now. This app keeps trying.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel kan deze Mac nu niet bereiken. Deze app blijft het proberen."
+          }
+        }
+      }
+    },
+    "Marcel reaches this Mac through another open copy of this app. Close that one, then open this app again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcel bereikt deze Mac via een andere open kopie van deze app. Sluit die, en open deze app daarna opnieuw."
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Naam"
+          }
+        }
+      }
+    },
+    "No folder is lent.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is geen map uitgeleend."
           }
         }
       }
@@ -87,6 +187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plekken"
+          }
+        }
+      }
+    },
+    "Read only · %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen lezen · %@"
           }
         }
       }
@@ -151,6 +261,26 @@
         }
       }
     },
+    "Take %@ back": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ terugnemen"
+          }
+        }
+      }
+    },
+    "Take back": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terugnemen"
+          }
+        }
+      }
+    },
     "This Mac": {
       "localizations": {
         "nl": {
@@ -187,6 +317,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deze Mac is afgemeld, maar de server kon dat niet te horen krijgen. Meld hem ook af op een ander apparaat, onder Apparaten."
+          }
+        }
+      }
+    },
+    "This holds every other disk that is connected. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hierin staat elke andere schijf die is aangesloten. Alles uitlenen?"
+          }
+        }
+      }
+    },
+    "This holds the home folder of everybody on this Mac. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hierin staat de thuismap van iedereen op deze Mac. Alles uitlenen?"
+          }
+        }
+      }
+    },
+    "This is a whole home folder. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is een hele thuismap. Alles uitlenen?"
+          }
+        }
+      }
+    },
+    "This is the whole disk of this Mac. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is de hele schijf van deze Mac. Alles uitlenen?"
+          }
+        }
+      }
+    },
+    "This is the whole disk “%@”. Lend all of it?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit is de hele schijf ‘%@’. Alles uitlenen?"
           }
         }
       }

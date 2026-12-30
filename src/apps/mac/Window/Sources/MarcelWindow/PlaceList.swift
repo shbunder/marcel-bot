@@ -9,7 +9,10 @@ struct PlaceList: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        // Read here, not in a line: a line that was made in the same moment the page changed (a Mac that signs in
+        // and opens a page at once) otherwise stays as it was drawn first.
+        let chosen = model.page
+        return VStack(alignment: .leading, spacing: 2) {
             Text(place.name)
                 .font(.headline)
                 .foregroundStyle(WindowLook.text(scheme))
@@ -24,12 +27,12 @@ struct PlaceList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
-                        .background(page == model.page ? WindowLook.sheet(scheme) : .clear)
+                        .background(page == chosen ? WindowLook.sheet(scheme) : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(page == model.page ? .isSelected : [])
+                .accessibilityAddTraits(page == chosen ? .isSelected : [])
             }
             Spacer(minLength: 0)
         }

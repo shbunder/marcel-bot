@@ -82,6 +82,7 @@ app-test:
 app:
 	@python3 ../scripts/edition.py xcconfig $(EDITION) $(EDITION_SETTINGS)
 	xcodebuild build -quiet -project Marcel.xcodeproj -target Marcel -sdk iphonesimulator -configuration Debug \
+	  -disableAutomaticPackageResolution \
 	  -xcconfig $(EDITION_SETTINGS) SYMROOT=$(XCODE_OUT) ARCHS=$(ARCH) SWIFT_ENABLE_EXPLICIT_MODULES=NO COMPILER_INDEX_STORE_ENABLE=NO
 
 # Every text the app shows has Dutch (MAR-250): each catalog is complete, and no English is left out of one. Reads what
