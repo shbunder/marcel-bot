@@ -245,3 +245,18 @@ The journeys are in `src/apps/ios/scripts/journeys.py`; `test_journeys.py` tests
   simulator. `make -C src/apps/ios check` runs them (`make -C src/apps/ios test-scripts` on its own). `check` also runs the
   tests inside the simulator, so it first needs a simulator chosen, for example `make -C src/apps/ios check SIM=<udid>`
   (`src/apps/ios/README.md`, "The simulator").
+
+## A stand-in for a device
+
+To see what the server asks of a device over the link, before an app does it, run the stand-in device. It is a
+real MCP server over the WebSocket of `docs/contract.md`, and offers the tools of its kind:
+
+```sh
+cd src/server && uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7466 \
+    --token <app token> --kind mac --folder ~/some/folder
+```
+
+The token is the one a device got when it signed in (`token` from `POST /pair`, `access_token` from `POST /token`),
+and `--kind` must be the kind that device signed in as. A `mac` lends each `--folder`, read only; an `iphone` gives a
+made-up place. It says when the link opens and closes, opens it again as an app does, and stops when the device is
+signed out. `GET /devices` then shows the device `on` with what it offers.

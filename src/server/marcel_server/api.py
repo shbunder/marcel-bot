@@ -22,6 +22,7 @@ from pydantic_ai.models import Model
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.websockets import WebSocket
 
 from marcel_server import attachments, history, pairing_page
 from marcel_server.agent import MarcelAgent, MemberDeps
@@ -49,6 +50,7 @@ from marcel_server.files import folder_of
 from marcel_server.introduction import introduce, words
 from marcel_server.job_runs import JobRuns, owes_an_answer, running_every
 from marcel_server.jobs import Jobs, Outcome, UnreadableJobsError
+from marcel_server.link import Device, Links
 from marcel_server.live import Live
 from marcel_server.proofs import Proofs
 from marcel_server.push import ANSWERED, GO_ON, Push, PushAddress, PushAddresses
@@ -176,8 +178,10 @@ class Answering:
     # The address the server is reached at from outside (MARCEL_PUBLIC_URL): what a new device's code to scan
     # holds. Empty: the address the new device itself asked at.
     public_url: str = field(default='', kw_only=True)
-    # The file that keeps when each device last asked something. None: not kept past a restart.
+    # The files that keep when each device last asked something (None: not kept past a restart), and what it
+    # offered over its link.
     devices_seen: Path | None = field(default=None, kw_only=True)
+    devices_offers: Path = field(kw_only=True)
 
 
 def create_app(
@@ -281,8 +285,12 @@ def _know_the_devices(app: FastAPI, family: FamilyFile, answering: Answering, ad
     requests = SignInRequests(family.now)
     app.include_router(_new_device(family, requests, answering))
     app.include_router(_signing_in(family, requests, WrongCodes(family.now)))
-    app.include_router(_devices(family, addresses, seen))
-    app.include_router(_this_phone(family, addresses, seen))
+    links = Links(answering.devices_offers)
+    # Reachable from outside: what asks a device something goes through it.
+    app.state.links = links
+    known = _Known(family, addresses, seen, links)
+    app.include_router(_devices(known))
+    app.include_router(_this_phone(known))
 
 
 _NO_SERVICE = Said(
@@ -704,9 +712,28 @@ def _signing_in(family: FamilyFile, requests: SignInRequests, wrong: WrongCodes)
 _NO_SUCH_DEVICE = Said('You have no such device.', 'Zo een apparaat heb je niet.')
 
 
-def _devices(family: FamilyFile, addresses: PushAddresses, seen: Seen) -> APIRouter:
-    """A member's own devices: the list, and signing one of them out (docs/contract.md, "Devices")."""
+@dataclass(frozen=True)
+class _Known:
+    """What the server knows of the members' devices: who they are, where Apple reaches them, when they last asked
+    something, and their links."""
+
+    family: FamilyFile
+    addresses: PushAddresses
+    seen: Seen
+    links: Links
+
+    def signed_out(self, phone: Phone) -> None:
+        """Nothing is told to it or asked of it any more, and its link closes at once."""
+        self.addresses.forget_phone(phone.token_sha256)
+        self.seen.forget(phone.token_sha256)
+        self.links.forget(phone.device)
+
+
+def _devices(known: _Known) -> APIRouter:
+    """A member's own devices: the list, signing one of them out, and the link each keeps open (docs/contract.md,
+    "Devices" and "The link")."""
     door = APIRouter()
+    family, seen, links = known.family, known.seen, known.links
 
     @door.get('/devices')
     async def listed(credentials: _Credentials) -> dict[str, list[dict[str, object]]]:
@@ -714,15 +741,17 @@ def _devices(family: FamilyFile, addresses: PushAddresses, seen: Seen) -> APIRou
         asks = _phone(credentials)
         # The device that asks is seen now, in its own list too.
         seen.now(asks)
+        for phone in member.phones:
+            if links.on(phone.device):
+                seen.now(phone.token_sha256)
         return {
             'devices': [
                 {
                     **_device(phone),
-                    # A device is on while its link is open, and offers what it said over it. No device has one yet.
-                    'on': False,
+                    'on': links.on(phone.device),
                     'seen_at': _seen_at(seen, phone),
                     'this_one': phone.token_sha256 == asks,
-                    'offers': [],
+                    'offers': links.offers(phone.device),
                 }
                 for phone in member.phones
             ]
@@ -730,14 +759,30 @@ def _devices(family: FamilyFile, addresses: PushAddresses, seen: Seen) -> APIRou
 
     @door.delete('/devices/{device}', status_code=204)
     async def sign_out(device: str, credentials: _Credentials) -> Response:
-        """Its app token stops, and it is told nothing any more. The member's other devices stay."""
+        """Its app token stops, its link closes, and it is told nothing any more. The member's other devices stay."""
         member = _member_for(family, credentials)
         gone = family.sign_out(member.id, device)
         if gone is None:
             raise HTTPException(status_code=404, detail=_NO_SUCH_DEVICE)
-        addresses.forget_phone(gone.token_sha256)
-        seen.forget(gone.token_sha256)
+        known.signed_out(gone)
         return Response(status_code=204)
+
+    @door.websocket('/devices/link')
+    async def link(websocket: WebSocket) -> None:
+        """The link a signed-in device keeps open. A token the server does not know gets no WebSocket: 401."""
+        scheme, _, token = websocket.headers.get('authorization', '').partition(' ')
+        found = family.phone(token) if scheme.lower() == 'bearer' else None
+        if found is None:
+            refusal = JSONResponse({'detail': 'unknown or missing app token'}, status_code=401)
+            await websocket.send_denial_response(refusal)
+            return
+        member, phone = found
+        device = Device(phone.device, phone.kind, member.id, lambda: family.phone(token) is not None)
+        try:
+            await links.serve(websocket, device)
+        finally:
+            if device.signed_in():
+                seen.now(phone.token_sha256)
 
     return door
 
@@ -1308,18 +1353,18 @@ def _conversation(
     return door
 
 
-def _this_phone(family: FamilyFile, addresses: PushAddresses, seen: Seen) -> APIRouter:
+def _this_phone(known: _Known) -> APIRouter:
     door = APIRouter()
 
     @door.delete('/phone', status_code=204)
     async def disconnect(credentials: _Credentials) -> Response:
         """This phone disconnects: its app token is let in no longer and its push address is told nothing (MAR-261).
         The member's other phones, and every other member, are untouched."""
-        _member_for(family, credentials)
-        phone = _phone(credentials)
-        addresses.forget_phone(phone)
-        seen.forget(phone)
-        family.disconnect(phone)
+        found = known.family.phone(credentials.credentials) if credentials else None
+        if found is None:
+            raise HTTPException(status_code=401, detail='unknown or missing app token')
+        known.family.disconnect(found[1].token_sha256)
+        known.signed_out(found[1])
         return Response(status_code=204)
 
     return door
