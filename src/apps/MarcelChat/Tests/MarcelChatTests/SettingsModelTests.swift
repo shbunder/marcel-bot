@@ -102,7 +102,27 @@ final class FakeSettings: SettingsClient, @unchecked Sendable {
             guard file.version == version else {
                 throw SettingsError.savedInBetween("Somebody saved these settings in between. Read them again.")
             }
-            for (key, value) in changes {
+            for (key, value) in changes.sorted(by: { $0.key < $1.key }) {
+                let parts = key.split(separator: ".").map(String.init)
+                // `"accounts.<name>": null` takes the whole account away.
+                if parts.count == 2, parts[0] == "accounts", value == .none {
+                    file.settings.removeAll { $0.key.hasPrefix(key + ".") }
+                    continue
+                }
+                // A provider for a name that is not there makes the account.
+                if parts.count == 3, parts[0] == "accounts", parts[2] == "provider",
+                   !file.settings.contains(where: { $0.key == key }) {
+                    let account = "accounts." + parts[1]
+                    file.settings.append(Setting(key: key, says: "Which AI company the account \"\(parts[1])\" is with",
+                                                 value: value, normal: value, changed: false, kind: .choice,
+                                                 choices: ["anthropic", "openai"], risks: ["money"]))
+                    for level in ["quick", "normal", "deep"] {
+                        file.settings.append(Setting(key: account + "." + level, says: "The model of \"\(parts[1])\" for \(level) work",
+                                                     value: .text("usual-" + level), normal: .text("usual-" + level),
+                                                     changed: false, kind: .text, risks: ["money"]))
+                    }
+                    continue
+                }
                 guard let at = file.settings.firstIndex(where: { $0.key == key }) else { continue }
                 file.settings[at].value = value == .none ? file.settings[at].normal : value
                 file.settings[at].changed = file.settings[at].value != file.settings[at].normal
@@ -1104,6 +1124,183 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(model.onThePage("mine").map(\.key), ["look", "marcel.tone", "marcel.model"])
         XCTAssertEqual(model.foundBySearchOnly("mine").map(\.key), ["language", "marcel.name"])
         XCTAssertEqual(model.shown("mine").count, 5, "all of them, for who asks for all")
+    }
+
+    // MARK: The family's accounts
+
+    private var home: SettingsFile {
+        SettingsFile(name: "family", version: 3, text: "{}", settings: [
+            Setting(key: "accounts.home.provider", says: "Which AI company the account \"home\" is with",
+                    value: .text("anthropic"), normal: .text("anthropic"), changed: false, kind: .choice,
+                    choices: ["anthropic", "openai"], risks: ["money"]),
+            Setting(key: "accounts.home.has_key", says: "Whether the server has the key of \"home\"", value: .yesNo(true),
+                    normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
+            Setting(key: "people.ann.account", says: "Which AI account Ann uses", value: .text("home"),
+                    normal: .text("home"), changed: false, kind: .choice, choices: ["home"], risks: ["money"]),
+            Setting(key: "people.ann.web", says: "Whether Marcel may search the web and read pages for Ann",
+                    value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, risks: ["share"]),
+            Setting(key: "people.ben.account", says: "Which AI account Ben uses", value: .text("home"),
+                    normal: .text("home"), changed: false, kind: .choice, choices: ["home"], risks: ["money"]),
+        ])
+    }
+
+    private func family() async {
+        client.files_ = ["mine", "family"]
+        client.put(home)
+        await model.reload()
+        await model.open("family")
+    }
+
+    /// The family's file is in groups: each account under its own name, and each member's settings together.
+    func testTheFamilysSettingsStandInGroupsAnAccountUnderItsName() async {
+        await family()
+
+        let groups = model.groups("family", all: true)
+
+        XCTAssertEqual(groups.map(\.title), ["home", nil, nil], "an account has its name; a member's line names them")
+        XCTAssertEqual(groups.map { $0.settings.map(\.key) }, [
+            ["accounts.home.provider", "accounts.home.has_key"],
+            ["people.ann.account", "people.ann.web"],
+            ["people.ben.account"],
+        ])
+        XCTAssertEqual(groups.map(\.account), ["home", nil, nil])
+        // The family's page shows first what most parents change: who may spend what, and the web on or off. The
+        // rest, the accounts among it, is one tap further: "And 4 more".
+        XCTAssertEqual(model.groups("family", all: false).map { $0.settings.map(\.key) }, [["people.ann.web"]])
+        XCTAssertEqual(model.behind("family"), 4)
+        await model.open("mine")
+        XCTAssertEqual(model.behind("mine"), 2, "elsewhere: what was not changed and has no risk")
+        XCTAssertEqual(SettingsModel.groups(of: mine.settings).count, 1, "a file without groups is one group")
+        XCTAssertNil(SettingsModel.groups(of: mine.settings).first?.title)
+    }
+
+    /// When the server says whom a setting is about, that name stands above the group, for an account and for a
+    /// member; and the question before an account is taken away can name who uses it now.
+    func testAGroupTakesItsHeadingFromWhomTheServerSaysItIsAboutAndAnAccountKnowsWhoUsesIt() async {
+        var named = home
+        for at in named.settings.indices {
+            let key = named.settings[at].key
+            named.settings[at].about = key.hasPrefix("people.ann") ? "Ann" : key.hasPrefix("people.ben") ? "Ben" : "home"
+        }
+        client.files_ = ["mine", "family"]
+        client.put(named)
+        await model.reload()
+        await model.open("family")
+
+        XCTAssertEqual(model.groups("family", all: true).map(\.title), ["home", "Ann", "Ben"])
+        XCTAssertEqual(model.users(of: "home"), SettingsModel.Users(names: ["Ann", "Ben"], count: 2))
+        XCTAssertEqual(model.users(of: "work"), SettingsModel.Users(names: [], count: 0))
+    }
+
+    /// A server that does not say whom a setting is about yet: no heading for a member, and those who use an account
+    /// are counted, not named.
+    func testWithoutNamesFromTheServerAMemberHasNoHeadingAndUsersAreCounted() async {
+        await family()
+
+        XCTAssertEqual(model.groups("family", all: true).map(\.title), ["home", nil, nil])
+        XCTAssertEqual(model.users(of: "home"), SettingsModel.Users(names: [], count: 2))
+    }
+
+    /// What was changed is in sight on the family's page too, wherever it stands in the file.
+    func testOnTheFamilysPageWhatWasChangedIsInSightBesideWhatMostParentsChange() async {
+        var changed = home
+        changed.settings.append(Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day",
+                                        value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]))
+        changed.settings[0].value = .text("openai")
+        changed.settings[0].changed = true
+        client.files_ = ["mine", "family"]
+        client.put(changed)
+        await model.reload()
+        await model.open("family")
+
+        XCTAssertEqual(model.groups("family", all: false).map { $0.settings.map(\.key) },
+                       [["accounts.home.provider"], ["people.ann.web"], ["people.ben.dollars_a_day"]])
+        XCTAssertEqual(model.behind("family"), 3)
+    }
+
+    /// An account is made with its name, its provider and, when given, the models behind its levels, in one request.
+    func testAnAccountIsMadeInOneRequestWithItsProviderAndTheModelsThatWereGiven() async {
+        await family()
+
+        let made = await model.addAccount("work", provider: "openai", models: ["quick": "gpt-fast", "deep": ""])
+
+        XCTAssertTrue(made)
+        XCTAssertEqual(client.changes.count, 1)
+        XCTAssertEqual(client.changes.first?.file, "family")
+        XCTAssertEqual(client.changes.first?.version, 3)
+        XCTAssertEqual(client.changes.first?.changes,
+                       ["accounts.work.provider": .text("openai"), "accounts.work.quick": .text("gpt-fast")],
+                       "a model that was left empty is left to the server")
+        XCTAssertEqual(model.groups("family", all: true).compactMap(\.title), ["home", "work"])
+        XCTAssertNil(model.accountProblem)
+    }
+
+    /// The name of an account is 1 to 20 small letters or digits and starts with a letter. The app does not send
+    /// what cannot be one; what the server refuses is said in its own words.
+    func testAnAccountsNameIsCheckedBeforeItIsSentAndTheServersRefusalIsToldInItsWords() async {
+        await family()
+        XCTAssertTrue(SettingsModel.isAccountName("work"))
+        XCTAssertTrue(SettingsModel.isAccountName("a2"))
+        for wrong in ["", "Work", "2nd", "my account", "a.b", String(repeating: "a", count: 21), "café"] {
+            XCTAssertFalse(SettingsModel.isAccountName(wrong), wrong)
+        }
+        let refused = await model.addAccount("My Work", provider: "openai", models: [:])
+        XCTAssertFalse(refused)
+        XCTAssertEqual(client.changes.count, 0)
+
+        // An account of that name is there already: nothing is sent, it would change that account's provider.
+        let twice = await model.addAccount("home", provider: "openai", models: [:])
+        XCTAssertFalse(twice)
+        XCTAssertEqual(client.changes.count, 0)
+
+        let says = "\"gpt-fast\" is not a model the price list knows."
+        client.nextSaveFails = SettingsError.mistakes([SettingsMistake(line: 0, key: "accounts.work.quick", says: says)])
+        let wrong = await model.addAccount("work", provider: "openai", models: ["quick": "gpt-fast"])
+        XCTAssertFalse(wrong)
+        XCTAssertEqual(model.accountProblem, says)
+    }
+
+    /// Taking an account away sends its name with nothing; an account in use is refused in the server's words.
+    func testAnAccountIsTakenAwayWithItsNameAndARefusalIsToldInTheServersWords() async {
+        await family()
+        await model.addAccount("work", provider: "openai", models: [:])
+
+        let gone = await model.takeAway(account: "work")
+
+        XCTAssertTrue(gone)
+        XCTAssertEqual(client.changes.last?.changes, ["accounts.work": SettingValue.none])
+        XCTAssertEqual(model.groups("family", all: true).compactMap(\.title), ["home"])
+
+        let says = "Ann and Ben use the account \"home\". Give them another account first."
+        client.nextSaveFails = SettingsError.mistakes([SettingsMistake(line: 0, key: "accounts.home", says: says)])
+        let refused = await model.takeAway(account: "home")
+        XCTAssertFalse(refused)
+        XCTAssertEqual(model.accountProblem, says)
+        XCTAssertEqual(model.groups("family", all: true).compactMap(\.title), ["home"], "still there")
+    }
+
+    /// Somebody else saved another setting of the family's file meanwhile: the account is still made, by itself. But
+    /// when somebody made an account of that name meanwhile, nothing is sent over it.
+    func testMakingAnAccountGoesAgainByItselfUnlessOneOfThatNameWasMadeMeanwhile() async {
+        await family()
+        client.elsewhere("people.ann.web", is: .yesNo(false), in: "family")
+
+        let made = await model.addAccount("work", provider: "openai", models: [:])
+
+        XCTAssertTrue(made)
+        XCTAssertEqual(client.changes.map(\.version), [3, 4])
+
+        // Another parent makes "school" just before this one does.
+        var theirs = client.has("family")!
+        theirs.settings.append(Setting(key: "accounts.school.provider", says: "", value: .text("anthropic"),
+                                       normal: .text("anthropic"), changed: false, kind: .choice))
+        theirs.version += 1
+        client.put(theirs)
+        let mine = await model.addAccount("school", provider: "openai", models: [:])
+        XCTAssertFalse(mine)
+        XCTAssertEqual(client.has("family")?.settings.first { $0.key == "accounts.school.provider" }?.value,
+                       .text("anthropic"), "theirs was not changed")
+        XCTAssertNotNil(model.accountProblem)
     }
 
     // MARK: What the rest of the app is told

@@ -289,6 +289,52 @@ class Seeing(Steps):
         with self.assertRaises(journeys.Failed):
             tester.scroll_up_to("Note number 1", tries=3)
 
+    def test_scrolls_down_a_long_page_until_what_is_to_be_tapped_is_in_sight(self):
+        """A long page of settings: what is further down is listed by the simulator at a place below the screen,
+        where a tap is refused ("The point is outside the 402x874 screen")."""
+        below = screen(text("Whether Marcel may search the web", y=1400))
+        nearly = screen(text("Whether Marcel may search the web", y=860))
+        in_sight = screen(text("Whether Marcel may search the web", y=520))
+        phone, tester = self.phone_and_tester(below, nearly, in_sight)
+        tester.scroll_down_to("Whether Marcel may search the web")
+        swipes = [command for command in phone.actions() if command[:2] == ["axe", "swipe"]]
+        self.assertEqual(len(swipes), 2, "also past the bottom edge, where a finger does not reach")
+        # A finger that moves up brings what is further down.
+        self.assertGreater(int(swipes[0][swipes[0].index("--start-y") + 1]), int(swipes[0][swipes[0].index("--end-y") + 1]))
+
+    def test_a_swipe_the_tool_stopped_is_left_to_the_next_look_at_the_screen(self):
+        """The touch tool sometimes says "Input stopped. Some input may have been sent". While scrolling to something
+        that does not matter: the screen is read again before every swipe, so one that half happened or did not
+        happen is seen for what it did. Any other failure of a swipe still stops the journey."""
+        below = screen(text("Whether Marcel may search the web", y=1400))
+        in_sight = screen(text("Whether Marcel may search the web", y=520))
+        phone = Phone(below, below, in_sight)
+        stopped = []
+
+        def run(command):
+            if command[:2] == ["axe", "swipe"] and not stopped:
+                stopped.append(command)
+                raise journeys.Failed("axe swipe failed: Error: Input stopped. Some input may have been sent; it was "
+                                      "not repeated. Read the screen before trying again.")
+            return phone.run(command)
+
+        tester = journeys.Tester(hands.Phone(run, phone.sleep), lambda *options: FakeBackend())
+        tester.scroll_down_to("Whether Marcel may search the web")
+        self.assertEqual(len(stopped), 1)
+
+        def broken(command):
+            if command[:2] == ["axe", "swipe"]:
+                raise journeys.Failed("axe swipe failed: Error: No simulator.")
+            return Phone(below).run(command)
+
+        with self.assertRaisesRegex(journeys.Failed, "No simulator"):
+            journeys.Tester(hands.Phone(broken, phone.sleep), lambda *options: FakeBackend()).scroll_down_to("x")
+
+    def test_scrolling_down_gives_up_too(self):
+        _, tester = self.phone_and_tester(screen())
+        with self.assertRaisesRegex(journeys.Failed, "did not come into sight after scrolling down 3 times"):
+            tester.scroll_down_to("Whether Marcel may search the web", tries=3)
+
 
 class TheApp(Steps):
     def test_a_fresh_install_removes_it_first_and_starts_it_unlocked_with_its_place_switch_on(self):
@@ -1268,10 +1314,10 @@ class EnglishOnScreen(unittest.TestCase):
         self.assertEqual(found, ["Try again"])
 
 
-class TheThirty(unittest.TestCase):
-    def test_are_thirty_with_different_names_and_each_says_what_it_checks(self):
-        self.assertEqual(len(journeys.JOURNEYS), 30)
-        self.assertEqual(len({journey.name for journey in journeys.JOURNEYS}), 30)
+class TheThirtyOne(unittest.TestCase):
+    def test_are_thirty_one_with_different_names_and_each_says_what_it_checks(self):
+        self.assertEqual(len(journeys.JOURNEYS), 31)
+        self.assertEqual(len({journey.name for journey in journeys.JOURNEYS}), 31)
         for journey in journeys.JOURNEYS:
             self.assertTrue(journey.starts and journey.does and journey.must_see, journey.name)
 
@@ -1301,14 +1347,14 @@ class TheGuide(unittest.TestCase):
     def test_its_table_has_every_journey_under_the_runners_number_and_name(self):
         listed = [(row[0], row[1]) for row in self.rows()]
         self.assertEqual(listed, [(str(number), one.name) for number, one in enumerate(journeys.JOURNEYS, start=1)])
-        self.assertEqual(len(listed), 30)
+        self.assertEqual(len(listed), 31)
 
     def test_its_table_is_the_runners_own_word_for_word(self):
         self.assertIn(journeys.table() + "\n", self.guide, "Paste `journeys.py --table` into docs/testing-the-app.md")
 
     def test_it_says_how_many_there_are(self):
-        self.assertIn("## The thirty fixed journeys", self.guide)
-        self.assertEqual(len(journeys.JOURNEYS), 30)
+        self.assertIn("## The thirty-one fixed journeys", self.guide)
+        self.assertEqual(len(journeys.JOURNEYS), 31)
 
     def test_the_journeys_it_names_in_its_text_are_the_runners(self):
         names = {one.name for one in journeys.JOURNEYS}

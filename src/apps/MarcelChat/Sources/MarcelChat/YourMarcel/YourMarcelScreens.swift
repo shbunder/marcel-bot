@@ -153,8 +153,10 @@ enum YourMarcelPlace: Hashable {
     case letIn
     /// The member's own settings, with a row for each project's.
     case settings
-    /// The settings of one project: its file.
+    /// The settings of one project, or the family's: its file.
     case settingsOf(String)
+    /// A new AI account of the family, one step down from the family's settings.
+    case newAccount
 }
 
 /// "Your Marcel" (PROFILE-1, ADR-030): a full page behind the avatar, with the animal and its name, then one card of
@@ -295,11 +297,20 @@ public struct YourMarcelScreen: View {
             if let memberSettings {
                 ScrollView {
                     SettingsOfAProjectContent(file: file, model: memberSettings, projects: projects?.projects ?? [],
-                                              back: back)
+                                              back: back) { path.append(.newAccount) }
                         .padding(ConnectionMetrics.inset)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .task { await memberSettings.open(file) }
+                .screenFrame(scheme)
+            }
+        case .newAccount:
+            if let memberSettings {
+                ScrollView {
+                    NewAccountContent(model: memberSettings, back: back, done: back)
+                        .padding(ConnectionMetrics.inset)
+                }
+                .scrollDismissesKeyboard(.interactively)
                 .screenFrame(scheme)
             }
         }

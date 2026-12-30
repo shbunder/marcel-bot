@@ -79,6 +79,9 @@ public struct Setting: Equatable, Sendable, Identifiable {
     public var risks: [String]
     /// It only shows how things are, and cannot be changed here.
     public var fixed: Bool
+    /// Whom or what it is about, in the family's file: the name of the member or of the account, for a heading above
+    /// their settings. Nil elsewhere, and from a server that does not say it.
+    public var about: String?
 
     public var id: String { key }
 
@@ -90,7 +93,8 @@ public struct Setting: Equatable, Sendable, Identifiable {
     }
 
     public init(key: String, says: String, value: SettingValue, normal: SettingValue, changed: Bool, kind: Kind,
-                choices: [String]? = nil, risks: [String] = [], fixed: Bool = false) {
+                choices: [String]? = nil, risks: [String] = [], fixed: Bool = false, about: String? = nil) {
+        self.about = about
         self.key = key
         self.says = says
         self.value = value
@@ -240,7 +244,8 @@ public struct BackendSettings: SettingsClient {
         return Setting(key: key, says: read["says"] as? String ?? "", value: value, normal: normal,
                        changed: read["changed"] as? Bool ?? (value != normal),
                        kind: Setting.Kind(read["kind"] as? String ?? ""), choices: read["choices"] as? [String],
-                       risks: read["risks"] as? [String] ?? [], fixed: read["fixed"] as? Bool ?? false)
+                       risks: read["risks"] as? [String] ?? [], fixed: read["fixed"] as? Bool ?? false,
+                       about: read["about"] as? String)
     }
 
     /// 401: signed out. 404: not there. 409: saved in between. 422 with mistakes: those. Another refusal with the

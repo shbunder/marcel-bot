@@ -1,10 +1,10 @@
-"""The thirty fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
+"""The thirty-one fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
 
 Each journey starts the app in a simulator of its own, against a stand-in backend of its own (the real marcel-agent
 with the tests' scripted model, src/agent/tests/support/stand_in_backend.py), taps and types through hands.py, and
 checks what must be on screen. A journey that fails leaves a picture of the screen. See docs/testing-the-app.md.
 
-    python3 src/apps/ios/scripts/journeys.py                  all thirty
+    python3 src/apps/ios/scripts/journeys.py                  all thirty-one
     python3 src/apps/ios/scripts/journeys.py comes-back       one or more, by name or number
     python3 src/apps/ios/scripts/journeys.py --list           what each one does
 
@@ -958,6 +958,26 @@ class Tester:
             self.phone.axe("swipe", "--start-x", "201", "--start-y", "300", "--end-x", "201", "--end-y", "700")
         raise Failed(f'"{words}" did not come into sight after scrolling up {tries} times.\n{self.on_screen()}')
 
+    def scroll_down_to(self, words: str, tries: int = 12) -> None:
+        """Scrolls a long page further down until what is called or says `words` is in sight, with room for a finger:
+        below the top and well above the bottom edge. What is further down is listed at a place below the screen,
+        where a tap is refused."""
+        for _ in range(tries):
+            elements, _ = self.screen()
+            found = hands.by_name(elements, words) or hands.says(elements, words)
+            if found is not None and TOP < found.y < BOTTOM - REACH:
+                return
+            try:
+                self.phone.axe("swipe", "--start-x", "201", "--start-y", "600", "--end-x", "201", "--end-y", "320",
+                               "--duration", "0.4")
+            except Failed as stopped:
+                # The touch tool sometimes stops a swipe and cannot say how far it got. Here that does not matter:
+                # the screen is read again before the next one. Anything else it says still stops the journey.
+                if "Input stopped" not in str(stopped):
+                    raise
+            self.phone.sleep(0.6)
+        raise Failed(f'"{words}" did not come into sight after scrolling down {tries} times.\n{self.on_screen()}')
+
     def pull_up_past_the_end(self) -> None:
         """Pulls the conversation up past its end, with a finger, and lets go (BAR-1): the side chats open, unless
         something is still arriving. Starts above the keyboard, which may be up after typing."""
@@ -1114,6 +1134,9 @@ def english_on(elements: list[hands.Element], english: list[re.Pattern[str]]) ->
 TOP = 160
 BOTTOM = 874
 """The height of the simulator's screen (an iPhone 17), in points."""
+REACH = 50
+"""Points above the bottom edge where a finger still taps what it means to: above the home bar. Not more: the last
+button of a page stands about seventy points above the edge, and a page cannot scroll further than its end."""
 """Where the avatar and the blurred band at the top of the conversation end, in points from the top of the screen."""
 
 
@@ -1123,7 +1146,7 @@ DUCK = "A yellow duck with an orange bill and a bow"
 GIRAFFE_IN_DUTCH = "Een goudgele giraf met kastanjebruine vlekken en een strik"
 
 
-# --- The thirty journeys ---------------------------------------------------------------------------------------------
+# --- The thirty-one journeys -----------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -2239,6 +2262,61 @@ def settings_tone(t: Tester) -> None:
     t.see("Behaviour, Plain")
 
 
+WEB_SAYS = "Whether Marcel may search the web and read pages for Tess"
+"""What the server says above the setting of the web for the stand-in's own member, in English."""
+
+
+def family_settings(t: Tester) -> None:
+    """Step 7: the owner has the family's settings behind their own. A member's setting is changed there with its
+    risk in sight, and an AI account is made and taken away again, after one question."""
+    t.paired()
+    t.open_your_marcel()
+    t.tap("Settings")
+    # The stand-in's member runs this Marcel: the server names the family's file for them.
+    t.tap("The family's settings")
+    # First what most parents change: who may spend what, and the web. The accounts are not in sight yet.
+    t.not_see("Which AI company the account \"home\" is with")
+    # Taking the web away from a member: the switch, with what a wrong value can do beside it.
+    t.scroll_down_to(WEB_SAYS)
+    t.see("A wrong value here can show something of a member to somebody else.")
+    t.not_see("Back to normal: “Yes”")
+    t.tap(WEB_SAYS)
+    t.scroll_down_to("Back to normal: “Yes”")
+    t.tap("Back to normal: “Yes”")
+    t.gone("Back to normal: “Yes”")
+    # One tap further, on the same page: the accounts, each under its name.
+    t.scroll_down_to("And ")
+    t.tap_first("And ")
+    t.scroll_down_to("Which AI company the account \"home\" is with")
+    # A new account is a page of its own, and it is taken away again after one question.
+    t.scroll_down_to("Add an account…")
+    t.tap("Add an account…")
+    t.see("A new account")
+    t.scroll_down_to("Name of the account")
+    t.tap("Name of the account")
+    t.type("work")
+    t.keyboard_away()
+    # A company the stand-in's server knows no usual models of: it says which models it needs, in its own words,
+    # above the button, and nothing is made.
+    t.scroll_down_to("openai")
+    t.tap("openai")
+    t.scroll_down_to("Add the account")
+    t.tap("Add the account")
+    t.see('"accounts.work.quick" is needed')
+    # A company whose usual models it knows: the account is made with those.
+    t.scroll_down_to("anthropic")
+    t.tap("anthropic")
+    t.scroll_down_to("Add the account")
+    t.tap("Add the account")
+    t.scroll_down_to("Take “work” away…")
+    t.tap("Take “work” away…")
+    t.see("Take the account “work” away?")
+    t.see("No member uses this account now.")
+    t.tap("Take it away")
+    t.gone("Take “work” away…")
+    t.see("Take “home” away…")
+
+
 JOURNEYS = [
     Journey(
         "first-answer", "From a fresh install to a first answer", "The app never installed",
@@ -2471,6 +2549,18 @@ JOURNEYS = [
         'normal: “Plain”" under it, on the page by itself, and "Your Marcel" says "Behaviour, Playful"; after "Back '
         'to normal" it is off the page and "Your Marcel" says "Behaviour, Plain" again', settings_tone,
     ),
+    Journey(
+        "family-settings", "The family's settings: a member's web switched, an AI account made and taken away",
+        "Paired, in the conversation, as the member who runs this Marcel",
+        'Avatar, Settings, "The family\'s settings"; the switch of the web for Tess, "Back to normal"; "And … more"; '
+        '"Add an account…", name work, openai, "Add the account"; anthropic, "Add the account"; "Take “work” away…", '
+        '"Take it away"',
+        'First the web\'s switch with its risk line, and no account in sight; "Back to '
+        'normal: “Yes”" after the tap; after "And … more" the account "home" under the server\'s own lines; a new '
+        'account on a page of its own, with the server\'s own sentence for the models it needs; then the account "work" '
+        'with its own "Take “work” away…"; one question that says '
+        '"No member uses this account now."; then "work" is gone and "home" is still there', family_settings,
+    ),
 ]
 
 
@@ -2578,7 +2668,7 @@ def shut_down(phone: hands.Phone) -> None:
 
 def main(argv: list[str], run: Callable[[List[str]], str] = run_or_fail, new_backend=None) -> int:
     parser = argparse.ArgumentParser(prog="journeys.py", description=__doc__.split("\n")[0])
-    parser.add_argument("journeys", nargs="*", help="names or numbers; all thirty when left out")
+    parser.add_argument("journeys", nargs="*", help="names or numbers; all thirty-one when left out")
     parser.add_argument("--list", action="store_true", help="say what each journey does and stop")
     parser.add_argument("--table", action="store_true", help="print the journeys as the table of the guide and stop")
     parser.add_argument("--pictures", default=PICTURES, help=f"where pictures and logs go (default {PICTURES})")

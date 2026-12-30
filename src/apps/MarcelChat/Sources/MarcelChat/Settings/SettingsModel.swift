@@ -488,6 +488,170 @@ public final class SettingsModel {
         shown(name).filter { !$0.changed && $0.risks.isEmpty }
     }
 
+    // MARK: The family's accounts
+
+    /// Settings that belong together in a file: an AI account's, or one member's. A file without such groups is one
+    /// group.
+    public struct Group: Identifiable, Equatable, Sendable {
+        public var id: String
+        /// An account's own name. Nil for a member's group, where each line names the member, and for the rest.
+        public var title: String?
+        /// The account this group is of, to take it away; nil for any other group.
+        public var account: String?
+        public var settings: [Setting]
+    }
+
+    /// The settings in their groups, each group where its first setting stands. `accounts.<name>.…` is an account,
+    /// `people.<id>.…` a member.
+    public static func groups(of settings: [Setting]) -> [Group] {
+        var groups: [Group] = []
+        for setting in settings {
+            let parts = setting.key.split(separator: ".").map(String.init)
+            let isAccount = parts.count >= 3 && parts[0] == "accounts" // not shown: a key of the contract
+            let isMember = parts.count >= 3 && parts[0] == "people" // not shown: a key of the contract
+            let id = isAccount || isMember ? parts[0] + "." + parts[1] : ""
+            if let at = groups.firstIndex(where: { $0.id == id }) {
+                groups[at].settings.append(setting)
+                if groups[at].title == nil || isAccount, let about = setting.about { groups[at].title = about }
+            } else {
+                // Whom the server says it is about; an account's own name until it does. A member has no heading
+                // until the server names them: an id is not a name.
+                groups.append(Group(id: id, title: setting.about ?? (isAccount ? parts[1] : nil),
+                                    account: isAccount ? parts[1] : nil, settings: [setting]))
+            }
+        }
+        return groups
+    }
+
+    /// The groups of a file as a page shows them, in the server's own order: a parent looks for a person or an
+    /// account first, so those stay where the file has them. `all`: also what was not changed and has no risk.
+    public func groups(_ name: String, all: Bool) -> [Group] {
+        Self.groups(of: (read[name]?.settings ?? []).filter { all || inSight($0, in: name) })
+    }
+
+    /// How many settings of a file a page does not show by itself: "And 4 more".
+    public func behind(_ name: String) -> Int {
+        (read[name]?.settings ?? []).filter { !inSight($0, in: name) }.count
+    }
+
+    /// What a page shows without being asked. What was changed, always. In the family's file, what most parents
+    /// change: who may spend what, and the web on or off; its accounts and the rest are one tap further, on the same
+    /// page. In any other file, what a wrong value can do harm with.
+    private func inSight(_ setting: Setting, in name: String) -> Bool {
+        if setting.changed { return true }
+        guard name == Self.family else { return !setting.risks.isEmpty }
+        return setting.key.hasPrefix("people.") // not shown: a key of the contract
+            && (setting.key.hasSuffix(".dollars_a_day") || setting.key.hasSuffix(".web")) // not shown: keys
+    }
+
+    /// Who uses an account now, by the family's file: their names where the server gives them, and how many.
+    public struct Users: Equatable, Sendable {
+        public var names: [String]
+        public var count: Int
+    }
+
+    /// The members whose account this is, for the question before it is taken away.
+    public func users(of account: String) -> Users {
+        let theirs = (read[Self.family]?.settings ?? []).filter {
+            $0.key.hasPrefix("people.") && $0.key.hasSuffix(".account") && $0.value == .text(account) // not shown: keys
+        }
+        return Users(names: theirs.compactMap(\.about), count: theirs.count)
+    }
+
+    /// Why the last account was not made or not taken away, in the server's words where it said any.
+    public private(set) var accountProblem: String?
+
+    /// A form that opens anew has nothing to say about an earlier try.
+    public func forgetAccountProblem() { accountProblem = nil }
+
+    /// Whether this can be the name of an account: 1 to 20 small letters or digits, starting with a letter.
+    public static func isAccountName(_ name: String) -> Bool {
+        name.wholeMatch(of: /[a-z][a-z0-9]{0,19}/) != nil
+    }
+
+    /// The accounts the family's file has, in its order.
+    public var accounts: [String] {
+        Self.groups(of: read[Self.family]?.settings ?? []).compactMap(\.account)
+    }
+
+    /// Makes an AI account in the family's file: its name, its provider, and the model behind each level that was
+    /// given; a level left empty is the server's to fill. One request. Nothing is sent for a name that cannot be
+    /// one, or that an account already has: that would change the other account.
+    @discardableResult
+    public func addAccount(_ name: String, provider: String, models: [String: String]) async -> Bool {
+        guard Self.isAccountName(name), read[Self.family] != nil else { return false }
+        var changes: [String: SettingValue] = ["accounts.\(name).provider": .text(provider)] // not shown: a key
+        for (level, model) in models {
+            let typed = model.trimmingCharacters(in: .whitespaces)
+            if !typed.isEmpty { changes["accounts.\(name).\(level)"] = .text(typed) } // not shown: a key
+        }
+        return await sendToTheFamily(changes) { [weak self] in
+            guard let self, self.accounts.contains(name) else { return nil }
+            return String(localized: "There is an account with this name already.", bundle: .module)
+        }
+    }
+
+    /// Takes an AI account away, with everything of it. One that is gone already is taken away. The server refuses
+    /// an account a member uses, and the last one, in its own words.
+    @discardableResult
+    public func takeAway(account name: String) async -> Bool {
+        guard read[Self.family] != nil else { return false }
+        guard accounts.contains(name) else { return true }
+        var gone = false
+        let done = await sendToTheFamily(["accounts.\(name)": .none]) { [weak self] in // not shown: a key
+            // Taken away by somebody else meanwhile: that is what was asked.
+            if self?.accounts.contains(name) == false { gone = true }
+            return gone ? "" : nil
+        }
+        if gone { accountProblem = nil }
+        return done || gone
+    }
+
+    /// One request to the family's file, in its turn behind its other saves, and again by itself when the file moved
+    /// meanwhile. `stop` is asked before each try, on the file as it is then: a sentence stops it.
+    private func sendToTheFamily(_ changes: [String: SettingValue], unless stop: @escaping @MainActor () -> String?) async -> Bool {
+        let name = Self.family
+        accountProblem = nil
+        let earlier = queue[name]
+        let save = Task { @MainActor [weak self] () -> Bool in
+            _ = await earlier?.value
+            guard let self else { return false }
+            var said = ""
+            for _ in 0..<Self.tries {
+                guard let file = self.read[name] else { return false }
+                if let why = stop() {
+                    self.accountProblem = why.isEmpty ? nil : why
+                    return false
+                }
+                do {
+                    let after = try await self.client.change(changes, in: name, version: file.version)
+                    self.took(after)
+                    self.told[name] = after.version
+                    return true
+                } catch SettingsError.mistakes(let mistakes) {
+                    self.accountProblem = mistakes.map(\.says).joined(separator: " ")
+                    return false
+                } catch SettingsError.savedInBetween(let sentence) {
+                    said = SettingsError.savedInBetween(sentence).sentence
+                    guard let now = try? await self.client.file(name) else { break }
+                    self.took(now)
+                } catch SettingsError.gone(let sentence) {
+                    self.forget(name)
+                    self.files.removeAll { $0 == name }
+                    self.problem = SettingsError.gone(sentence).sentence
+                    return false
+                } catch {
+                    self.say(error) { self.accountProblem = $0 }
+                    return false
+                }
+            }
+            self.accountProblem = said
+            return false
+        }
+        queue[name] = save
+        return await save.value
+    }
+
     // MARK: The stream
 
     /// What the one stream told. A file of settings is at another version: it is read again when it was read before.

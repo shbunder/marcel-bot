@@ -29,7 +29,7 @@ Tools/SimTestRunner/  a small program that runs the tests inside the simulator
 scripts/simulator.py  finds the simulator to use, or makes it
 scripts/hands.py      taps, types and reads the screen in the simulator (docs/testing-the-app.md)
 scripts/strings.py    checks that every text the app shows has Dutch ("Languages")
-scripts/journeys.py   the thirty fixed journeys through the app, on top of hands.py (docs/testing-the-app.md)
+scripts/journeys.py   the thirty-one fixed journeys through the app, on top of hands.py (docs/testing-the-app.md)
 scripts/iphone.py     puts the app on an iPhone: `make install-iphone-app` (see "On an iPhone")
 ```
 
@@ -51,7 +51,7 @@ Run them from the repo root.
 | `make -C src/apps/ios test` | Builds and runs the tests of every package, inside the simulator |
 | `make -C src/apps/ios test-MarcelCore` | One package's tests. Also `test-PixelKit`, `test-AvatarKit`, `test-MarcelChat`, `test-MarcelWelcome`, `test-MarcelWidget` |
 | `make -C src/apps/ios test-scripts` | The tests of the scripts here and of `../scripts/edition.py`, no simulator needed |
-| `make -C src/apps/ios journeys` | The thirty fixed journeys through the app, against stand-in servers (docs/testing-the-app.md) |
+| `make -C src/apps/ios journeys` | The thirty-one fixed journeys through the app, against stand-in servers (docs/testing-the-app.md) |
 | `make -C src/apps/ios strings` | Fails for any text the app shows without Dutch (see "Languages") |
 | `make -C src/apps/ios test-dutch` | The tests that read the screens in Dutch, as on a phone set to Dutch |
 | `make -C src/apps/ios check` | Builds both editions, then `strings`, `test-scripts`, `test` and `test-dutch`. `make check-apps` from the top folder runs it |
@@ -446,7 +446,24 @@ the device, so the app starts in it, and forgotten when the device signs out.
 A name, a tone and an AI have one value, whichever door changed them: Marcel's tone saved here is the one "Your
 Marcel" shows under Behaviour, and the other way round.
 
-The file as text is on the Mac only. The family's settings are not on the iPhone yet.
+**The family's settings** are a row under your own, for the owner and parents only (the server names the file `family` for nobody else).
+The page shows first what most parents change, for each member: how many dollars they may spend in a day ("No
+limit" when empty) and whether Marcel may search the web for them, each with what a wrong value can do; and
+whatever was changed. "And 9 more" shows the rest on the same page, in the server's own order:
+
+- **An account**, under its name: which AI company it is with, the model behind each of its three levels, whether
+  it costs nothing, and whether the server has its key, which is only shown.
+- **A member's** account and the levels they may use.
+- **"Take “work” away…"** asks once, and says who uses the account now. An account in use, and the last one, the
+  server refuses in its own words.
+- **"Add an account…"** opens a page of its own: a name (1 to 20 small letters or digits, starting with a letter),
+  the company, and a model for each level for who wants to give one. What the server refuses stands there, above
+  the button, in its words.
+
+Above each group stands the name the server gives for it: a member's, or an account's. An account whose key the
+server does not have is in sight at once, with the server's own sentence about what to do.
+
+The file as text is on the Mac only.
 
 ### Signing in, and your devices
 
@@ -684,14 +701,14 @@ server on the same machine.
 
 ## Tests
 
-`make -C src/apps/ios test` runs 1,379 tests in six packages:
+`make -C src/apps/ios test` runs 1,391 tests in six packages:
 
 | Package | Tests | What they cover |
 |---|---|---|
 | PixelKit | 53 | Every component's look, contrast, fonts, Markdown, accessibility, the member's colours |
 | AvatarKit | 44 | The fifteen ready-made animals as pictures (light and dark, standing and hopping), the rules every avatar keeps, reading a recipe (broken ones give the stand-in), an avatar in words, the live avatar on a screen, animation timing and states |
-| MarcelCore | 537 | The pairing link, pairing against a pretend backend, where the token goes, reading recorded event streams, the conversation so far and its older pages (`before`), the phone's own copy of it (filling, what changed, a restore, another pairing, a damaged file, the file protection), reconnecting, unsent messages, the assistant's name and avatar and changing them, reading the connections answer (the kit's example service, unknown states and kinds, missing parts, a connection's lists as the kit answers them) and the connection requests, adding, renaming and removing a list's entries included, the live stream of changes (numbers read, a refused token, out of reach); the files of settings as the contract's examples have them (the member's own, a project's, the family's), a change and a whole file sent, mistakes with their line and setting, and the server's own sentence for what else went wrong |
-| MarcelChat | 697 | Opening on the phone's copy, what another phone said showing by itself (and the reader staying in place), the live stream closed in the background and opened again after a drop, out of reach in plain words, iOS's question about notifications only after the first answer and never in the way, sending, where the conversation stands as it grows (follows new words at the bottom, stays put further up), scrolling long and many answers, plain or with headings, lists and tables, without freezing (a screen that stands still for 20 s ends the run), scrolling up to the very first message page by page, the reader staying in place, a failed page tried again, coming back from the background, the reply growing, tool steps, one reply at a time, reconnecting, reloading, loading again by itself after a load that failed, a failed message kept and tried again, signed out, day lines, the failure line, the assistant's name; the connection list's groups and rows, each connection's screen, the form, signing in through the real screens, refusals, out of reach, switching off, no sign-in value left behind, and the look of the list and the form; a connection's lists (KIT-12c): the entries with their links, adding, a refused link, renaming, removing, and their look; the rows of "Your Marcel" and "This phone", the Face ID switch, look and name saved together, the fade under the avatar and the avatar's word on plain ground over a full line of text, and the look of "Your Marcel", Look and name, Behaviour and This phone, the day line and the status word, every row of "Your Marcel" and a connection's page at every text size; the member's own long message whole, inside the margins and its end in view at every text size on the smallest iPhone, also when the size changes while the conversation is open; "Create your Marcel" and "Your Marcel": shuffling, keeping, saving each step, out of reach, a slow connection, and their look; pairing, disconnecting, and a change reaching every screen (`PhoneModel`); what VoiceOver reads for the tones and the avatar, and a VoiceOver double tap on them; a reply as VoiceOver reads it (each table row once, a heading only the heading, each link an action of its own sentence); Copy and Share on a message and an answer: the text they take, their VoiceOver actions, none while an answer is arriving; the settings: what was changed first, one change at a time, a mistake beside its setting, what somebody else saved meanwhile kept beside what the member gave, the look, and the list as pictures in light, dark and the largest text |
+| MarcelCore | 538 | The pairing link, pairing against a pretend backend, where the token goes, reading recorded event streams, the conversation so far and its older pages (`before`), the phone's own copy of it (filling, what changed, a restore, another pairing, a damaged file, the file protection), reconnecting, unsent messages, the assistant's name and avatar and changing them, reading the connections answer (the kit's example service, unknown states and kinds, missing parts, a connection's lists as the kit answers them) and the connection requests, adding, renaming and removing a list's entries included, the live stream of changes (numbers read, a refused token, out of reach); the files of settings as the contract's examples have them (the member's own, a project's, the family's), a change and a whole file sent, mistakes with their line and setting, and the server's own sentence for what else went wrong |
+| MarcelChat | 708 | Opening on the phone's copy, what another phone said showing by itself (and the reader staying in place), the live stream closed in the background and opened again after a drop, out of reach in plain words, iOS's question about notifications only after the first answer and never in the way, sending, where the conversation stands as it grows (follows new words at the bottom, stays put further up), scrolling long and many answers, plain or with headings, lists and tables, without freezing (a screen that stands still for 20 s ends the run), scrolling up to the very first message page by page, the reader staying in place, a failed page tried again, coming back from the background, the reply growing, tool steps, one reply at a time, reconnecting, reloading, loading again by itself after a load that failed, a failed message kept and tried again, signed out, day lines, the failure line, the assistant's name; the connection list's groups and rows, each connection's screen, the form, signing in through the real screens, refusals, out of reach, switching off, no sign-in value left behind, and the look of the list and the form; a connection's lists (KIT-12c): the entries with their links, adding, a refused link, renaming, removing, and their look; the rows of "Your Marcel" and "This phone", the Face ID switch, look and name saved together, the fade under the avatar and the avatar's word on plain ground over a full line of text, and the look of "Your Marcel", Look and name, Behaviour and This phone, the day line and the status word, every row of "Your Marcel" and a connection's page at every text size; the member's own long message whole, inside the margins and its end in view at every text size on the smallest iPhone, also when the size changes while the conversation is open; "Create your Marcel" and "Your Marcel": shuffling, keeping, saving each step, out of reach, a slow connection, and their look; pairing, disconnecting, and a change reaching every screen (`PhoneModel`); what VoiceOver reads for the tones and the avatar, and a VoiceOver double tap on them; a reply as VoiceOver reads it (each table row once, a heading only the heading, each link an action of its own sentence); Copy and Share on a message and an answer: the text they take, their VoiceOver actions, none while an answer is arriving; the settings: what was changed first, one change at a time, a mistake beside its setting, what somebody else saved meanwhile kept beside what the member gave, the look, and the list as pictures in light, dark and the largest text |
 | MarcelWelcome | 38 | The lock, the member's avatar on it, the welcome steps (choose, camera, paste at once, type, back, a refused link, copied text that is no link never shown), what VoiceOver reads for the link field, the "No camera here" note at every text size, every button and field of each step reached and tapped at every text size on the smallest iPhone (also with the keyboard up), and the look of each welcome step and the lock screen |
 | MarcelWidget | 10 | The home-screen widget: the assistant's name and avatar, a phone without a card, a rename and a new look, the bubble colour behind it and words that read well on it, a tap that opens the conversation, a long name in its box, and its look light and dark |
 
@@ -709,7 +726,7 @@ looks, record new pictures with `make -C src/apps/ios record-PixelKit` (or `reco
 `record-` command yet: use `SIMCTL_CHILD_MARCELCHAT_RECORD=1 make -C src/apps/ios test-MarcelChat`, then run the tests again.
 
 There is no picture test of the whole conversation screen yet (the blur cannot be drawn outside a real screen).
-Tapping through the app is not part of `make check`. Thirty fixed journeys do it on a simulator, each against a
+Tapping through the app is not part of `make check`. Thirty-one fixed journeys do it on a simulator, each against a
 stand-in server of its own, with `make -C src/apps/ios journeys`; and a session can tap through the app by hand from
 the terminal with `scripts/hands.py`. Both always start the test Marcel. See
 [Using the app from the command line](../../../docs/testing-the-app.md).

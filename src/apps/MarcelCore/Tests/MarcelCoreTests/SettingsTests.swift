@@ -148,6 +148,25 @@ final class BackendSettingsTests: XCTestCase {
         XCTAssertTrue(mine.settings[2].canChange)
     }
 
+    /// The family's file says whom or what a setting is about: the name of a member or of an account, for a heading.
+    /// A server that does not say it yet gives none.
+    func testWhomASettingIsAboutIsReadWhenTheServerSaysIt() async throws {
+        server.on("GET /settings/family", .json(200, #"""
+            {"version": 1, "text": "", "settings": [
+              {"key": "people.mem_1.web", "says": "Whether Marcel may search the web for Ann", "value": true,
+               "normal": true, "changed": false, "kind": "yes_no", "about": "Ann"},
+              {"key": "accounts.home.free", "says": "Whether \"home\" costs nothing", "value": false, "kind": "yes_no",
+               "about": null},
+              {"key": "people.mem_2.web", "says": "Whether Marcel may search the web for Ben", "value": true,
+               "kind": "yes_no"}
+            ]}
+            """#))
+
+        let family = try await settings.file("family")
+
+        XCTAssertEqual(family.settings.map(\.about), ["Ann", nil, nil])
+    }
+
     // MARK: Saving
 
     func testAChangeNamesItsSettingsAndTheVersionThatWasRead() async throws {
@@ -299,7 +318,13 @@ final class DemoSettingsTests: XCTestCase {
         let files = try await parent.files()
         XCTAssertEqual(files, ["mine", "family", "projects/prj_garden", "projects/prj_taxes"])
         let family = try await parent.file("family")
-        XCTAssertEqual(family.settings.count, 14)
+        XCTAssertEqual(family.settings.count, 20, "two accounts, the second without its key, and two members")
+        // The server says whom each setting is about, and what to do about a key that is not there.
+        XCTAssertEqual(Set(family.settings.compactMap(\.about)), ["home", "work", "Ann", "Ben"])
+        let noKey = try XCTUnwrap(family.settings.first { $0.key == "accounts.work.has_key" })
+        XCTAssertEqual(noKey.value, .yesNo(false))
+        XCTAssertTrue(noKey.changed, "it stands with what was changed, where a page begins")
+        XCTAssertEqual(noKey.says, "The server has no key for \"work\": put MARCEL_KEY_WORK in the server's secrets file")
     }
 
     func testAChangeIsAppliedAndTheVersionGoesUpAndAnOldVersionIsRefused() async throws {
