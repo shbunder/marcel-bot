@@ -38,7 +38,7 @@ from marcel_server.family import Member
 from marcel_server.summaries import SUMMARY_INSTRUCTIONS, named, writes_its_own
 from marcel_server.which_model import Answers, What, when_it_cannot_answer
 from tests.support.app_driver import AppDriver, start_marcel
-from tests.unit.test_projects import new_project
+from tests.unit.test_projects import a_mac, conversation, lent, new_project, notes, runs, until, waits
 from tests.unit.test_projects import say as say_in_project
 
 ANN = MemberDeps.of(Member('ann', 'Ann', 'owner', ()))
@@ -723,3 +723,55 @@ def test_a_conversation_without_a_summary_of_anthropic_is_handed_on_as_it_is() -
     messages = [marcels_own, *_exchange('Third: plums', TextPart('Heard three.'))]
 
     assert as_marcels_own(messages) is messages
+
+
+# Work that waited in a project is read by the model that does it
+
+
+def _does_what_waited(marcel: AppDriver, tmp_path: Path) -> str:
+    """A project that an earlier time at Anthropic left summarised, with work that waited for a Mac, done now.
+    Gives the project."""
+    mac, token = a_mac(marcel)
+    garden = new_project(marcel, mac)
+    _begins_summarised_by_anthropic(marcel, garden)
+    waits(marcel, garden, mac)
+    # It tells the devices at once of work done on its own.
+    runs(marcel).seen_within = 0.05
+    with lent(tmp_path).linked(marcel.client, token):
+        until(lambda: notes(marcel, garden))
+        assert [note['text'] for note in notes(marcel, garden)] == ['Heard.']
+    return garden
+
+
+def test_work_that_waited_is_handed_anthropics_summary_as_marcels_own_by_another_provider(tmp_path: Path) -> None:
+    # The member moved to another provider and held no turn in the project since: no copy for the model is kept.
+    gpt = OfAProvider('openai', 'gpt-6.1-sol')
+    with start_marcel() as marcel:
+        marcel.models.now = Always(gpt)
+        garden = _does_what_waited(marcel, tmp_path)
+        kept = asyncio.run(marcel.conversations.of('ann').read_records())
+        whole = json.dumps(conversation(marcel, garden))
+
+    handed = gpt.handed[-1]
+    assert 'First: apples' not in str(handed)
+    assert 'Heard two.' in str(handed)
+    assert 'Do now what waited for it' in str(handed)
+    summaries = [part for message in handed for part in message.parts if isinstance(part, CompactionPart)]
+    assert [(part.content, part.provider_name) for part in summaries] == [
+        ("Anthropic's notes: apples and pears.", None)
+    ]
+    # What is kept stays as it was, with the note of the work added: the member still sees all of it.
+    assert whole.count('First: apples') == 1
+    assert not any(record.conversation_id.endswith('/for-the-model') for record in kept)
+
+
+def test_work_that_waited_is_handed_the_conversation_as_it_is_by_claude(tmp_path: Path) -> None:
+    claude = OfAProvider('anthropic', 'claude-sonnet-5-6')
+    with start_marcel(Settings(model='openai:gpt-6.1-sol')) as marcel:
+        marcel.models.now = Always(claude)
+        _does_what_waited(marcel, tmp_path)
+
+    handed = claude.handed[-1]
+    summaries = [part for message in handed for part in message.parts if isinstance(part, CompactionPart)]
+    assert [part.provider_name for part in summaries] == ['anthropic']
+    assert 'First: apples' in str(handed)
