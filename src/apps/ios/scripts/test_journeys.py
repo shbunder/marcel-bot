@@ -136,6 +136,40 @@ class Tapping(Steps):
         self.assertEqual(taps(phone), [["-x", "201", "-y", "110"]])
 
 
+class TheNotificationQuestion(Steps):
+    """iOS asks whether the app may send notifications at a moment of its own. Every look at the screen answers it
+    with no first: a check that read the screen without looking for it once saw only the question."""
+
+    def test_every_read_of_the_screen_answers_it_and_reads_what_is_under_it(self):
+        phone, tester = self.phone_and_tester(ALERT, WELCOME)
+        elements, _ = tester.screen()
+        self.assertEqual(taps(phone), [["-x", "120", "-y", "522"]], "Don't Allow was tapped")
+        self.assertTrue(any(element.label == "Welcome to Marcel" for element in elements))
+
+    def test_a_screen_without_the_question_is_read_as_it_is(self):
+        phone, tester = self.phone_and_tester(WELCOME)
+        elements, _ = tester.screen()
+        self.assertEqual(taps(phone), [])
+        self.assertTrue(elements)
+
+    def test_what_must_not_be_on_screen_is_looked_for_under_the_question(self):
+        phone, tester = self.phone_and_tester(ALERT, WELCOME)
+        with self.assertRaisesRegex(journeys.Failed, "is on screen and should not be"):
+            tester.not_see("Welcome to Marcel")
+        self.assertEqual(len(taps(phone)), 1)
+
+    def test_what_is_on_screen_once_is_counted_under_the_question(self):
+        phone, tester = self.phone_and_tester(ALERT, screen(text("You said: Hello", y=300), text("Heard 1.", y=400)))
+        tester.see_once_above("You said: Hello", "Heard 1.")
+        self.assertEqual(len(taps(phone)), 1)
+
+    def test_a_question_that_does_not_go_away_does_not_hold_the_journey_for_ever(self):
+        phone, tester = self.phone_and_tester(ALERT)
+        elements, _ = tester.screen()
+        self.assertEqual(len(taps(phone)), journeys.ASKED_AGAIN, "it is answered a few times, then read as it is")
+        self.assertTrue(any("Notifications" in element.label for element in elements))
+
+
 class Unreadable(Phone):
     """A phone whose screen cannot be read the first time, as when AXe looks while the app is still opening."""
 
