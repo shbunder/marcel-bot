@@ -41,8 +41,8 @@ MONEY, SHARE = ('money',), ('share',)
 _SAYS_OF_AN_ACCOUNT = {
     'provider': Said('Which AI company the account "{name}" is with', 'Bij welk AI-bedrijf het account "{name}" is'),
     'quick': Said(
-        'The model of "{name}" for quick work, which nobody reads as it is',
-        'Het model van "{name}" voor snel werk, dat niemand leest zoals het is',
+        'The model of "{name}" for quick work: small things in the background',
+        'Het model van "{name}" voor snel werk: kleine dingen op de achtergrond',
     ),
     'normal': Said(
         'The model of "{name}" for normal work: Marcel, the sidekicks and jobs',
