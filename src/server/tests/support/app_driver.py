@@ -33,12 +33,15 @@ from pydantic_ai_harness.memory import InMemoryMemoryStore
 from pydantic_ai_harness.spend_limits import InMemorySpendStore
 
 from marcel_server.agent import Kept, MarcelAgent, MemberDeps, build_agent
+from marcel_server.ai_file import FILE as AI_FILE
+from marcel_server.ai_file import FamilyAI, usual
 from marcel_server.api import Answering, create_app
 from marcel_server.avatar_drawings import AvatarDrawings
 from marcel_server.config import Settings
 from marcel_server.connections import KitService
 from marcel_server.conversations import MemberConversations
 from marcel_server.family import FamilyFile, Member, Phone, hash_token
+from marcel_server.family_settings import FamilySettings
 from marcel_server.jobs import Jobs
 from marcel_server.members import pairing_link
 from marcel_server.own_settings import OwnSettings
@@ -48,7 +51,7 @@ from marcel_server.push import Outcome, Push, PushAddress, PushAddresses
 from marcel_server.sidekick import Sidekicks
 from marcel_server.summaries import writes_its_own
 from marcel_server.turns import Turn
-from marcel_server.which_model import Answers, AsGiven, What, WhichModel
+from marcel_server.which_model import Answers, AsGiven, What, WhichModel, has_key
 from tests.support.contract import example
 
 FAMILY = (
@@ -236,6 +239,9 @@ class AppDriver:
     own: OwnSettings
     # Says which model a member's work runs with. A test can hand in the family's AI accounts: `models.now = ...`.
     models: 'Models'
+    # The family's AI accounts as its settings keep them, and the server's own secrets: a test adds a key here.
+    ai: FamilyAI
+    keys: dict[str, str]
     # How long the server waits for the app's word that a reply was shown (`SEEN_WITHIN`).
     seen_within: float = SEEN_WITHIN
 
@@ -318,15 +324,19 @@ class AppDriver:
     def answer(self, member: str, question: str, *, approve: bool, tool: str = 'send_mail') -> dict[str, Any]:
         """Send the member's yes or no to a question and say the reply was shown, as the app does. Returns the
         last event of the reply."""
+        response = self.try_to_answer(member, question, approve=approve, tool=tool)
+        assert response.status_code == 200, response.text
+        self.saw(member, response.text)
+        return events_in(response.text)[-1]
+
+    def try_to_answer(self, member: str, question: str, *, approve: bool, tool: str = 'send_mail') -> Response:
+        """Send the member's yes or no to a question, whether Marcel waits for it or not."""
         body = turn_body('')
         body['messages'] = []
         body['resume'] = [{'interruptId': question, 'status': 'resolved', 'payload': {'approved': approve}}]
         headers = {'Authorization': f'Bearer {member}-app-token'}
         with self.agent.override(model=TestModel(call_tools=[tool])):
-            response = self.client.post('/agent', json=body, headers=headers)
-        assert response.status_code == 200, response.text
-        self.saw(member, response.text)
-        return events_in(response.text)[-1]
+            return self.client.post('/agent', json=body, headers=headers)
 
     def say_with(self, app_token: str, text: str) -> str:
         """Send one message from a phone holding this app token and return Marcel's full reply. Says the reply was
@@ -579,6 +589,7 @@ def start_marcel(
     apple = StandInApple()
     own = OwnSettings(members, family, ZoneInfo(settings.timezone))
     own.takes = models.takes
+    ai, keys, of_the_family = the_familys_accounts(family)
     # Every sidekick is the same scripted stand-in, under a name of its own.
     sidekicks = Sidekicks.of(settings, Projects(members, clock), spending)
     sidekicks.agent.model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDEKICK_MODEL)
@@ -608,6 +619,7 @@ def start_marcel(
             # A test looks itself, with `look_at_the_cut_offs`.
             look_at_cut_offs_every=None,
             own=own,
+            of_the_family=of_the_family,
         ),
         family=family,
         proofs=proofs,
@@ -638,6 +650,8 @@ def start_marcel(
             sidekicks=sidekicks,
             drawings=drawings,
             own=own,
+            ai=ai,
+            keys=keys,
             models=models,
         )
 
@@ -646,6 +660,15 @@ def draws_the_frog(messages: list[ModelMessage], info: AgentInfo) -> ModelRespon
     """What the scripted artist answers: the recipe of the contract's example, under the name the brief asks for."""
     recipe = {**example('avatar_drawing')['recipe'], 'name': 'own'}
     return ModelResponse(parts=[TextPart(json.dumps(recipe))])
+
+
+def the_familys_accounts(family: FamilyFile) -> tuple[FamilyAI, dict[str, str], FamilySettings]:
+    """The family's AI accounts, in a folder of their own: one account, `home`, until a test saves others. With them
+    the server's own secrets, and the family's file of settings. Which model answers is still the scripted stand-in,
+    unless a test hands in the accounts: `models.now = ...`."""
+    ai = FamilyAI(Path(tempfile.mkdtemp()) / AI_FILE, usual('home', 'anthropic'))
+    keys: dict[str, str] = {'MARCEL_KEY_HOME': 'the-key-of-home-0123456789'}
+    return ai, keys, FamilySettings(family, ai, lambda account: has_key(account, keys))
 
 
 def family_file(members: tuple[Member, ...]) -> Path:

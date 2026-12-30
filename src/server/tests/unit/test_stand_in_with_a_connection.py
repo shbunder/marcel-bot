@@ -101,7 +101,8 @@ def test_a_no_sends_nothing_and_marcel_answers_on_it(tess: tuple[TestClient, dic
     too_late = _answer(tess, question, yes=True)
 
     assert reply_text(reply.text) == 'All right, I did not send it.'
-    assert events_in(too_late.text)[-1]['type'] == 'RUN_ERROR'
+    # No turn begins for a yes to a question that got its no.
+    assert too_late.status_code == 409
     assert _sent(tmp_path) == []
     assert [card['answer'] for card in _questions(tess)] == ['no']
 

@@ -428,6 +428,9 @@ def test_the_accounts_are_kept_in_the_data_folder_of_the_settings(tmp_path: Path
             "ai.json: 'deep' of account 'work' is not a text",
         ),
         ('{"saves": 1, "accounts": {"work": "openai"}, "people": {}}', "ai.json: account 'work' is not a record"),
+        # Saved, so the file alone says which AI is used: with no account in it, nobody does, and not `home`.
+        ('{"saves": 1, "accounts": {}, "people": {}}', 'ai.json: the file was saved and holds no account'),
+        ('{"saves": 3, "accounts": {}, "people": {"ann": {"account": "work", "levels": []}}}', 'ai.json: the file was'),
         (
             '{"saves": 1, "accounts": {}, "people": {"ann": {"account": "work"}}}',
             "ai.json: member 'ann' misses 'levels'",
@@ -449,6 +452,29 @@ def test_a_file_that_cannot_be_read_is_said_in_one_sentence_and_nobody_is_answer
         with pytest.raises(UnreadableError) as refused:
             asks()
         assert str(refused.value).startswith(said)
+
+
+def test_a_file_that_is_no_text_is_said_in_the_same_one_sentence(tmp_path: Path) -> None:
+    ai = the_family(tmp_path, WORK)
+    (tmp_path / FILE).write_bytes(b'\xff\xfe\x00')
+
+    for asks in (
+        ai.saves,
+        ai.accounts,
+        ai.people,
+        lambda: ai.of('ann'),
+        lambda: Models(ai, named).answers('ann', 'job'),
+    ):
+        with pytest.raises(UnreadableError) as refused:
+            asks()
+        assert str(refused.value) == 'ai.json is not text: it holds bytes that are no UTF-8'
+
+
+def test_a_file_that_was_never_saved_may_hold_no_account(tmp_path: Path) -> None:
+    # As after a member left before the first save: `home` is the family's account still.
+    (tmp_path / FILE).write_text('{"saves": 0, "accounts": {}, "people": {}}')
+
+    assert FamilyAI(tmp_path / FILE, HOME).accounts() == (HOME,)
 
 
 def test_an_account_kept_without_free_is_not_free(tmp_path: Path) -> None:

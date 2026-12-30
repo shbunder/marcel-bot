@@ -291,7 +291,7 @@ Its keys come and go with the accounts and the members:
 | `accounts.<name>.has_key` | `yes_no` | Whether the server has the account's key. `fixed` | `true` |
 | `people.<id>.account` | `choice` | The name of an account | The first account |
 | `people.<id>.levels` | `choices` | Some of `quick`, `normal`, `deep`, at least one | All three |
-| `people.<id>.dollars_a_day` | `number` | Above 0, at most two decimals; `null` is no limit, and `says` says so | `null` |
+| `people.<id>.dollars_a_day` | `number` | Above 0, at most 1000000, at most two decimals; `null` is no limit, and `says` says so | `null` |
 | `people.<id>.web` | `yes_no` | Whether Marcel may search the web and read pages for this member | `true` |
 
 - **An account** has a name of 1 to 20 small letters or digits that starts with a letter. Setting
@@ -319,9 +319,11 @@ Its keys come and go with the accounts and the members:
 - A parent may change every line, their own and the owner's too.
 - A change holds from a member's next message. A turn that runs ends on the model it began with, and the conversation
   stays.
-- **Before the first save** the file shows one account, `home`, made from the server's own settings, with `changed`
-  false on every line. Reading it writes nothing. The first save keeps all of it, and from then on the file alone says
-  which AI is used.
+- **Before the first save** the file shows one account, `home`, made from the server's own settings, and `changed`
+  says the same as always. Reading it writes nothing. The first save keeps all of it, and from then on the file alone
+  says which AI is used.
+- A value that stays as it was is not looked at again, so a limit the owner's command set outside these rules does
+  not stop a save of something else. Nothing that looks like a key is taken as the name of a model.
 - `kind` `choices`: the value is a list of some of `choices`, each once, in their order.
 
 | Request | Answer |
@@ -396,4 +398,9 @@ account, the allowed levels and the daily limit of each member. In the file's te
   `auto` for as long as that holds.
 - **When a model cannot answer now**, the next level down of the same account that the member may use answers: `deep`
   falls to `normal`, `normal` to `quick`. Never another account: that is another key and another bill.
+- **When the server cannot read the accounts**, because their file on the server is broken, nobody is answered by
+  another account in their place. Every request that needs them, a message and `family` among them, answers `503`
+  with `{"detail": "Marcel cannot answer now: the family's AI accounts cannot be read on the server."}`, in Dutch
+  `"Marcel kan nu niet antwoorden: de AI-accounts van de familie kunnen op de server niet gelezen worden."`. The
+  server's log says which file and where. Once the file can be read again, the next request is answered.
 - A Claude plan is not an account here: it is one person's own, and comes with the workers.

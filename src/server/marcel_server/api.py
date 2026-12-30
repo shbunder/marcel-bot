@@ -49,6 +49,8 @@ from marcel_server.cut_off import Said as Typed
 from marcel_server.devices import INTERVAL, LASTS, Approved, Seen, SignInRequests, TooManyWaitError, WrongCodes
 from marcel_server.errors import PlainAdapter, TookTooLongError, questions_answered, questions_said_yes
 from marcel_server.family import FamilyFile, Kind, Member, Phone, avatar_shown, device_named, hash_token
+from marcel_server.family_settings import NAME as OF_THE_FAMILY
+from marcel_server.family_settings import FamilySettings, may_change
 from marcel_server.files import folder_of
 from marcel_server.introduction import introduce, words
 from marcel_server.job_runs import JobRuns, owes_an_answer, running_every
@@ -103,10 +105,13 @@ async def _accounts_unreadable(request: Request, error: Exception) -> Response:
     owner, with the file and the place, and no traceback. Never another account in its stead: that would be another
     key and another bill."""
     _log.error('%s. No message is answered until it can be read.', error)
-    return JSONResponse({'detail': _NO_ACCOUNTS}, status_code=503)
+    return JSONResponse({'detail': _NO_ACCOUNTS.in_(_language(request))}, status_code=503)
 
 
-_NO_ACCOUNTS = "Marcel cannot answer now: the family's AI accounts cannot be read on the server."
+_NO_ACCOUNTS = Said(
+    "Marcel cannot answer now: the family's AI accounts cannot be read on the server.",
+    'Marcel kan nu niet antwoorden: de AI-accounts van de familie kunnen op de server niet gelezen worden.',
+)
 
 
 async def _in_their_language(request: Request, error: Exception) -> Response:
@@ -216,6 +221,8 @@ class Answering:
     look_at_projects_every: float | None = field(default=60.0, kw_only=True)
     # What each member keeps for themselves: look, language, quiet hours, and their assistant's name, tone and model.
     own: OwnSettings = field(kw_only=True)
+    # The family's file of settings, for the owner and parents. None: this server has none, and nobody is shown one.
+    of_the_family: FamilySettings | None = field(default=None, kw_only=True)
 
 
 def _say_what_went_wrong(app: FastAPI) -> None:
@@ -1007,7 +1014,7 @@ def _know_what_is_their_own(app: FastAPI, family: FamilyFile, answering: Answeri
     of_projects = ProjectSettings(answering.sidekicks.projects, answering.models.takes)
     # Reachable from outside, so a test can save from two threads at one moment.
     app.state.project_settings = of_projects
-    app.include_router(_settings(_SettingsDoor(family, answering.own, of_projects)))
+    app.include_router(_settings(_SettingsDoor(family, answering.own, of_projects, answering.of_the_family)))
 
 
 class _Changes(BaseModel):
@@ -1043,12 +1050,22 @@ class _SettingsDoor:
     family: FamilyFile
     own: OwnSettings
     of_projects: ProjectSettings
+    of_the_family: FamilySettings | None = None
+
+    def files(self, member: Member) -> list[str]:
+        """The files this member may change, in the order an app shows them."""
+        family = [OF_THE_FAMILY] if self.of_the_family is not None and may_change(member) else []
+        return [MINE, *family, *self.of_projects.files(member.id)]
 
     def opened(self, file: str, credentials: HTTPAuthorizationCredentials | None) -> _Opened:
-        who = _member_for(self.family, credentials).id
-        own, of_projects = self.own, self.of_projects
+        member = _member_for(self.family, credentials)
+        who = member.id
+        own, of_projects, of_the_family = self.own, self.of_projects, self.of_the_family
         if file == MINE:
             return _Opened(partial(own.shown, who), partial(own.change, who), partial(own.typed, who))
+        if file == OF_THE_FAMILY and of_the_family is not None and may_change(member):
+            # Who may is looked at with every request: somebody who was a parent a moment ago is one no longer.
+            return _Opened(of_the_family.shown, of_the_family.change, of_the_family.typed)
         if file in of_projects.files(who):
             project = file.removeprefix(PROJECT_FILES)
             return _Opened(
@@ -1081,7 +1098,7 @@ def _settings(settings: _SettingsDoor) -> APIRouter:
     @door.get('/settings')
     async def files(credentials: _Credentials) -> dict[str, list[str]]:
         member = _member_for(settings.family, credentials)
-        return {'files': [MINE, *settings.of_projects.files(member.id)]}
+        return {'files': settings.files(member)}
 
     @door.get('/settings/{file:path}')
     async def read(file: str, credentials: _Credentials, language: _InTheirLanguage) -> Response:
@@ -1276,12 +1293,14 @@ class _Conversation:
         return _ANSWER_HAD_BEFORE if yes_began else _ANSWERED_BEFORE
 
     async def _waited_for(self, run: RunAgentInput) -> bool:
-        """False for a phone's answer to a question that is no longer open, as when another phone of the member
-        answered it first (MAR-162). The model library drops such an answer, and the turn then fails."""
-        answers = _phones_answers(run)
+        """False for an answer to a question that is no longer open: a phone's answer when another phone of the
+        member answered it first (MAR-162), and a yes or a no to a question that got its answer before. The model
+        library drops such an answer, and the turn then fails."""
+        answers = _phones_answers(run) or set(questions_answered(run))
         while answers:
             before = self.turns.latest(self.id), self.turns.running(self.id)
             waiting = await self.sent_before.waiting_for(self.member_id, self.id)
+            waiting |= await self.sent_before.asked(self.member_id, self.id)
             # A turn that began or ended meanwhile may have answered the question: look again.
             if before == (self.turns.latest(self.id), self.turns.running(self.id)):
                 return not answers.isdisjoint(waiting)

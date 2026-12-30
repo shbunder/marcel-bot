@@ -16,8 +16,16 @@ from pathlib import Path
 
 from marcel_server import settings_text
 from marcel_server.family import Assistant, FamilyFile, Member
+from marcel_server.hide_keys import hidden
 from marcel_server.projects import ProjectRefusedError, model_from
-from marcel_server.settings_text import LONGEST_QUOTE, Mistake, MistakesError, SavedInBetweenError, shortly
+from marcel_server.settings_text import (
+    LONGEST_QUOTE,
+    LOOKED_AT,
+    Mistake,
+    MistakesError,
+    SavedInBetweenError,
+    shortly,
+)
 from marcel_server.words import DUTCH, ENGLISH, Language, Said
 
 FILE = 'settings.json'
@@ -28,7 +36,7 @@ NAME = 'mine'
 
 _NO_CHOICE = Said('{value} is not a choice for "{key}".', '{value} is geen keuze voor "{key}".')
 _DID_YOU_MEAN = Said(' Did you mean "{close}"?', ' Bedoelde je "{close}"?')
-_NO_SETTING = Said('"{key}" is not a setting of this file.', '"{key}" is geen instelling van dit bestand.')
+NO_SETTING = Said('"{key}" is not a setting of this file.', '"{key}" is geen instelling van dit bestand.')
 _NO_TIMES = Said(
     '"{key}" is two different times of the day, such as "22:00-07:00", or "off".',
     '"{key}" is twee verschillende tijdstippen, zoals "22:00-07:00", of "off".',
@@ -47,12 +55,17 @@ _NO_PRICE = Said(
     '"{key}": de prijslijst kent {value} niet, dus je daglimiet kan het niet tellen. Kies een model dat ze kent, '
     'of een niveau.',
 )
+A_KEY_HERE = Said(
+    '"{key}": this looks like a key, and a key is never a setting. Keys are kept on the server, in its secrets file.',
+    '"{key}": dit lijkt op een sleutel, en een sleutel is nooit een instelling. Sleutels staan op de server, in het '
+    'bestand met geheimen.',
+)
 _NEEDED = Said(
     '"{key}" is needed: a project and a sidekick need a name.',
     '"{key}" is nodig: een project en een sidekick hebben een naam nodig.',
 )
-_FIXED = Said('"{key}" cannot be changed here.', '"{key}" kan hier niet gewijzigd worden.')
-_LEFT_OUT = Said(
+FIXED = Said('"{key}" cannot be changed here.', '"{key}" kan hier niet gewijzigd worden.')
+LEFT_OUT = Said(
     '"{key}" is missing. A setting that can cost money, share or send something is not put back by leaving it out.',
     '"{key}" ontbreekt. Een instelling die geld kan kosten of iets kan delen of versturen, zet je niet terug door ze '
     'weg te laten.',
@@ -113,6 +126,8 @@ def assistant_name(key: str, value: object) -> object:
 
 
 def a_model(key: str, value: object) -> object:
+    if isinstance(value, str) and hidden(value[:LOOKED_AT]) != value[:LOOKED_AT]:
+        raise WrongError(A_KEY_HERE.format(key=key))
     try:
         return model_from(value)
     except ProjectRefusedError:
@@ -263,16 +278,16 @@ def _may_not_be_left_out(setting: Setting) -> Said | None:
     is then its normal value."""
     if setting.needed:
         return _NEEDED
-    return _LEFT_OUT if setting.risks else None
+    return LEFT_OUT if setting.risks else None
 
 
 def _taken(by_key: Mapping[str, Setting], key: str, value: object) -> object:
     """The value as this setting keeps it. None: its normal one."""
     setting = by_key.get(key)
     if setting is None:
-        raise WrongError(_not_this(_NO_SETTING.format(key=shortly(key)), key, list(by_key), alike=0.8))
+        raise WrongError(_not_this(NO_SETTING.format(key=shortly(key)), key, list(by_key), alike=0.8))
     if setting.fixed:
-        raise WrongError(_FIXED.format(key=key), key)
+        raise WrongError(FIXED.format(key=key), key)
     if value is None and setting.needed:
         raise WrongError(_NEEDED.format(key=key), key)
     try:

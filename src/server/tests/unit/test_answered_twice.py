@@ -5,13 +5,14 @@ The second sender hears that it was answered already, not that something went wr
 import asyncio
 import threading
 import uuid
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
 from httpx2 import Response
-from pydantic_ai.messages import ToolReturnPart
+from pydantic_ai.messages import ModelMessage, ToolReturnPart, UserPromptPart
+from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from marcel_server.config import Settings
@@ -219,7 +220,37 @@ def test_a_yes_sent_after_a_no_is_not_carried_out(marcel: AppDriver) -> None:
     with marcel.agent.override(model=TestModel(call_tools=['send_mail'])):
         late = _post(marcel, _yes_or_no(question, approve=True))
 
-    # The turn fails, as the model library drops an answer to a question that is no longer open.
-    assert 'RUN_ERROR' in late.text
+    # No turn begins: the question got its answer.
+    assert _refusal(late) == ANSWERED_ALREADY
+    assert len(marcel.model.sent) == 1
     assert 'sent' not in _kept_answers(marcel)
     assert _kept_answers(marcel) == before
+
+
+async def _books_the_plumber(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
+    """Asks to book the plumber when the member wrote, and says so once that got its answer. Unlike the library's
+    stand-in, also in a conversation that holds a tool's answer already."""
+    if any(isinstance(part, UserPromptPart) for part in messages[-1].parts):
+        yield {0: DeltaToolCall(name='book_plumber', json_args='{"day": "Friday"}')}
+    else:
+        yield 'Done.'
+
+
+def test_a_yes_to_a_question_that_is_open_is_carried_out_when_an_older_question_got_a_no(marcel: AppDriver) -> None:
+    older = marcel.ask_marcel_to_send_a_mail('ann')
+    with marcel.agent.override(model=TestModel(call_tools=['send_mail'])):
+        assert _post(marcel, _yes_or_no(older, approve=False)).status_code == 200
+    marcel.say('ann', 'Next')
+    books = FunctionModel(stream_function=_books_the_plumber)
+    with marcel.agent.override(model=books):
+        asked = marcel.post_turn('Book the plumber', token='ann-app-token')
+        [open_now] = events_in(asked.text)[-1]['outcome']['interrupts']
+
+        yes = _post(marcel, _yes_or_no(open_now['id'], approve=True))
+
+        assert yes.status_code == 200
+        assert reply_text(yes.text) == 'Done.'
+        assert marcel.outbox == ['plumber on Friday']
+        # The older one stays answered, and so does this one.
+        assert _refusal(_post(marcel, _yes_or_no(older, approve=True))) == ANSWERED_ALREADY
+    assert marcel.outbox == ['plumber on Friday']

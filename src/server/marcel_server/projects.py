@@ -18,6 +18,7 @@ from typing import Any
 from marcel_server.devices import keep_closed
 from marcel_server.family import Assistant, Avatar, Member, Tone, avatar_from, avatar_shown
 from marcel_server.files import folder_of
+from marcel_server.hide_keys import hidden
 from marcel_server.settings_text import SavedInBetweenError
 from marcel_server.words import Said
 
@@ -152,7 +153,8 @@ def model_from(value: object) -> str:
     if isinstance(value, str) and len(value) <= 100:
         provider, _, name = value.partition(':')
         exact = _PROVIDER.fullmatch(provider) and name and name.isprintable() and ' ' not in name
-        if value in _LEVELS or (exact and _can_be_kept(value)):
+        # Nothing that is or looks like a key is kept as a model: it would be shown again with every read.
+        if value in _LEVELS or (exact and _can_be_kept(value) and hidden(value) == value):
             return value
     raise ProjectRefusedError('model is auto, quick, normal, deep, or an exact model such as anthropic:claude-opus-5-6')
 

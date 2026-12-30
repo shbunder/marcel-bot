@@ -43,6 +43,13 @@ version starts, and it asks again when the way the data is kept has changed (the
   normal and the deep one, and `MARCEL_JOB_MODEL` the quick one, when it is of the same provider. The start says in the
   log which model each level has. A conversation, a job and a helper's task use the normal one, a look on the web the
   quick one; when a model cannot answer, the next one down does. No key is ever written to the log.
+- **More AI accounts**: the owner and parents change the accounts in the app, in the settings of the family: each
+  account's provider and three models, and for each member the account, the levels, the daily limit and the web.
+  After the first save there, `MARCEL_MODEL` and `MARCEL_JOB_MODEL` are not used any more. The key of an account
+  is never typed in the app: put `MARCEL_KEY_<NAME>=...` in the secrets file, the account's name in capitals, such as
+  `MARCEL_KEY_WORK`, and run `make install-server` again. The settings say for each account whether its key is
+  there. The accounts are kept in `ai.json` in the data folder; when that file is broken nobody is answered, and
+  the log says which line is wrong.
 - **A long conversation** is summarised for the model, and every message stays to read. Anthropic writes the summary
   for the Claude models it does that for (Opus and Sonnet from 4.6, Haiku 5.5); for every other model Marcel writes
   it, with the model that answers. A member who moves to another provider and back keeps the conversation: the
