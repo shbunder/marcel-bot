@@ -1,10 +1,10 @@
-"""The twenty-eight fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
+"""The twenty-nine fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
 
 Each journey starts the app in a simulator of its own, against a stand-in backend of its own (the real marcel-agent
 with the tests' scripted model, src/agent/tests/support/stand_in_backend.py), taps and types through hands.py, and
 checks what must be on screen. A journey that fails leaves a picture of the screen. See docs/testing-the-app.md.
 
-    python3 src/apps/ios/scripts/journeys.py                  all twenty-eight
+    python3 src/apps/ios/scripts/journeys.py                  all twenty-nine
     python3 src/apps/ios/scripts/journeys.py comes-back       one or more, by name or number
     python3 src/apps/ios/scripts/journeys.py --list           what each one does
 
@@ -1080,7 +1080,7 @@ DUCK = "A yellow duck with an orange bill and a bow"
 GIRAFFE_IN_DUTCH = "Een goudgele giraf met kastanjebruine vlekken en een strik"
 
 
-# --- The twenty-eight journeys -----------------------------------------------------------------------------------------
+# --- The twenty-nine journeys -----------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -1674,6 +1674,30 @@ def stop_a_reply(t: Tester) -> None:
     t.see_once_above(question, STOPPED)
     t.see_once_above(greeting, question)
     t.not_see("Last: Tell me a long story")
+
+
+def stop_in_a_side_chat(t: Tester) -> None:
+    """Each talk stops its own reply. A side chat's stop once went to the main conversation's."""
+    t.paired()
+    assert t.backend is not None
+    t.tap("Side chats")
+    t.tap("New side chat")
+    t.backend.hold_answers(after=1)
+    t.send("Tell me a long story")
+    t.see("Heard 1.")
+    t.tap("Stop")
+    t.see(STOPPED)
+    t.see("Send")
+    t.backend.let_answers_go()
+    # The side chat goes on from where it was stopped; nothing of the long story comes after all.
+    t.send("A short one then")
+    t.see("Heard 2. Last: A short one then")
+    t.not_see("Last: Tell me a long story")
+    # The main conversation was not touched: it has no stopped reply.
+    t.tap("Back to side chats")
+    t.tap("Back to the conversation")
+    t.see("Message to Marcel")
+    t.not_see(STOPPED)
 
 
 MAY_IT_LOOK = "access your calendar?"
@@ -2340,6 +2364,14 @@ JOURNEYS = [
         '"Waits: Read quote.txt" goes at Cancel, with no second question; the backend keeps nothing waiting; with '
         'the Mac back, "Reads “Garden plans” on MacBook." and no answer about the file', project_cancel,
     ),
+    Journey(
+        "stop-in-a-side-chat", "A reply in a side chat is stopped there, and the conversation is left alone",
+        "Paired, in the conversation",
+        'Side chats, New side chat, say "Tell me a long story", tap Stop while it answers, say "A short one then", '
+        "Back to side chats, Back to the conversation",
+        'The side chat says it was stopped and takes the next message: "Heard 2. Last: A short one then"; the main '
+        "conversation has no stopped reply", stop_in_a_side_chat,
+    ),
 ]
 
 
@@ -2447,7 +2479,7 @@ def shut_down(phone: hands.Phone) -> None:
 
 def main(argv: list[str], run: Callable[[List[str]], str] = run_or_fail, new_backend=None) -> int:
     parser = argparse.ArgumentParser(prog="journeys.py", description=__doc__.split("\n")[0])
-    parser.add_argument("journeys", nargs="*", help="names or numbers; all twenty-eight when left out")
+    parser.add_argument("journeys", nargs="*", help="names or numbers; all twenty-nine when left out")
     parser.add_argument("--list", action="store_true", help="say what each journey does and stop")
     parser.add_argument("--table", action="store_true", help="print the journeys as the table of the guide and stop")
     parser.add_argument("--pictures", default=PICTURES, help=f"where pictures and logs go (default {PICTURES})")

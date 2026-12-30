@@ -1192,10 +1192,10 @@ class EnglishOnScreen(unittest.TestCase):
         self.assertEqual(found, ["Try again"])
 
 
-class TheTwentyEight(unittest.TestCase):
-    def test_are_twenty_eight_with_different_names_and_each_says_what_it_checks(self):
-        self.assertEqual(len(journeys.JOURNEYS), 28)
-        self.assertEqual(len({journey.name for journey in journeys.JOURNEYS}), 28)
+class TheTwentyNine(unittest.TestCase):
+    def test_are_twenty_nine_with_different_names_and_each_says_what_it_checks(self):
+        self.assertEqual(len(journeys.JOURNEYS), 29)
+        self.assertEqual(len({journey.name for journey in journeys.JOURNEYS}), 29)
         for journey in journeys.JOURNEYS:
             self.assertTrue(journey.starts and journey.does and journey.must_see, journey.name)
 
@@ -1225,14 +1225,14 @@ class TheGuide(unittest.TestCase):
     def test_its_table_has_every_journey_under_the_runners_number_and_name(self):
         listed = [(row[0], row[1]) for row in self.rows()]
         self.assertEqual(listed, [(str(number), one.name) for number, one in enumerate(journeys.JOURNEYS, start=1)])
-        self.assertEqual(len(listed), 28)
+        self.assertEqual(len(listed), 29)
 
     def test_its_table_is_the_runners_own_word_for_word(self):
         self.assertIn(journeys.table() + "\n", self.guide, "Paste `journeys.py --table` into docs/testing-the-app.md")
 
     def test_it_says_how_many_there_are(self):
-        self.assertIn("## The twenty-eight fixed journeys", self.guide)
-        self.assertEqual(len(journeys.JOURNEYS), 28)
+        self.assertIn("## The twenty-nine fixed journeys", self.guide)
+        self.assertEqual(len(journeys.JOURNEYS), 29)
 
     def test_the_journeys_it_names_in_its_text_are_the_runners(self):
         names = {one.name for one in journeys.JOURNEYS}
