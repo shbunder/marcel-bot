@@ -28,8 +28,7 @@ from tests.support.app_driver import (
     turn_body,
 )
 from tests.support.stand_in_backend import HELD, PHONE_SAID, PUSHED, HeldBack, _came_of, add_mac, main, start
-from tests.support import stand_in_device
-from tests.support.stand_in_device import StandInDevice
+from tests.support.stand_in_device import StandInDevice, read_arguments
 
 
 def test_pairs_a_phone_and_answers_with_the_scripted_model(tmp_path: Path) -> None:
@@ -540,7 +539,7 @@ def test_the_line_it_prints_starts_the_stand_in_device_also_when_the_token_begin
     assert [device['name'] for device in devices if device['kind'] == 'mac'] == ['MacBook']
     # The printed line, read the way the stand-in device reads its own arguments.
     line = said.split('uv run python -m tests.support.stand_in_device ')[1].splitlines()[0]
-    given = stand_in_device.read_arguments(shlex.split(line.replace('<a folder>', 'Garden')))
+    given = read_arguments(shlex.split(line.replace('<a folder>', 'Garden')))
     assert given.token == token
     assert given.server == 'http://127.0.0.1:7470'
     assert given.kind == 'mac'
