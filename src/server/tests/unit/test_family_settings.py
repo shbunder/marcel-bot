@@ -252,6 +252,9 @@ def test_it_is_written_in_the_language_of_who_reads(marcel: AppDriver) -> None:
         "Of Marcel voor Ben op het web mag zoeken en pagina's mag lezen",
     ]
     assert '// heeft zijn sleutel: ja' in shown['text']
+    # The text itself says each setting in that language too, above its line.
+    assert '      // Bij welk AI-bedrijf het account "home" is\n      "provider": "anthropic",' in shown['text']
+    assert '// Which AI company' not in shown['text']
     wrong = said(change(marcel, {'people.ben.web': 'yes', 'accounts.home': None}, ANN | DUTCH))
     assert wrong == [
         'Het account "home" kan niet weggenomen worden: de familie heeft er minstens één nodig.',
@@ -1300,3 +1303,65 @@ def test_work_that_waited_while_the_accounts_cannot_be_read_could_not_be_done_an
     assert project(marcel, garden)['waiting'] == []
     assert marcel.model.sent == []
     assert {record.getMessage() for record in caplog.records} == {'What waited in a project could not be done'}
+
+
+# MARK: Faults a member would see, which no test noticed when they were planted
+
+
+def test_taking_the_last_account_away_is_a_mistake_also_when_a_member_is_put_back_to_the_normal_one(
+    marcel: AppDriver,
+) -> None:
+    """With no account left there is none to put a member on. That is said of the account, in a sentence, and is no
+    error of the server."""
+    last = (0, 'accounts.home.provider', 'The account "home" cannot be taken away: the family needs at least one.')
+
+    assert mistakes(change(marcel, {'accounts.home': None, 'people.ann.account': None})) == [last]
+    assert mistakes(change(marcel, {'accounts.home': None, 'people.ann.account': 'home'})) == [last]
+    assert values(marcel)['people.ann.account'] == 'home'
+
+
+def test_a_colon_in_the_name_of_a_model_is_the_company_in_front_only_when_the_name_starts_with_one(
+    marcel: AppDriver,
+) -> None:
+    """A model somebody trained further has colons in its name. Kept with a company in front it would fail at the
+    first answer; refused for its colons it could not be used at all."""
+    changed(marcel, {**WORK, 'accounts.work.free': True})
+
+    changed(marcel, {'accounts.work.normal': 'ft:gpt-5:family'})
+    answer = change(marcel, {'accounts.work.deep': 'openai:ft:gpt-5'})
+
+    assert values(marcel)['accounts.work.normal'] == 'ft:gpt-5:family'
+    assert mistakes(answer) == [
+        (
+            0,
+            'accounts.work.deep',
+            '"accounts.work.deep": a model is written without its AI company in front, as "claude-sonnet-5-6". '
+            'The account says which company it is.',
+        )
+    ]
+
+
+def test_a_mistake_about_an_account_in_typed_text_stands_on_the_line_it_was_typed_on(marcel: AppDriver) -> None:
+    """The app on the Mac points at that line."""
+    text = family(marcel)['text']
+    accounts = '  "accounts": {\n'
+
+    no_such = typed(marcel, text.replace(accounts, f'{accounts}    "nothing": null,\n', 1))
+    no_name = typed(
+        marcel, text.replace(accounts, f'{accounts}    "Bad Name": {{\n      "provider": "openai"\n    }},\n', 1)
+    )
+    no_price = typed(marcel, text.replace('"normal": "claude-sonnet-5-6"', '"normal": "claude-of-next-year"'))
+
+    assert [(line, key) for line, key, _ in mistakes(no_such)] == [(3, None)]
+    assert [(line, key) for line, key, _ in mistakes(no_name)] == [(4, None)]
+    assert [(line, key) for line, key, _ in mistakes(no_price)] == [
+        (text.splitlines().index('      "normal": "claude-sonnet-5-6",') + 1, 'accounts.home.normal')
+    ]
+
+
+def test_a_mistake_in_a_change_that_is_not_typed_text_has_line_0(marcel: AppDriver) -> None:
+    changed(marcel, WORK)
+
+    both = change(marcel, {'accounts.work': None, 'accounts.work.free': True})
+
+    assert mistakes(both) == [(0, None, '"accounts.work.free": the account "work" is taken away in the same change.')]
