@@ -1,6 +1,7 @@
 import MarcelChat
 import MarcelCore
 import PixelKit
+import AppKit
 import SwiftUI
 
 /// The member's own settings, in the middle: as a list, or as the file itself.
@@ -87,9 +88,7 @@ struct SettingsTextContent: View {
         if still {
             Text(draft).frame(maxWidth: .infinity, alignment: .topLeading)
         } else {
-            TextEditor(text: $draft)
-                .scrollContentBackground(.hidden)
-                .autocorrectionDisabled()
+            PlainTextEditor(text: $draft, label: String(localized: "The file as text", bundle: .module))
         }
     }
     private var kept: SettingsModel.KeptText? { settings.keptText(in: name) }
@@ -103,7 +102,6 @@ struct SettingsTextContent: View {
                 .padding(12)
                 .frame(minHeight: 320, alignment: .topLeading)
                 .background(Neutral.field(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityLabel(String(localized: "The file as text", bundle: .module))
             ForEach(Array(settings.textMistakes(in: name).enumerated()), id: \.offset) { _, mistake in
                 WarningBox(bold: Self.at(mistake, in: kept?.mine ?? draft), text: mistake.says)
             }
@@ -204,4 +202,64 @@ struct FoundPage: View {
 extension EnvironmentValues {
     /// Whether a text to type in is drawn as its words alone, for a picture.
     @Entry var textDrawnStill = false
+}
+
+/// A field for a file: what is typed stays as it is typed. macOS makes typed quotes curly, two hyphens a dash and
+/// corrects spelling; in a file of settings each of those is a mistake the member did not make.
+struct PlainTextEditor: NSViewRepresentable {
+    @Binding var text: String
+    /// What VoiceOver calls the field. A label given in SwiftUI does not reach the text view inside.
+    var label: String
+
+    /// A text view that changes nothing of what is typed, in a font whose letters are all as wide.
+    static func asTyped(_ view: NSTextView) {
+        view.isRichText = false
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isAutomaticLinkDetectionEnabled = false
+        view.isContinuousSpellCheckingEnabled = false
+        view.isGrammarCheckingEnabled = false
+        view.smartInsertDeleteEnabled = false
+        view.allowsUndo = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.font = .monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+        view.textColor = .labelColor
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        if let view = scroll.documentView as? NSTextView {
+            Self.asTyped(view)
+            view.setAccessibilityLabel(label)
+            view.delegate = context.coordinator
+            view.string = text
+        }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.text = $text
+        // Only what somebody else put there: typing must not move the cursor.
+        guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
+        view.string = text
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var text: Binding<String>
+
+        init(text: Binding<String>) { self.text = text }
+
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView else { return }
+            text.wrappedValue = view.string
+        }
+    }
 }

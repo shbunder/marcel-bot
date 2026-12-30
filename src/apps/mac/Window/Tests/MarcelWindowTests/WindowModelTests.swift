@@ -1,5 +1,6 @@
 import AvatarKit
 import SwiftUI
+import AppKit
 import XCTest
 @testable import MarcelWindow
 
@@ -318,5 +319,31 @@ final class ThisAppTests: XCTestCase {
     func testAnAddressThatIsNoAddressIsNoServer() {
         XCTAssertNil(ThisApp(info: ["MarcelServerAddress": "not an address"]).server)
         XCTAssertNil(ThisApp(info: ["MarcelServerAddress": 7521]).server)
+    }
+}
+
+/// The file of settings is typed as it is saved: a quote stays a straight quote.
+@MainActor
+final class PlainTextEditorTests: XCTestCase {
+    /// macOS likes to make typed quotes curly, two hyphens a dash, and "(c)" a sign. In a file of settings each of
+    /// those is a mistake the member did not make.
+    func testWhatIsTypedInTheFileIsLeftAsItIsTyped() {
+        let view = NSTextView()
+        // As a text view comes when the system's own settings are on.
+        view.isAutomaticQuoteSubstitutionEnabled = true
+        view.isAutomaticDashSubstitutionEnabled = true
+        view.isAutomaticTextReplacementEnabled = true
+        view.isAutomaticSpellingCorrectionEnabled = true
+        view.isRichText = true
+
+        PlainTextEditor.asTyped(view)
+
+        XCTAssertFalse(view.isAutomaticQuoteSubstitutionEnabled, "a quote must stay a straight quote")
+        XCTAssertFalse(view.isAutomaticDashSubstitutionEnabled)
+        XCTAssertFalse(view.isAutomaticTextReplacementEnabled)
+        XCTAssertFalse(view.isAutomaticSpellingCorrectionEnabled)
+        XCTAssertFalse(view.isContinuousSpellCheckingEnabled)
+        XCTAssertFalse(view.isRichText, "pasted text comes in as plain text")
+        XCTAssertEqual(view.font?.isFixedPitch, true, "the columns of the file line up")
     }
 }
