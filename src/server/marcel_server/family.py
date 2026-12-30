@@ -33,6 +33,47 @@ _AVATAR = re.compile(r'[a-z]{1,20}(-[0-9a-z]{4}-[0-9a-z]{4})?')
 # Control characters, and the two Unicode characters that end a line or a paragraph.
 _NOT_IN_A_NAME = frozenset({'Cc', 'Zl', 'Zp'})
 
+# The name of an avatar of the member's own: never taken for a ready-made one.
+_OWN_AVATAR = re.compile(r'own-[0-9a-z]{1,40}')
+
+LARGEST_RECIPE = 20_000
+"""The most bytes the recipe of an avatar may be, as JSON."""
+
+
+@dataclass(frozen=True)
+class Recipe:
+    """An avatar of the member's own: its recipe in AvatarKit's format, as JSON text. The app checks and draws it;
+    the server only checks that it is well formed and not too large (docs/contract.md, "Avatars")."""
+
+    json: str
+
+
+type Avatar = str | Recipe | None
+"""A ready-made avatar by its name, one of the member's own by its recipe, or None until one was picked."""
+
+
+def avatar_from(value: object) -> Avatar:
+    """An avatar as an app or a file gives it, checked: a name, a recipe as an object, or nothing."""
+    if value is None:
+        return None
+    if isinstance(value, str) and _AVATAR.fullmatch(value):
+        return value
+    if not isinstance(value, dict):
+        raise ValueError('an avatar is a code like giraffe')
+    text = json.dumps(value, separators=(',', ':'), ensure_ascii=False)
+    if len(text.encode()) > LARGEST_RECIPE:
+        raise ValueError('the recipe of an avatar is at most 20 kB')
+    name = value.get('name')
+    if not isinstance(name, str) or not _OWN_AVATAR.fullmatch(name):
+        raise ValueError('the name of an avatar of your own is own- and an id, such as own-4f2a')
+    return Recipe(text)
+
+
+def avatar_shown(avatar: Avatar) -> str | dict[str, Any] | None:
+    """An avatar as an app and the family file get it: the name, or the recipe as an object."""
+    return json.loads(avatar.json) if isinstance(avatar, Recipe) else avatar
+
+
 # How long after a member is added their phone can still pair.
 _PAIRING_LASTS = timedelta(hours=24)
 
@@ -82,21 +123,22 @@ class Assistant:
     name: str = 'Marcel'
     tone: Tone = 'plain'
     # None until the member has picked one.
-    avatar: str | None = None
+    avatar: Avatar = None
 
     def __post_init__(self) -> None:
         # Frozen, so the trimmed name is put in place the way the dataclass itself does it.
         object.__setattr__(self, 'name', _assistant_name(self.name))
         _tone(self.tone)
-        if self.avatar is not None and not _AVATAR.fullmatch(self.avatar):
-            raise ValueError('an avatar is a code like giraffe')
+        if isinstance(self.avatar, str):
+            avatar_from(self.avatar)
 
-    def changed(self, *, name: str | None = None, tone: str | None = None, avatar: str | None = None) -> 'Assistant':
-        """This assistant with what is given changed. What is not given stays as it was."""
+    def changed(self, *, name: str | None = None, tone: str | None = None, avatar: object = None) -> 'Assistant':
+        """This assistant with what is given changed. What is not given stays as it was. `avatar`: a name, or a
+        recipe as an object."""
         return Assistant(
             self.name if name is None else name,
             self.tone if tone is None else _tone(tone),
-            self.avatar if avatar is None else avatar,
+            self.avatar if avatar is None else avatar_from(avatar),
         )
 
 
@@ -380,7 +422,7 @@ class FamilyFile:
         return changed
 
     def change_assistant(
-        self, member_id: str, *, name: str | None = None, tone: str | None = None, avatar: str | None = None
+        self, member_id: str, *, name: str | None = None, tone: str | None = None, avatar: object = None
     ) -> Member:
         """What a member changes themselves, in the app: their assistant and nothing else (AVATAR-2)."""
         with self._changing() as members:
@@ -488,7 +530,8 @@ def _assistant_from(record: dict[str, Any]) -> Assistant:
     if not isinstance(kept, dict):
         raise ValueError("'assistant' is missing")
     default = Assistant()
-    return Assistant(kept.get('name', default.name), _tone(kept.get('tone', default.tone)), kept.get('avatar'))
+    avatar = avatar_from(kept.get('avatar'))
+    return Assistant(kept.get('name', default.name), _tone(kept.get('tone', default.tone)), avatar)
 
 
 def _member_in(file: str, place: int, record: object) -> Member:
@@ -596,7 +639,7 @@ def _record_from_member(member: Member) -> dict[str, Any]:
         'assistant': {
             'name': member.assistant.name,
             'tone': member.assistant.tone,
-            'avatar': member.assistant.avatar,
+            'avatar': avatar_shown(member.assistant.avatar),
         },
         'web': member.web,
     }

@@ -88,6 +88,12 @@ _ON_THE_PHONE = {
 }
 """Each of those in both languages (MAR-250). The jobs file keeps the English; the phone gets its own language."""
 
+
+def on_the_phone(told: str) -> Said:
+    """One of the fixed texts a phone is told of work done on its own, in both languages."""
+    return _ON_THE_PHONE[told]
+
+
 _REFUSED = 'Nobody was there to give the yes this step needs, so it did not run.'
 _UNANSWERED = 'Nobody was there to answer this question, so it was not answered.'
 _FAILED = 'This job could not be done this time: {instruction}'
@@ -291,7 +297,7 @@ class JobRuns:
                     # Nobody is there to approve a step that asks first: it is refused, not left waiting (JOB-1).
                     capabilities=[refusal],
                     # Streamed, like a member's own turn.
-                    event_stream_handler=_ignore,
+                    event_stream_handler=ignore,
                 )
         except Exception:
             _log.exception('A job could not be done')
@@ -361,7 +367,7 @@ def _said(at: datetime) -> str:
     return f'{at:%A} {at.day} {at:%B} at {at:%H:%M}'
 
 
-async def _ignore(_: RunContext[Any], events: AsyncIterable[AgentStreamEvent]) -> None:
+async def ignore(_: RunContext[Any], events: AsyncIterable[AgentStreamEvent]) -> None:
     async for _event in events:
         pass
 

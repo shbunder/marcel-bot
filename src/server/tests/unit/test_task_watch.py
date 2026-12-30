@@ -838,6 +838,8 @@ def test_while_the_server_runs_it_keeps_looking_and_logs_a_look_that_fails(
             jobs=marcel.jobs,
             tasks_told=told_in,
             devices_offers=told_in.with_name('offers.json'),
+            sidekicks=marcel.sidekicks,
+            look_at_projects_every=None,
             look_at_tasks_every=0.01,
         ),
         family=marcel.family,
@@ -860,7 +862,12 @@ def test_the_server_looks_every_five_minutes_unless_told_otherwise(marcel: AppDr
     told_in = watch(marcel).told
     assert (
         Answering(
-            marcel.agent, 900, jobs=marcel.jobs, tasks_told=told_in, devices_offers=told_in.with_name('offers.json')
+            marcel.agent,
+            900,
+            jobs=marcel.jobs,
+            tasks_told=told_in,
+            devices_offers=told_in.with_name('offers.json'),
+            sidekicks=marcel.sidekicks,
         ).look_at_tasks_every
         == 300
     )

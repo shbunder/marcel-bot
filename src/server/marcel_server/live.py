@@ -24,6 +24,7 @@ from types import FrameType
 
 from marcel_server.conversations import MemberConversations
 from marcel_server.family import FamilyFile, Member
+from marcel_server.project_runs import ProjectStates
 
 TICK_SECONDS = 1.0
 """How often the change log is read for each open phone."""
@@ -43,11 +44,13 @@ class Live:
         conversations: MemberConversations,
         family: FamilyFile,
         *,
+        projects: ProjectStates | None = None,
         tick: float = TICK_SECONDS,
         keep_alive: float = KEEP_ALIVE_SECONDS,
     ) -> None:
         self._conversations = conversations
         self._family = family
+        self._projects = projects
         self._tick = tick
         self._keep_alive = keep_alive
         self._closing = asyncio.Event()
@@ -109,18 +112,41 @@ class Live:
             sent: int | None = None  # pragma: no mutate
             # Not mutated: the first number read is always told, and that sets this before it is looked at. MAR-303.
             quiet_since = loop.time()  # pragma: no mutate
+            # What this connection was told of each project: how it stood, and the number of its conversation.
+            told: dict[str, tuple[str, int]] = {}
             while not self._closing.is_set() and self._still_theirs(member.id, app_token):
                 number = await asyncio.to_thread(self._latest_number, member.id)
+                events = await self._of_projects(member.id, told)
                 if number != sent:
                     sent = number
+                    events.insert(0, f'event: changed\ndata: {json.dumps({"number": number})}\n\n')
+                if not events and loop.time() - quiet_since >= self._keep_alive:
+                    events.append(': keep-alive\n\n')
+                for event in events:
                     quiet_since = loop.time()
-                    yield f'event: changed\ndata: {json.dumps({"number": number})}\n\n'
-                elif loop.time() - quiet_since >= self._keep_alive:
-                    quiet_since = loop.time()
-                    yield ': keep-alive\n\n'
+                    yield event
                 await self._pause(self._tick)
         finally:
             self._open -= 1
+
+    async def _of_projects(self, member_id: str, told: dict[str, tuple[str, int]]) -> list[str]:
+        """An event for each project of this member, and of no one else, that an app has something new to ask
+        about: its conversation's number moved, a folder went on or off, something waits or no longer does, or the
+        project was changed. One more for a project that is gone, with the last number told."""
+        if self._projects is None:
+            return []
+        now = await self._projects.of(member_id)
+        changed: dict[str, int] = {}
+        for project, state in now.items():
+            if project not in told or told[project][0] != state:
+                told[project] = (state, await self._projects.number(member_id, project))
+                changed[project] = told[project][1]
+        for project in [project for project in told if project not in now]:
+            changed[project] = told.pop(project)[1]
+        return [
+            f'event: project_changed\ndata: {json.dumps({"project": project, "number": number})}\n\n'
+            for project, number in changed.items()
+        ]
 
     def _still_theirs(self, member_id: str, app_token: str) -> bool:
         """Whether the token still belongs to this member: a token taken back (a new pairing) ends the connection."""

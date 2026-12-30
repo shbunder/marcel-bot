@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from html.parser import HTMLParser
@@ -21,7 +22,7 @@ from pydantic_ai_harness.spend_limits import SpendLimitExceeded
 
 from marcel_server.config import Settings
 from marcel_server.errors import plainly
-from marcel_server.family import Assistant
+from marcel_server.family import Assistant, avatar_shown
 from marcel_server.outside import OUTSIDE_CONTENT
 from marcel_server.sent_before import FINGERPRINTS
 from tests.support.app_driver import AppDriver, events_in, start_marcel, turn_body
@@ -584,3 +585,54 @@ def test_a_turn_stopped_by_the_per_turn_cap_is_not_called_todays_limit_and_can_b
         'Try again, or ask for less at once.',
     )
     assert plainly(daily) == ('daily_limit', "You have reached today's spending limit. A parent can raise it.")
+
+
+# ---- an avatar of the member's own: its recipe (docs/contract.md, "Avatars") -------------------------
+
+MOUSE = {'name': 'own-4f2a', 'body': {'color': 'grey', 'paws': True}, 'extras': [{'kind': 'bow', 'color': 'red'}]}
+
+
+def test_an_avatar_of_the_members_own_is_kept_as_its_recipe_and_given_back_whole(marcel: AppDriver) -> None:
+    answer = _change_assistant(marcel, {'avatar': MOUSE})
+
+    assert answer.status_code == 200
+    assert answer.json() == {'name': 'Marcel', 'tone': 'plain', 'avatar': MOUSE}
+    assert _assistant_shown(marcel, 'ann-app-token')['avatar'] == MOUSE
+    [ann] = [member for member in marcel.family.members() if member.id == 'ann']
+    assert avatar_shown(ann.assistant.avatar) == MOUSE
+    # A ready-made one takes its place again, and a change of the name alone leaves it.
+    assert _change_assistant(marcel, {'name': 'Juno'}).json()['avatar'] == MOUSE
+    assert _change_assistant(marcel, {'avatar': 'frog'}).json()['avatar'] == 'frog'
+
+
+@pytest.mark.parametrize(
+    ('recipe', 'why'),
+    [
+        ({'name': 'frog'}, 'the name of an avatar of your own is own- and an id, such as own-4f2a'),
+        ({'name': 'own-'}, 'the name of an avatar of your own is own- and an id, such as own-4f2a'),
+        ({'name': 'own-4F'}, 'the name of an avatar of your own is own- and an id, such as own-4f2a'),
+        ({'name': 7}, 'the name of an avatar of your own is own- and an id, such as own-4f2a'),
+        ({'body': {}}, 'the name of an avatar of your own is own- and an id, such as own-4f2a'),
+        ({'name': 'own-4f2a', 'body': 'x' * 20_000}, 'the recipe of an avatar is at most 20 kB'),
+    ],
+)
+def test_a_recipe_that_is_not_well_formed_or_too_large_is_refused(
+    marcel: AppDriver, recipe: dict[str, object], why: str
+) -> None:
+    answer = _change_assistant(marcel, {'avatar': recipe})
+
+    assert (answer.status_code, answer.json()) == (422, {'detail': why})
+    assert _assistant_shown(marcel, 'ann-app-token')['avatar'] is None
+
+
+def test_a_recipe_of_just_twenty_kilobytes_is_taken(marcel: AppDriver) -> None:
+    recipe = {'name': 'own-4f2a', 'body': ''}
+    recipe['body'] = 'x' * (20_000 - len(json.dumps(recipe, separators=(',', ':'))))
+
+    assert _change_assistant(marcel, {'avatar': recipe}).status_code == 200
+    assert _change_assistant(marcel, {'avatar': {**recipe, 'body': recipe['body'] + 'x'}}).status_code == 422
+
+
+def test_an_avatar_that_is_neither_a_name_nor_a_recipe_is_refused(marcel: AppDriver) -> None:
+    assert _change_assistant(marcel, {'avatar': ['frog']}).status_code == 422
+    assert _change_assistant(marcel, {'avatar': 7}).status_code == 422

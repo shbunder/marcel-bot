@@ -872,7 +872,7 @@ class Kept:
     spending: BatchSpendStore | None = None
 
 
-def _summaries(settings: Settings) -> list[AbstractCapability[Any]]:
+def summaries_for(settings: Settings) -> list[AbstractCapability[Any]]:
     """Claude's conversations are summarised by Anthropic until the real-model checks (MODEL-1e); every
     other provider's by Marcel itself (MODEL-1b)."""
     if not writes_its_own(settings.model):
@@ -880,7 +880,7 @@ def _summaries(settings: Settings) -> list[AbstractCapability[Any]]:
     return own_summaries(window_of(settings.model), settings.timezone)
 
 
-def _fallback(settings: Settings) -> ModelFallback[MemberDeps]:
+def fallback_for(settings: Settings) -> ModelFallback[MemberDeps]:
     """The fallback model, tried only where it can help (AUDIT-4): when the model asked cannot answer now, or
     no longer exists. A request refused as wrong or too long would be refused again. A refused key or an empty
     account is the provider's, so only a fallback at another provider gets past it.
@@ -922,6 +922,28 @@ def family_clock(timezone: str) -> Callable[[], datetime]:
     return lambda: datetime.now(zone)
 
 
+def spend_limits(settings: Settings, spending: BatchSpendStore | None) -> SpendLimits[MemberDeps]:
+    """What a member may spend: a day, and on one message or job. `spending`: where it is counted; a project's
+    sidekick counts in the same place, so what it spends is the member's too."""
+
+    def run_budget(ctx: RunContext[MemberDeps]) -> Decimal:
+        return settings.max_usd_per_job if ctx.deps.unattended else settings.max_usd_per_turn
+
+    # One for the conversation and for what is looked up on the web for it (WEB-1), so both count in one limit.
+    return SpendLimits(
+        [
+            daily_limit(),
+            # Dollars of one message, or of one job (JOB-4), at the model's prices, so tokens read from the
+            # cache count at their price and not in full, as a long conversation's steps do (AUDIT-2).
+            Budget(name=TURN_BUDGET, usd=run_budget, window='run'),
+        ],
+        # Asked for by name: an empty store in memory counts as nothing.
+        store=InMemorySpendStore() if spending is None else spending,
+        # The day of the daily budget is the family's own: it starts over at their midnight, not at UTC's (MAR-205).
+        clock=family_clock(settings.timezone),
+    )
+
+
 def build_agent(
     settings: Settings,
     *,
@@ -933,22 +955,7 @@ def build_agent(
     """`toolsets` and `connections`: what reaches the outside, handed in as tools and as capabilities.
     `kept`: where jobs, conversations and spending are kept."""
 
-    def run_budget(ctx: RunContext[MemberDeps]) -> Decimal:
-        return settings.max_usd_per_job if ctx.deps.unattended else settings.max_usd_per_turn
-
-    # One for the conversation and for what is looked up on the web for it (WEB-1), so both count in one limit.
-    limits = SpendLimits(
-        [
-            daily_limit(),
-            # Dollars of one message, or of one job (JOB-4), at the model's prices, so tokens read from the
-            # cache count at their price and not in full, as a long conversation's steps do (AUDIT-2).
-            Budget(name=TURN_BUDGET, usd=run_budget, window='run'),
-        ],
-        # Asked for by name: an empty store in memory counts as nothing.
-        store=InMemorySpendStore() if kept.spending is None else kept.spending,
-        # The day of the daily budget is the family's own: it starts over at their midnight, not at UTC's (MAR-205).
-        clock=family_clock(settings.timezone),
-    )
+    limits = spend_limits(settings, kept.spending)
     # At a limit, the step under way is finished and kept, and the member is asked whether to go on (MAR-226).
     at_the_limit = StopAtTheLimit(
         limits=limits, daily=DAILY_BUDGET, turn=TURN_BUDGET, max_seconds=settings.max_seconds_per_turn
@@ -961,7 +968,7 @@ def build_agent(
         ShowWhatWasTakenOut(),
         limits,
         at_the_limit,
-        *_summaries(settings),
+        *summaries_for(settings),
         # The member's name and tone for their assistant, and their own name, right after the fixed text.
         AnnounceAssistant(),
         # Before acting on what one source says: is there newer word on it?
@@ -998,7 +1005,7 @@ def build_agent(
     capabilities.append(AskAfterOutside())
     capabilities.append(WhenNobodyWatches())
     if settings.fallback_model:
-        capabilities.append(_fallback(settings))
+        capabilities.append(fallback_for(settings))
     capabilities.extend(connections)
     # Last, so a model given by name another way is that one. Without its key a model answers nothing (no_key.py).
     capabilities.append(say_which_key_is_missing(settings.secrets_file))
