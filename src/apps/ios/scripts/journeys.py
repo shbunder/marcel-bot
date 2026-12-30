@@ -422,8 +422,9 @@ def until(what: str, done: Callable[[], bool], timeout: float = 30.0) -> None:
         waited += 0.5
 
 
-MAC_ON = 20.0
-"""Seconds in which a stand-in Mac that was started surely has its link open, and one that was stopped has not."""
+MAC_ON = 60.0
+"""Seconds in which a stand-in Mac that was started surely has its link open, and one that was stopped has not. Long:
+starting it starts Python anew, which takes twenty seconds and more on a Mac that is busy."""
 
 
 class StandInMac:
