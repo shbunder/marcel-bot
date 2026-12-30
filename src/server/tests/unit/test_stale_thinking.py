@@ -174,7 +174,7 @@ def _renamed(marcel: AppDriver) -> None:
 
 
 @contextmanager
-def _marcel_on(name: str, connection: FunctionToolset[MemberDeps]) -> Iterator[AppDriver]:
+def _marcel_on(name: str, connection: FunctionToolset[MemberDeps]) -> Generator[AppDriver]:
     """Marcel on this Claude model, given by its name as the settings give it, with the tools of a connection."""
     with (
         start_marcel(Settings(model=name), connections=[Toolset(connection)]) as marcel,

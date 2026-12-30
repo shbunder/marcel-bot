@@ -13,7 +13,7 @@ draws (`metadata.card`, questions.py): the connection's words with each value th
 """
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import replace
 from datetime import UTC, datetime, time, timedelta, tzinfo
 from functools import cached_property
@@ -150,6 +150,12 @@ class _PlainEventStream(AGUIEventStream):
     # Set by the adapter that builds the stream.
     zone: tzinfo = UTC
     language: Language = ENGLISH
+
+    def encode_stream(self, stream: AsyncIterator[BaseEvent]) -> AsyncGenerator[str, None]:
+        # The library can send a comment line while a reply is quiet. It would be kept with the turn and played
+        # again to whoever catches up; a turn sends each listener its own sign of life (`turns.py`), kept nowhere.
+        self.keepalive_interval = None
+        return super().encode_stream(stream)
 
     async def before_stream(self) -> AsyncIterator[BaseEvent]:
         # The turn says what it answers, in the protocol's own place for it: a question is in the conversation
