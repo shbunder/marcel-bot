@@ -239,7 +239,7 @@ def test_it_is_written_in_the_language_of_who_reads(marcel: AppDriver) -> None:
 
     assert [setting['says'] for setting in shown['settings']][:6] == [
         'Bij welk AI-bedrijf het account "home" is',
-        'Het model van "home" voor snel werk, dat niemand leest zoals het is',
+        'Het model van "home" voor snel werk: kleine dingen op de achtergrond, en gesprekken die op snel staan',
         'Het model van "home" voor gewoon werk: Marcel, de sidekicks en taken',
         'Het model van "home" voor diep werk, voor wie het beste mag vragen',
         'Of "home" niets kost, zodat wat het antwoordt bij niemands limiet telt',

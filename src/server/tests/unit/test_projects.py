@@ -251,6 +251,29 @@ def test_a_project_and_the_list_have_the_contracts_form_also_with_something_wait
     }
 
 
+def test_a_new_store_reads_everything_of_a_project_as_it_was_kept(marcel: AppDriver) -> None:
+    """As after a restart: the folders a Mac lends, each with its Mac, its id and its name, what waits, the
+    request that made it, and the version of its settings."""
+    mac, _ = a_mac(marcel)
+    made = new_project(marcel, mac, request='r4nd0m')
+    waits(marcel, made, mac)
+    address = f'/settings/projects/{made}'
+    changed = marcel.client.patch(address, json={'version': 1, 'changes': {'goal': 'Other'}}, headers=ANN)
+    assert changed.status_code == 200, changed.text
+
+    [kept] = projects(marcel).of('ann')
+    [read] = Projects(marcel.conversations.members_dir, marcel.clock).of('ann')
+
+    assert read == kept
+    assert [(folder.device, folder.folder, folder.name) for folder in read.folders] == [
+        (mac, 'fld_garden_plans', 'Garden plans')
+    ]
+    assert [(waiting.device, waiting.what, waiting.tries) for waiting in read.waiting] == [
+        (mac, 'Read the price of the stones', 0)
+    ]
+    assert (read.goal, read.version, read.request) == ('Other', 2, 'r4nd0m')
+
+
 def test_a_project_is_kept_in_the_members_own_folder_and_read_by_a_new_store(marcel: AppDriver) -> None:
     made = new_project(marcel)
 

@@ -1871,6 +1871,36 @@ def test_the_helper_gets_every_step_but_the_one_that_ends_a_task_and_marcel_call
         assert 'tools/call' in service.asked
 
 
+def test_every_step_of_a_helper_and_the_end_of_its_task_tell_the_service_which_member_it_is_for(
+    tmp_path: Path,
+) -> None:
+    """The service decides by the proof whose mail or calendar it opens. A step for Ben is never asked as nobody,
+    or without his role."""
+    ben = _ctx('ben', 'member').deps
+    with listing_service() as service:
+        kit = _with_a_helper(service.url, tmp_path / 'key.pem')
+        [group] = kit.helpers()
+
+        def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            if len(messages) == 1:
+                return ModelResponse(parts=[ToolCallPart('weather_forecast', {})])
+            return ModelResponse(parts=[TextPart('ok')])
+
+        helper = Agent(FunctionModel(model), deps_type=MemberDeps, toolsets=[group.steps(ben)])
+        helper.run_sync('hello', deps=ben)
+        asyncio.run(group.end(ben))
+
+    # Both at the group's own address: the service keeps each group's tools apart.
+    assert [path for method, path in service.at if method == 'tools/call'] == ['/mcp/weather', '/mcp/weather']
+    calls = [proof for method, proof in service.proofs if method == 'tools/call']
+    assert len(calls) == 2, 'the step, and the end of the task'
+    assert service.asked.count('tools/call') == 2, 'a call came without a proof'
+    key = _public_key(kit._proofs)  # pyright: ignore[reportPrivateUsage]
+    for proof in calls:
+        claims = jwt.decode(proof, key, algorithms=['EdDSA'], audience='fam')
+        assert (claims['sub'], claims['role'], claims['aud']) == ('ben', 'member', 'fam')
+
+
 def test_a_service_that_does_not_answer_when_a_task_ends_is_only_logged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
