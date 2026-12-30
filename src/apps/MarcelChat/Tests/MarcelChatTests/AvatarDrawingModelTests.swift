@@ -530,7 +530,8 @@ final class AvatarDrawingModelTests: XCTestCase {
             server.draws = [.fails(failure)]
             let (model, making) = await forgottenWhileMade()
 
-            server.letPass()
+            // More than one, so that a request sent for nobody is seen and not waited for.
+            server.letPass(5)
             await making.value
 
             assertNothingCameBack(model)
