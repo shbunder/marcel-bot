@@ -26,7 +26,7 @@ _LINE = re.compile(
     r'^(?P<at>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\S* .*model answered: model=(?P<model>\S+)'
     r'(?: provider=(?P<provider>\S+))? finish=(?P<finish>\S+) '
     r'member=(?P<member>\S+) input=(?P<input>\d+) cache_write=(?P<write>\d+) cache_read=(?P<read>\d+) '
-    r'output=(?P<output>\d+)(?: run=(?P<run>\S+))?(?: searches=(?P<searches>\d+))?'
+    r'output=(?P<output>\d+)(?: run=(?P<run>\S+))?(?: searches=(?P<searches>\d+))?(?: free=(?P<free>yes))?'
 )
 
 # Lines logged before MODEL-1 name no provider: Claude was the only one.
@@ -61,6 +61,8 @@ class Answer:
     helper: str = ''
     # Searches of the web, which cost money of their own.
     searches: int = 0
+    # Answered on an account that costs nothing: no dollars, whatever the price list says.
+    free: bool = False
 
     @property
     def day(self) -> str:
@@ -79,6 +81,9 @@ class Answer:
         """From the model library's price list, which the daily limits use too (MODEL-1). The limits
         also know the provider's address; a model reached through another provider's address (OpenAI's
         protocol at OpenRouter, say) may be priced differently here."""
+        if self.free:
+            # Nothing, whatever the list says, and also for a model the list does not know.
+            return Decimal(0)
         usage = Usage(
             input_tokens=self.sent,
             cache_write_tokens=self.cache_write,
@@ -116,6 +121,7 @@ def answers_in(lines: Iterable[str]) -> list[Answer]:
                 web=found['run'] == 'web',
                 helper=_helper(found['run']),
                 searches=int(found['searches'] or 0),
+                free=found['free'] is not None,
             )
         )
     return answers
@@ -274,32 +280,35 @@ def _gap_lines(answers: list[Answer]) -> list[str]:
     ]
 
 
+def _day_row(day: DayReport) -> str:
+    dollars = '?' if day.dollars is None else f'{day.dollars:.2f}'
+    return _row(
+        (
+            day.day,
+            day.member,
+            day.made_for,
+            day.answers,
+            day.new,
+            day.cache_write,
+            day.cache_read,
+            day.output,
+            day.cold,
+            day.pauses_over_5_minutes,
+            day.largest_prompt,
+            dollars,
+        )
+    )
+
+
 def report(answers: list[Answer]) -> str:
     """The table, a total, the models it could not price, and the gaps between messages."""
-    lines = [_row(name for name, _ in _COLUMNS)]
-    for day in day_reports(answers):
-        dollars = '?' if day.dollars is None else f'{day.dollars:.2f}'
-        lines.append(
-            _row(
-                (
-                    day.day,
-                    day.member,
-                    day.made_for,
-                    day.answers,
-                    day.new,
-                    day.cache_write,
-                    day.cache_read,
-                    day.output,
-                    day.cold,
-                    day.pauses_over_5_minutes,
-                    day.largest_prompt,
-                    dollars,
-                )
-            )
-        )
+    lines = [_row(name for name, _ in _COLUMNS), *(_day_row(day) for day in day_reports(answers))]
     # Without answers the total is 0 either way, and prints as 0.00 (CTX-0).
     total = sum((answer.dollars or Decimal(0) for answer in answers), Decimal(0))  # pragma: no mutate
     lines.append(f'total: {len(answers)} answers, ${total:.2f}')
+    free = sum(answer.free for answer in answers)
+    if free:
+        lines.append(f'free: {free} answers on an account that costs nothing, counted as $0.00')
     unpriced = sorted({answer.model for answer in answers if answer.dollars is None})
     if unpriced:
         lines.append(f'not priced: {", ".join(unpriced)}')

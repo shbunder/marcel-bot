@@ -295,9 +295,13 @@ class ProjectRuns:
         self, member: Member, project: Project, waiting: Waiting, so_far: list[ModelMessage]
     ) -> tuple[str | None, str | None]:
         """What the sidekick answered and what the devices are told. No answer: it waits again."""
-        answers = self.models.answers(member.id, 'project', project.sidekick.model)
-        deps = replace(deps_for(member, project, unattended=True), free=answers.free)
+        deps = deps_for(member, project, unattended=True)
         try:
+            # Inside, with the run: when the family's accounts cannot be read, the work could not be done, and
+            # the member reads that.
+            answers = self.models.answers(member.id, 'project', project.sidekick.model)
+            # The same devices met, so what follows the run still sees which one went off.
+            deps = replace(deps, free=answers.free)
             async with asyncio.timeout(self.max_seconds):
                 result = await self.agent.run(
                     _PROMPT.format(what=waiting.what),

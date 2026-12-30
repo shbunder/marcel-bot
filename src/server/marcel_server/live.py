@@ -21,7 +21,7 @@ import asyncio
 import json
 import signal
 import threading
-from collections.abc import AsyncIterator, Awaitable, Callable, Generator
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator, Mapping
 from contextlib import contextmanager, suppress
 from types import FrameType
 
@@ -39,6 +39,10 @@ KEEP_ALIVE_SECONDS = 15.0
 """How long a quiet connection waits before a comment goes down it, so that nothing on the way gives it up."""
 
 
+type _Version = Callable[[str], int | None]
+"""Says the version of a file of settings for a member, by their id. None: the file is not theirs."""
+
+
 class Live:
     """The open connections to the change stream, and the means to end them all when the server stops."""
 
@@ -48,15 +52,16 @@ class Live:
         family: FamilyFile,
         *,
         projects: ProjectStates | None = None,
-        settings: Callable[[str], int | None] | None = None,
+        settings: _Version | Mapping[str, _Version] | None = None,
         tick: float = TICK_SECONDS,
         keep_alive: float = KEEP_ALIVE_SECONDS,
     ) -> None:
         self._conversations = conversations
         self._family = family
         self._projects = projects
-        # The version of a member's own file of settings now. None: this member has none.
-        self._settings = settings
+        # The version of each file of settings a member is told of, by the file's name. None: not this member's.
+        # One alone is that of the member's own file.
+        self._settings = {'mine': settings} if callable(settings) else dict(settings or {})
         self._tick = tick
         self._keep_alive = keep_alive
         self._closing = asyncio.Event()
@@ -120,8 +125,8 @@ class Live:
             quiet_since = loop.time()  # pragma: no mutate
             # What this connection was told of each project: how it stood, and the number of its conversation.
             told: dict[str, tuple[str, int]] = {}
-            # The version of the member's own settings this connection was told.
-            settings: list[int] = []
+            # The version of each file of settings this connection was told.
+            settings: dict[str, int] = {}
             while not self._closing.is_set() and self._still_theirs(member.id, app_token):
                 number = await asyncio.to_thread(self._latest_number, member.id)
                 events = self._of_settings(member.id, settings) + await self._of_projects(member.id, told)
@@ -138,14 +143,21 @@ class Live:
         finally:
             self._open -= 1
 
-    def _of_settings(self, member_id: str, told: list[int]) -> list[str]:
-        """An event when the member's own file of settings has another version than this connection was told, by
-        whichever door it changed (docs/contract.md, "Hearing of changes")."""
-        version = self._settings(member_id) if self._settings else None
-        if version is None or told == [version]:
-            return []
-        told[:] = [version]
-        return [f'event: settings_changed\ndata: {json.dumps({"file": "mine", "version": version})}\n\n']
+    def _of_settings(self, member_id: str, told: dict[str, int]) -> list[str]:
+        """An event for each file of settings that has another version than this connection was told, by whichever
+        door it changed (docs/contract.md, "Hearing of changes"): the member's own, and the family's for the owner
+        and parents. Who may read the family's is looked at each time: a member can become a parent, and stop
+        being one, while the connection is open."""
+        events: list[str] = []
+        for file, version_for in self._settings.items():
+            version = version_for(member_id)
+            if version is None:
+                # Not theirs, or no longer: when it is theirs again they are told how it stands.
+                told.pop(file, None)
+            elif told.get(file) != version:
+                told[file] = version
+                events.append(f'event: settings_changed\ndata: {json.dumps({"file": file, "version": version})}\n\n')
+        return events
 
     async def _of_projects(self, member_id: str, told: dict[str, tuple[str, int]]) -> list[str]:
         """An event for each project of this member, and of no one else, that an app has something new to ask

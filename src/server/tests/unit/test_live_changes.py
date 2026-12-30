@@ -410,4 +410,5 @@ def test_a_phone_is_told_the_version_of_its_own_settings_when_it_connects_and_wh
         told(phone, 2)
         marcel.client.patch('/assistant', json={'name': 'Pip'}, headers=ANN)
         told(phone, 3)
-        assert [event['version'] for event in phone.events if event['event'] == 'settings_changed'] == [1, 2, 3]
+        mine = [event for event in phone.events if event['event'] == 'settings_changed' and event['file'] == 'mine']
+        assert [event['version'] for event in mine] == [1, 2, 3]

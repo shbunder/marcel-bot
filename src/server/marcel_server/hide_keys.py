@@ -54,3 +54,23 @@ class WithoutKeys(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         return hidden(super().format(record))
+
+
+class AlsoWithoutKeys(logging.Formatter):
+    """Writes a line as another formatter does, without a key in it. For a log that is somebody else's to lay
+    out, such as the web server's."""
+
+    def __init__(self, as_before: logging.Formatter | None) -> None:
+        super().__init__()
+        self._as_before = as_before or logging.Formatter()
+
+    def format(self, record: logging.LogRecord) -> str:
+        return hidden(self._as_before.format(record))
+
+
+def keep_keys_out_of(*loggers: str) -> None:
+    """From now on what these loggers' own handlers write holds no key. Done once for each handler."""
+    for name in loggers:
+        for handler in logging.getLogger(name).handlers:
+            if not isinstance(handler.formatter, AlsoWithoutKeys | WithoutKeys):
+                handler.setFormatter(AlsoWithoutKeys(handler.formatter))

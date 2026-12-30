@@ -745,6 +745,9 @@ class LogUsage(AbstractCapability[MemberDeps]):
             run = self.helper
         if self.web:
             run = f'web searches={getattr(usage, "web_searches", 0)}'
+        if ctx.deps.free:
+            # On an account that costs nothing: the cost report counts no dollars for it.
+            run = f'{run} free=yes'
         _log.info(
             'model answered: model=%s provider=%s finish=%s member=%s input=%d cache_write=%d cache_read=%d output=%d '
             'run=%s',

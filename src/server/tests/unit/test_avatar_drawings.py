@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from httpx2 import Response
+from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import (
     BinaryContent,
     ModelMessage,
@@ -22,6 +23,7 @@ from pydantic_ai.messages import (
     TextPart,
     UserPromptPart,
 )
+from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.profiles import ModelProfile
 from pydantic_ai.usage import RequestUsage
@@ -32,6 +34,7 @@ from marcel_server.avatar_drawings import EXAMPLES, Drawing, Drawings, instructi
 from marcel_server.config import NoSpendingAllowedError, Settings
 from marcel_server.family import LARGEST_RECIPE
 from marcel_server.no_key import KeyMissingError, sentence
+from marcel_server.which_model import Answers, What, when_it_cannot_answer
 from tests.support import app_driver
 from tests.support.app_driver import AppDriver, start_marcel
 from tests.support.cached_steps import PRICED_MODEL
@@ -786,3 +789,49 @@ def test_a_server_that_restarts_halfway_keeps_nothing_and_the_same_request_start
             assert draw(restarted, request='r2').status_code == 201
             assert again(restarted, drawing['id']).json()['try'] == 2
             assert anew.asked == 2
+
+
+class _TwoModels:
+    """A member's drawing is made by one model, and by another when that one cannot answer."""
+
+    def __init__(self, first: Model, second: Model) -> None:
+        self._answers = Answers(first, (when_it_cannot_answer(second),), second=second)
+
+    def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
+        return self._answers
+
+    def takes(self, member_id: str, exact: str) -> bool:
+        return True
+
+
+@pytest.mark.parametrize(
+    ('first_reads', 'second_reads', 'goes_along'),
+    [(True, True, True), (True, False, False), (False, True, False), (False, False, False)],
+)
+def test_the_picture_goes_along_only_when_the_model_that_answers_next_reads_pictures_too(
+    marcel: AppDriver, first_reads: bool, second_reads: bool, goes_along: bool
+) -> None:
+    drawing = made(marcel)
+    handed: list[list[Any]] = []
+
+    def artist(name: str, reads: bool, fails: bool) -> Model:
+        def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            last = messages[-1]
+            assert isinstance(last, ModelRequest)
+            [prompt] = [part for part in last.parts if isinstance(part, UserPromptPart)]
+            handed.append([name, *prompt.content])
+            if fails:
+                raise ModelHTTPError(529, name)
+            return ModelResponse(parts=[TextPart(json.dumps(FROG))])
+
+        profile = None if reads else ModelProfile(supports_image_input=False)
+        return FunctionModel(answer, model_name=name, profile=profile)
+
+    # The first cannot answer now, so the second does: with what the first was handed.
+    marcel.models.now = _TwoModels(artist('first', first_reads, True), artist('second', second_reads, False))
+
+    assert again(marcel, drawing['id'], picture=base64.b64encode(PNG).decode()).status_code == 201
+
+    assert [told[0] for told in handed] == ['first', 'second']
+    for told in handed:
+        assert any(isinstance(part, BinaryContent) for part in told) is goes_along

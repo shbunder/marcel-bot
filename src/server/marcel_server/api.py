@@ -225,6 +225,24 @@ class Answering:
     of_the_family: FamilySettings | None = field(default=None, kw_only=True)
 
 
+def _version_of_the_familys_file(
+    family: FamilyFile, of_the_family: FamilySettings | None
+) -> Callable[[str], int | None]:
+    """Says the version of the family's file of settings for a member who may read it now. None for anybody else,
+    and while the accounts cannot be read: a request for the file says that."""
+
+    def version(member_id: str) -> int | None:
+        member = next((member for member in family.members() if member.id == member_id), None)
+        if of_the_family is None or member is None or not may_change(member):
+            return None
+        try:
+            return of_the_family.version()
+        except UnreadableError:
+            return None
+
+    return version
+
+
 def _say_what_went_wrong(app: FastAPI) -> None:
     """How a request is answered that could not be done."""
     app.add_exception_handler(StarletteHTTPException, _in_their_language)
@@ -281,7 +299,15 @@ def create_app(
     links = Links(answering.devices_offers)
     project_runs = _project_runs(answering, family, conversations, cut_off, links)
     states = ProjectStates(project_runs.projects, conversations, links.on)
-    live = Live(conversations, family, projects=states, settings=answering.own.version)
+    live = Live(
+        conversations,
+        family,
+        projects=states,
+        settings={
+            MINE: answering.own.version,
+            OF_THE_FAMILY: _version_of_the_familys_file(family, answering.of_the_family),
+        },
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:

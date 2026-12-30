@@ -387,11 +387,18 @@ class AvatarDrawings:
         if drawing.tries >= MOST_TRIES:
             raise NoMoreTriesError
         told: list[UserContent] = [drawing.words, _compact(drawing.recipe), *faults]
-        if picture is not None and reads_pictures(self.models.answers(member.id, 'drawing').model or self.agent.model):
+        if picture is not None and self._every_model_reads_pictures(member.id):
             told.append(BinaryContent(picture, media_type='image/png'))
         told.append(_AGAIN)
         make = self._made(member, replace(drawing, tries=drawing.tries + 1), told, language)
         return await self._one(member.id, f'again {drawing.id}', str(tries), make), True
+
+    def _every_model_reads_pictures(self, member_id: str) -> bool:
+        """Whether the model that draws for this member takes a picture, and so does the one that answers when it
+        cannot. A request with a picture would fail at a model that takes none, and then nobody answers: so the
+        picture goes along only when both read it, and else the words alone."""
+        answers = self.models.answers(member_id, 'drawing')
+        return reads_pictures(answers.model or self.agent.model) and reads_pictures(answers.second)
 
     async def _one(self, member_id: str, what: str, asked: str, make: Coroutine[Any, Any, Drawing]) -> Drawing:
         """Make it, or wait for the same that is being made already. In a task of its own: whoever waits may go,

@@ -741,9 +741,9 @@ def test_the_stream_tells_of_the_settings_when_it_opens_and_at_every_change_by_e
 
 def test_a_stream_without_settings_and_a_member_who_is_gone_are_told_of_none(marcel: AppDriver) -> None:
     assert marcel.own.version('nobody') is None
-    assert Live(marcel.conversations, marcel.family)._of_settings('ann', []) == []
-    assert Live(marcel.conversations, marcel.family, settings=marcel.own.version)._of_settings('nobody', []) == []
-    told = [1]
+    assert Live(marcel.conversations, marcel.family)._of_settings('ann', {}) == []
+    assert Live(marcel.conversations, marcel.family, settings=marcel.own.version)._of_settings('nobody', {}) == []
+    told = {'mine': 1}
     assert Live(marcel.conversations, marcel.family, settings=marcel.own.version)._of_settings('ann', told) == []
 
 

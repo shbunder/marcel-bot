@@ -58,6 +58,8 @@ class Answers:
     then: tuple[AbstractCapability[Any], ...] = ()
     # The account costs nothing: what it answers counts in nobody's limit.
     free: bool = False
+    # The model that answers when the first cannot, the one `then` holds. None: there is none.
+    second: Model | None = None
 
 
 class WhichModel(Protocol):
@@ -121,8 +123,9 @@ class Models:
             wanted = AUTO
         first = model_for(account, levels, _KIND[what], wanted)
         second = fallback_for(account, levels, first)
-        then = () if second is None else (when_it_cannot_answer(self._make(account, second)),)
-        return Answers(self._make(account, first), then, account.free)
+        below = None if second is None else self._make(account, second)
+        then = () if below is None else (when_it_cannot_answer(below),)
+        return Answers(self._make(account, first), then, account.free, below)
 
     def takes(self, member_id: str, exact: str) -> bool:
         return _counted(self._ai.of(member_id)[0], exact)
