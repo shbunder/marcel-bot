@@ -1,9 +1,10 @@
 """A member's data to take along (DATA-4). Run on request:  python -m marcel_server.export <member id> <folder>
 
 Makes a new folder with the member's conversation as Markdown, as their app shows it, each side
-chat as Markdown in `side-chats/`, and a copy of everything else in their folder: their notes,
-their files and their jobs. Made only when asked and never kept up to date: a copy that falls
-behind is worse than none (owner, 2026-12-15). Nothing is written into the data folder.
+chat as Markdown in `side-chats/`, each project's conversation in `projects/`, and a copy of
+everything else in their folder: their notes, their files, their jobs and what their projects are.
+Made only when asked and never kept up to date: a copy that falls behind is worse than none
+(owner, 2026-12-15). Nothing is written into the data folder.
 """
 
 import argparse
@@ -12,7 +13,7 @@ import re
 import shutil
 import sys
 from collections.abc import Callable, Sequence
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -26,9 +27,11 @@ from marcel_server.conversations import CONVERSATION
 from marcel_server.family import FamilyFile, Member
 from marcel_server.files import MEMBERS, folder_of
 from marcel_server.history import for_the_app
+from marcel_server.projects import Project, Projects
 from marcel_server.side_chats import is_side_chat
 
 SIDE_CHATS = 'side-chats'
+PROJECTS = 'projects'
 _UNSAFE = re.compile(r'[^\w ,-]+')
 
 
@@ -55,7 +58,8 @@ def export(member_id: str, to: Path, *, family: FamilyFile, data: Path, members:
             shutil.copytree(own, to, symlinks=True, ignore=_not_copied(own), dirs_exist_ok=True)
             # The copy takes the modes of the member's folder; closed before anything more is written.
             _close(to)
-        asyncio.run(_write_conversations(member, own / CONVERSATION, to, timezone))
+        theirs = Projects(members, lambda: datetime.now(UTC)).of(member.id)
+        asyncio.run(_write_conversations(member, theirs, own / CONVERSATION, to, timezone))
     except BaseException:
         # Half a copy is no copy, and would stand in the way of the next try.
         shutil.rmtree(to)
@@ -64,9 +68,16 @@ def export(member_id: str, to: Path, *, family: FamilyFile, data: Path, members:
 
 
 def as_markdown(
-    entries: Sequence[ConversationEntry], *, title: str, member: str, assistant: str, timezone: ZoneInfo
+    entries: Sequence[ConversationEntry],
+    *,
+    title: str,
+    member: str,
+    assistant: str,
+    timezone: ZoneInfo,
+    job_note: str = 'Done for the job',
 ) -> str:
-    """A conversation as Markdown: what the app shows, under a heading for each day in the family's time zone."""
+    """A conversation as Markdown: what the app shows, under a heading for each day in the family's time zone.
+    `job_note`: what stands above an answer to work done on its own; in a project that is what waited for a Mac."""
     so_far = for_the_app(entries)
     blocks = [f'# {title}'] if so_far['messages'] else [f'# {title}', 'No messages yet.']
     # Each day's heading goes above the first message said that day.
@@ -76,11 +87,12 @@ def as_markdown(
         when = None if said is None else datetime.fromisoformat(said).astimezone(timezone)
         if when is not None and first_of_day.setdefault(when.date(), str(message['id'])) == message['id']:
             blocks.append(f'## {when:%A} {when.day} {when:%B %Y}')
-        blocks += _shown(message, member=member, assistant=assistant, at='' if when is None else f', {when:%H:%M}')
+        at = '' if when is None else f', {when:%H:%M}'
+        blocks += _shown(message, member=member, assistant=assistant, at=at, job_note=job_note)
     return '\n\n'.join(blocks) + '\n'
 
 
-def _shown(message: dict[str, Any], *, member: str, assistant: str, at: str) -> list[str]:
+def _shown(message: dict[str, Any], *, member: str, assistant: str, at: str, job_note: str) -> list[str]:
     """The message as Markdown blocks, each to be set apart by an empty line."""
     role = message['role']
     if role == 'user':
@@ -89,7 +101,7 @@ def _shown(message: dict[str, Any], *, member: str, assistant: str, at: str) -> 
         said = [f'**{assistant}**{at}', message['content']] if message.get('content') else []
         return said + [f'*{assistant} used {call["function"]["name"]}.*' for call in message.get('toolCalls') or []]
     if role == 'activity':
-        return [_activity(message['activityType'], message['content'], at=at)]
+        return [_activity(message['activityType'], message['content'], at=at, job_note=job_note)]
     # What a tool returned, and anything else the app does not show as words.
     return []
 
@@ -104,14 +116,14 @@ def _kind_of(part: dict[str, Any]) -> str:
     return '*(a picture)*' if part['type'] == 'image' else '*(a file)*'
 
 
-def _activity(kind: str, content: dict[str, Any], *, at: str) -> str:
+def _activity(kind: str, content: dict[str, Any], *, at: str, job_note: str) -> str:
     if kind == 'side_chat_note':
         # A side chat is named after its first typed words; one sent from before it had any has no name.
         named = 'a side chat' if content['title'] is None else f'the side chat "{content["title"]}"'
         return _quoted(f'Sent from {named}{at}\n\n{content["text"]}')
     # Without an instruction it is the line about a turn that was cut off (BE-7).
     if kind == 'job_note' and 'instruction' in content:
-        return _quoted(f'Done for the job "{content["instruction"]}"{at}\n\n{content["text"]}')
+        return _quoted(f'{job_note} "{content["instruction"]}"{at}\n\n{content["text"]}')
     # What is left is a line of its own: also a job added or cancelled (JOB_LINE).
     return _quoted(content['text'])
 
@@ -120,14 +132,24 @@ def _quoted(text: str) -> str:
     return '\n'.join(f'> {line}' if line else '>' for line in text.split('\n'))
 
 
-async def _write_conversations(member: Member, database: Path, to: Path, timezone: ZoneInfo) -> None:
-    """The member's conversation and each side chat, as Markdown. A member who never talked to Marcel
-    has no database, and none is made for them."""
+async def _write_conversations(
+    member: Member, projects: Sequence[Project], database: Path, to: Path, timezone: ZoneInfo
+) -> None:
+    """The member's conversation, each side chat and each project's conversation, as Markdown. A member who never
+    talked to Marcel has no database, and none is made for them."""
     write = partial(as_markdown, member=member.name, assistant=member.assistant.name, timezone=timezone)
     if not database.exists():
         _write(to / 'conversation.md', write([], title=_title(member)))
+        for number, project in enumerate(projects, start=1):
+            _write_project(to, number, project, write([], title=project.name))
         return
     store = SqliteConversationStore(database=database)
+    for number, project in enumerate(projects, start=1):
+        # With the sidekick's name, and oldest project first, as the app lists them. The scope is a second lock
+        # here too: the database is the member's own, so no test can tell. DATA-4.
+        said = await store.load_entries(project.id, scope=member.id) or []  # pragma: no mutate
+        text = write(said, title=project.name, assistant=project.sidekick.name, job_note='Waited for a Mac')
+        _write_project(to, number, project, text)
     # The member's own database holds no one else's conversations, so the scopes here cannot change
     # what is read. Kept as a second lock, as everywhere the store is read (DATA-2).
     records = await store.list_conversations(scope=member.id)  # pragma: no mutate
@@ -145,13 +167,18 @@ async def _write_conversations(member: Member, database: Path, to: Path, timezon
         _write(to / SIDE_CHATS / f'{number:02d} {_file_name(title)}.md', write(said, title=title))
 
 
+def _write_project(to: Path, number: int, project: Project, text: str) -> None:
+    (to / PROJECTS).mkdir(mode=0o700, exist_ok=True)
+    _write(to / PROJECTS / f'{number:02d} {_file_name(project.name, "project")}.md', text)
+
+
 def _title(member: Member) -> str:
     return f"{member.name}'s conversation with {member.assistant.name}"
 
 
-def _file_name(title: str) -> str:
+def _file_name(title: str, unnamed: str = 'side chat') -> str:
     """Letters, digits, spaces, commas and dashes only, so no title names a place outside the folder."""
-    return _UNSAFE.sub('', title).strip() or 'side chat'
+    return _UNSAFE.sub('', title).strip() or unnamed
 
 
 def _not_copied(own: Path) -> Callable[[str, list[str]], set[str]]:
@@ -195,8 +222,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         sys.exit(str(error))
     side_chats = len(list((folder / SIDE_CHATS).glob('*.md')))
     name = next(member.name for member in family.members() if member.id == wanted.member)
+    projects = len(list((folder / PROJECTS).glob('*.md')))
     # Printing is the point here: the owner reads where the copy went.
-    print(f"Wrote {name}'s conversation, {side_chats} side chats and files to {folder}")  # noqa: T201
+    print(f"Wrote {name}'s conversation, {side_chats} side chats, {projects} projects and files to {folder}")  # noqa: T201
 
 
 # Not covered: this line only runs when the file is started as a command. The tests call main() directly.

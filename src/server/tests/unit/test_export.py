@@ -32,6 +32,7 @@ from marcel_server.job_runs import JobNotePart
 from marcel_server.side_chats import SideChatNotePart
 from tests.support.app_driver import AppDriver
 from tests.unit.test_job_lines import asked, schedule
+from tests.unit.test_projects import new_project, say
 
 BRUSSELS = ZoneInfo('Europe/Brussels')
 SIX_PM = datetime(2026, 12, 14, 17, 0, tzinfo=UTC)
@@ -347,6 +348,61 @@ def test_a_side_chat_with_nothing_said_yet_is_written_without_a_name(marcel: App
     assert (folder / 'side-chats' / '01 Side chat.md').read_text() == '# Side chat\n\nNo messages yet.\n'
 
 
+def test_each_project_is_written_with_its_own_name_and_its_sidekicks(marcel: AppDriver, tmp_path: Path) -> None:
+    garden = new_project(marcel)
+    new_project(marcel, name='Trip to ../../Paris?')
+    say(marcel, garden, 'What do the stones cost?')
+
+    folder = take_along(marcel, 'ann', tmp_path / 'out')
+
+    assert tree(folder / 'projects') == ['01 Garden.md', '02 Trip to Paris.md']
+    assert (folder / 'projects' / '02 Trip to Paris.md').read_text() == '# Trip to ../../Paris?\n\nNo messages yet.\n'
+    assert untimed((folder / 'projects' / '01 Garden.md').read_text()).startswith(
+        '# Garden\n\n## (day)\n\n**Ann**\n\nWhat do the stones cost?\n\n**Moss**\n\n'
+    )
+    # What the projects are, and what still waits in them, comes along as the server keeps it.
+    assert 'projects.json' in tree(folder)
+
+
+def test_what_waited_for_a_mac_in_a_project_is_quoted_as_that() -> None:
+    note = JobNotePart(content='40 euros.', source=ModelSource('job'), instruction='Read the price', run='wait_1')
+
+    text = as_markdown(
+        entries(ModelRequest(parts=[note], timestamp=SIX_PM)),
+        title='Garden',
+        member='Ann',
+        assistant='Moss',
+        timezone=BRUSSELS,
+        job_note='Waited for a Mac',
+    )
+
+    assert text.endswith('> Waited for a Mac "Read the price", 18:00\n>\n> 40 euros.\n')
+
+
+def test_a_project_of_a_member_who_never_said_anything_is_written_empty(marcel: AppDriver, tmp_path: Path) -> None:
+    new_project(marcel)
+    assert not (marcel.conversations.members_dir / 'ann' / 'conversation.sqlite').exists()
+
+    folder = take_along(marcel, 'ann', tmp_path / 'out')
+
+    assert (folder / 'projects' / '01 Garden.md').read_text() == '# Garden\n\nNo messages yet.\n'
+    assert (folder / 'conversation.md').read_text().endswith('No messages yet.\n')
+
+
+def test_the_projects_of_another_member_are_not_in_the_copy(marcel: AppDriver, tmp_path: Path) -> None:
+    new_project(marcel)
+
+    folder = take_along(marcel, 'ben', tmp_path / 'out')
+
+    assert tree(folder) == ['conversation.md']
+
+
+def test_a_member_without_projects_gets_no_folder_for_them(marcel: AppDriver, tmp_path: Path) -> None:
+    marcel.say('ann', 'Hello')
+
+    assert 'projects' not in tree(take_along(marcel, 'ann', tmp_path / 'out'))
+
+
 def test_a_link_in_the_members_folder_is_copied_as_a_link_not_followed(marcel: AppDriver, tmp_path: Path) -> None:
     secret = tmp_path / 'outside.txt'
     secret.write_text("not the member's")
@@ -484,7 +540,10 @@ def test_the_command_writes_the_members_folder_in_the_familys_time_zone_and_says
 
     main(['ann', str(tmp_path / 'out')])
 
-    assert capsys.readouterr().out == f"Wrote Ann's conversation, 1 side chats and files to {tmp_path / 'out'}\n"
+    assert (
+        capsys.readouterr().out
+        == f"Wrote Ann's conversation, 1 side chats, 0 projects and files to {tmp_path / 'out'}\n"
+    )
     assert tree(tmp_path / 'out') == [
         'conversation.md',
         'side-chats',
