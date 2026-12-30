@@ -208,6 +208,8 @@ def test_the_test_edition_reads_its_own_values_and_asks_nothing(home: Path) -> N
     assert test.backups == home / 'marcel-bot-test-backups'
     assert test.secrets == home / '.config' / 'marcel-bot-test' / 'secrets.env'
     assert test.asks is False
+    assert test.command == 'make install-server EDITION=test'
+    assert edition('family', home).command == 'make install-server'
     assert edition('family', home).asks is True
 
 
@@ -331,7 +333,8 @@ def test_the_data_the_copies_and_an_empty_secrets_file_are_made_for_the_user_alo
     install(box.computer(owner='Ann'), edition('test', home))
 
     secrets = home / '.config' / 'marcel-bot-test' / 'secrets.env'
-    assert secrets.read_text() == SECRETS_SAY
+    # The advice names the edition: followed without it, it would install the real Marcel.
+    assert secrets.read_text() == SECRETS_SAY.format(command='make install-server EDITION=test')
     assert SECRETS_SAY.count('\n') == 1 and SECRETS_SAY.startswith('# ')
     assert mode(secrets) == 0o600
     assert mode(home / '.marcel-bot-test') == 0o700
@@ -399,7 +402,7 @@ def test_with_no_name_and_nobody_to_ask_nothing_is_installed_and_it_says_how(
     done = main(['install', str(REPO / 'src' / 'editions' / 'test.env')], box.computer())
 
     assert done == 1
-    assert box.said == ['Not done: Say who the first member is: make install-server OWNER="<your name>"']
+    assert box.said == ['Not done: Say who the first member is: make install-server EDITION=test OWNER="<your name>"']
     assert box.running == {}
     assert not (home / '.local' / 'share' / 'marcel-bot-test' / 'current').exists()
     assert list((home / '.local' / 'share' / 'marcel-bot-test' / 'versions').iterdir()) == []

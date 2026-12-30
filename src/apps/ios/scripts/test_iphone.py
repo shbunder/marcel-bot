@@ -5,6 +5,8 @@ Xcode: the commands it runs are stand-ins.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import plistlib
 import subprocess
@@ -358,6 +360,19 @@ class FromStartToEnd(unittest.TestCase):
         self.assertEqual(self.go('test', named='Theirs'), 0)
         self.assertEqual(self.installs()[0][self.installs()[0].index('--device') + 1], 'id-Theirs')
         self.assertIn('Marcel Bot Test is on Theirs.', self.said)
+
+    def test_a_name_typed_with_a_straight_apostrophe_is_the_iphone_with_a_curled_one(self):
+        self.phones = [device('Mine'), device('Ann’s iPhone')]
+        self.assertEqual(self.go('test', named="Ann's iPhone"), 0)
+        self.assertIn('Marcel Bot Test is on Ann’s iPhone.', self.said)
+
+    def test_the_advice_names_the_edition_so_that_following_it_never_installs_the_real_marcel(self):
+        self.phones = [device('Mine'), device('Theirs')]
+        for edition, command in (('test', 'make install-iphone-app EDITION=test IPHONE="Mine"'),
+                                 ('family', 'make install-iphone-app IPHONE="Mine"')):
+            with self.subTest(edition=edition), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(self.go(edition, ask=lambda _: 'yes'), 1)
+            self.assertIn(command, said.getvalue())
 
     def test_the_real_marcel_from_another_branch_asks_first_and_before_anything_else(self):
         asked_about = []
