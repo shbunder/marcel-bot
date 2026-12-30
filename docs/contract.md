@@ -168,7 +168,9 @@ conversation>}`. It comes once for each project when the stream opens, and again
 something else of the project changes that an app shows: a folder going on or off, something added to or taken
 from `waiting`, and the project being changed or deleted, also from another device. The app then asks
 `GET /projects/{id}`, and `GET /projects/{id}/conversation` with `after`; a `404` means the project is gone. For a
-project that is gone `number` is the last one told. `event: changed` is about the main conversation only, as before.
+project that is gone `number` is the last one told. Nothing is kept of a project that was deleted while a device had no
+stream open: each time the stream opens the app also asks `GET /projects`, and a project that is not in that list
+is gone. `event: changed` is about the main conversation only, as before.
 
 ## Settings
 
