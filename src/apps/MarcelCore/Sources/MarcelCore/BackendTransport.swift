@@ -244,9 +244,10 @@ public struct BackendTransport: ConversationServer {
     }
 
     public func stopTurn() async {
-        // A project's turn is stopped at the project; every other one where it always was.
-        let path = projectId.map { "projects/\($0)/agent/stop" } ?? "agent/stop"
-        guard let request = try? request(path, method: "POST") else { return }
+        // Each talk stops its own turn: the main conversation, a side chat and a project alike. A server that has no
+        // stop for a side chat yet answers 404; nothing is shown for that, and the main conversation's turn is never
+        // stopped in its place.
+        guard let request = try? request(agentPath + "/stop", method: "POST") else { return }
         _ = try? await session.data(for: request)
     }
 

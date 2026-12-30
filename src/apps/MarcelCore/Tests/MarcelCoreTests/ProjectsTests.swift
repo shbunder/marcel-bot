@@ -148,10 +148,36 @@ final class ProjectTransportTests: XCTestCase {
         XCTAssertTrue(server.requests.isEmpty, "nothing was asked for either")
     }
 
-    func testStoppingATurnAsksTheProject() async {
+    /// Each talk stops its own turn. A side chat's stop once went to the main conversation's: it stopped the reply
+    /// there and left the side chat running.
+    func testStoppingATurnAsksTheTalkItIsIn() async throws {
+        let tokens = MemoryTokens()
+        try tokens.save("the-app-token")
+        let main = BackendTransport(address: URL(string: "https://marcel.example.org")!, tokens: tokens,
+                                    session: server.session, retryDelays: [.zero])
+        server.on("POST /agent/stop", .status(204))
+        server.on("POST /side-chats/side_1/agent/stop", .status(204))
         server.on("POST /projects/prj_garden/agent/stop", .status(204))
+
+        await main.stopTurn()
+        await main.sideChat("side_1").stopTurn()
         await transport.stopTurn()
-        XCTAssertEqual(server.requests.map { "\($0.method) \($0.path)" }, ["POST /projects/prj_garden/agent/stop"])
+
+        XCTAssertEqual(server.requests.map { "\($0.method) \($0.path)" },
+                       ["POST /agent/stop", "POST /side-chats/side_1/agent/stop", "POST /projects/prj_garden/agent/stop"])
+    }
+
+    func testAServerWithoutAStopForASideChatIsLeftAtThatAndTheMainConversationIsNotStopped() async throws {
+        let tokens = MemoryTokens()
+        try tokens.save("the-app-token")
+        let main = BackendTransport(address: URL(string: "https://marcel.example.org")!, tokens: tokens,
+                                    session: server.session, retryDelays: [.zero])
+        server.on("POST /side-chats/side_1/agent/stop", .status(404))
+        server.on("POST /agent/stop", .status(204))
+
+        await main.sideChat("side_1").stopTurn()
+
+        XCTAssertEqual(server.requests.map(\.path), ["/side-chats/side_1/agent/stop"])
     }
 }
 

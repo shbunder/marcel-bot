@@ -25,6 +25,9 @@ struct AppStart {
     }
     /// The member's devices, and letting a new one in. Nothing to ask where no real backend is: the demo.
     var devices: (PairedBackend) -> any DevicesClient = { _ in NoDevices() }
+    /// The member's projects, and the talk with each one's sidekick.
+    var projects: (PairedBackend) -> any ProjectsClient = { _ in NoProjects() }
+    var projectTransport: (PairedBackend, String) -> any ChatTransport = { _, _ in CannedTransport() }
     /// Asked by a phone that signs in with a code another device lets in.
     var signIn: any SignInService = BackendSignInService()
     /// Face ID (or the passcode) before the app opens. Off only in the demo, where nobody is there to unlock it.
@@ -65,6 +68,9 @@ struct AppStart {
             unsent: UserDefaultsUnsentStore(),
             sideUnsent: UserDefaultsSideUnsentStores(),
             devices: { pairing.devices(for: $0) },
+            projects: { pairing.projects(for: $0) },
+            // A sidekick asks the phone nothing: it reads the folders of its project, and that is all.
+            projectTransport: { backend, id in pairing.transport(for: backend).project(id) },
             push: { pairing.push(for: $0) },
             linkToken: { pairing.token(for: $0) })
     }
