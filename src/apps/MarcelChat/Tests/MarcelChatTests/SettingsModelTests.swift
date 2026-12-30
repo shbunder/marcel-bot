@@ -839,7 +839,7 @@ final class SettingsModelTests: XCTestCase {
 
         XCTAssertFalse(done)
         XCTAssertEqual(model.textMistakes(in: "mine"), mistakes)
-        XCTAssertEqual(model.keptText(in: "mine"), SettingsModel.KeptText(mine: "{ wrong", theirs: nil))
+        XCTAssertEqual(model.keptText(in: "mine"), SettingsModel.KeptText(mine: "{ wrong"))
         XCTAssertEqual(model.file("mine")?.text, "{}", "the file is as it was")
         XCTAssertNil(model.mistake("look", in: "mine"), "a mistake in the text is not said in the list")
 
@@ -860,9 +860,10 @@ final class SettingsModelTests: XCTestCase {
         let done = await model.write("{ \"look\": \"light\" }", to: "mine")
 
         XCTAssertFalse(done)
-        XCTAssertEqual(model.keptText(in: "mine"),
-                       SettingsModel.KeptText(mine: "{ \"look\": \"light\" }", theirs: "{ \"look\": \"dark\" }"))
-        XCTAssertEqual(model.problem(of: "mine"), "Somebody saved these settings in between. Read them again.")
+        XCTAssertEqual(model.keptText(in: "mine"), SettingsModel.KeptText(
+            mine: "{ \"look\": \"light\" }", theirs: "{ \"look\": \"dark\" }",
+            reason: "Somebody saved these settings in between. Read them again."))
+        XCTAssertNil(model.problem(of: "mine"), "said beside the text, not at the top of the page")
         XCTAssertEqual(client.written.count, 1, "nothing more is sent by itself")
 
         let kept = await model.keepMyText(in: "mine")
@@ -887,6 +888,32 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(model.textMistakes(in: "mine"), [])
         XCTAssertEqual(model.file("mine")?.text, "{ \"look\": \"dark\" }")
         XCTAssertEqual(client.written.count, 1)
+    }
+
+    /// A save that did not arrive keeps what was typed, with the reason beside the text.
+    func testATextThatDidNotArriveIsKeptWithTheReasonAndASettingOnItsWayGoesFirst() async throws {
+        await model.reload()
+        await model.open("mine")
+        client.nextSaveFails = SettingsError.outOfReach
+
+        let done = await model.write("{ \"look\": \"light\" }", to: "mine")
+
+        XCTAssertFalse(done)
+        XCTAssertEqual(model.keptText(in: "mine"), SettingsModel.KeptText(
+            mine: "{ \"look\": \"light\" }", theirs: nil, reason: SettingsError.outOfReach.sentence))
+        XCTAssertNil(model.problem(of: "mine"))
+
+        // A setting that is on its way goes first, and the text then goes with the version that made.
+        client.takes = .milliseconds(120)
+        let model = try XCTUnwrap(self.model)
+        let tone = Task { await model.change("marcel.tone", to: .text("playful"), in: "mine") }
+        try? await Task.sleep(for: .milliseconds(30))
+        let again = await model.keepMyText(in: "mine")
+        let toneSaved = await tone.value
+
+        XCTAssertTrue(toneSaved)
+        XCTAssertTrue(again)
+        XCTAssertEqual(client.written.last?.version, 5, "the version the setting's save made")
     }
 
     func testATextThatIsTheFileAsItIsSendsNothing() async {

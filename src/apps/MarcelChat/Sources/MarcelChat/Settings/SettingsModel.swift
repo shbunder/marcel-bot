@@ -76,8 +76,17 @@ public final class SettingsModel {
     /// The whole file as the member typed it, which the server has not saved.
     public struct KeptText: Equatable, Sendable {
         public var mine: String
-        /// The file as somebody else saved it meanwhile; nil when the save failed for another reason.
+        /// The file as somebody else saved it meanwhile; nil when nobody did.
         public var theirs: String?
+        /// Why it was not saved, when it has no mistake and nobody saved meanwhile: the server out of reach, or its
+        /// own sentence.
+        public var reason: String?
+
+        public init(mine: String, theirs: String? = nil, reason: String? = nil) {
+            self.mine = mine
+            self.theirs = theirs
+            self.reason = reason
+        }
     }
 
     /// A setting that was found, with the file it is in.
@@ -301,52 +310,75 @@ public final class SettingsModel {
     // MARK: The file as text
 
     /// Saves the whole file as the member typed it. True when the server saved it, or when it is the file as it is.
-    /// When it did not, the text stays kept: with its mistakes, each with its line, or beside the file as somebody
-    /// else saved it meanwhile. A second save while one is on its way does nothing.
+    /// It waits its turn behind the saves of this file that are on their way, and goes with the newest version.
+    /// When it is not saved, the text stays kept: with its mistakes, each with its line; beside the file as somebody
+    /// else saved it meanwhile; or with the reason. A second save while one is on its way does nothing.
     @discardableResult
     public func write(_ text: String, to name: String) async -> Bool {
-        guard let file = read[name], !writing.contains(name) else { return false }
-        wrongTexts[name] = nil
-        problems[name] = nil
-        guard text != file.text else {
-            keptTexts[name] = nil
-            return true
-        }
+        guard read[name] != nil, !writing.contains(name) else { return false }
         writing.insert(name)
-        defer { writing.remove(name) }
+        wrongTexts[name] = nil
         keptTexts[name] = KeptText(mine: text)
-        do {
-            let after = try await client.write(text, to: name, version: file.version)
-            took(after)
-            told[name] = after.version
-            keptTexts[name] = nil
-            // Each setting that has another value now, for who shows it elsewhere.
-            for setting in after.settings where file.settings.first(where: { $0.key == setting.key })?.value != setting.value {
-                saved(name, setting.key)
+        let earlier = queue[name]
+        let save = Task { @MainActor [weak self] in
+            _ = await earlier?.value
+            return await self?.sendText(text, to: name) ?? false
+        }
+        queue[name] = save
+        let done = await save.value
+        writing.remove(name)
+        return done
+    }
+
+    private func sendText(_ text: String, to name: String) async -> Bool {
+        var said = ""
+        for _ in 0..<Self.tries {
+            guard let file = read[name] else { return false }
+            // The file as it is: nothing to send.
+            guard text != file.text else {
+                keptTexts[name] = nil
+                return true
             }
-            return true
-        } catch SettingsError.mistakes(let mistakes) {
-            wrongTexts[name] = mistakes
-        } catch SettingsError.savedInBetween(let said) {
-            let sentence = SettingsError.savedInBetween(said).sentence
-            guard let now = try? await client.file(name) else {
-                problems[name] = sentence
+            do {
+                let after = try await client.write(text, to: name, version: file.version)
+                took(after)
+                told[name] = after.version
+                keptTexts[name] = nil
+                // Each setting that has another value now, for who shows it elsewhere.
+                for setting in after.settings where file.settings.first(where: { $0.key == setting.key })?.value != setting.value {
+                    saved(name, setting.key)
+                }
+                return true
+            } catch SettingsError.mistakes(let mistakes) {
+                wrongTexts[name] = mistakes
+                return false
+            } catch SettingsError.savedInBetween(let sentence) {
+                said = SettingsError.savedInBetween(sentence).sentence
+                guard let now = try? await client.file(name) else { break }
+                took(now)
+                if now.text == text {
+                    keptTexts[name] = nil
+                    return true
+                }
+                if now.text != file.text {
+                    // Somebody else really changed the file: the member chooses.
+                    keptTexts[name] = KeptText(mine: text, theirs: now.text, reason: said)
+                    return false
+                }
+                // The version moved and the text did not: again, with the version of now.
+            } catch SettingsError.gone(let sentence) {
+                forget(name)
+                files.removeAll { $0 == name }
+                problem = SettingsError.gone(sentence).sentence
+                return false
+            } catch {
+                var reason: String?
+                say(error) { reason = $0 }
+                keptTexts[name]?.reason = reason
                 return false
             }
-            took(now)
-            if now.text == text {
-                keptTexts[name] = nil
-            } else {
-                keptTexts[name] = KeptText(mine: text, theirs: now.text)
-                problems[name] = sentence
-            }
-        } catch SettingsError.gone(let said) {
-            forget(name)
-            files.removeAll { $0 == name }
-            problem = SettingsError.gone(said).sentence
-        } catch {
-            say(error) { problems[name] = $0 }
         }
+        keptTexts[name]?.reason = said
         return false
     }
 
@@ -370,7 +402,6 @@ public final class SettingsModel {
     public func letGoOfText(in name: String) {
         keptTexts[name] = nil
         wrongTexts[name] = nil
-        problems[name] = nil
     }
 
     // MARK: Finding a setting
