@@ -10,7 +10,7 @@ import pytest
 
 from marcel_server.config import Settings
 from marcel_server.project_settings import SETTINGS
-from tests.support.app_driver import AppDriver, start_marcel
+from tests.support.app_driver import AppDriver, WhoIsAskedFor, start_marcel
 from tests.support.contract import example
 from tests.unit.test_projects import (
     a_mac,
@@ -485,3 +485,13 @@ def test_a_file_open_on_one_device_while_the_project_is_deleted_on_another_is_go
 def test_no_setting_of_this_file_is_about_somebody_else(marcel: AppDriver) -> None:
     # `about` is for the family's file, where a setting is of one member or one account.
     assert [setting['about'] for setting in file(marcel, new_project(marcel))['settings']] == [None] * len(SETTINGS)
+
+
+def test_whether_an_exact_model_may_be_chosen_is_looked_at_for_the_member_who_chooses(marcel: AppDriver) -> None:
+    made = new_project(marcel)
+    asked = marcel.models.now = WhoIsAskedFor(marcel.models.now)
+
+    changed(marcel, made, {'sidekick.model': 'anthropic:claude-opus-5-6'})
+
+    # By the account this member has: another member's account may be free, or may count another model.
+    assert asked.took == [('ann', 'anthropic:claude-opus-5-6')]

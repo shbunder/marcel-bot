@@ -31,7 +31,7 @@ from marcel_server.outside import is_outside
 from marcel_server.project_runs import ProjectRuns
 from marcel_server.projects import Project, Projects
 from marcel_server.sidekick import LONGEST_RESULT, Reach, build_sidekick
-from tests.support.app_driver import SIDEKICK_MODEL, AppDriver, reply_text, turn_body
+from tests.support.app_driver import SIDEKICK_MODEL, AppDriver, WhoIsAskedFor, reply_text, turn_body
 from tests.support.contract import example, form
 from tests.support.stand_in_device import StandInDevice
 
@@ -1015,6 +1015,27 @@ def test_once_the_mac_is_on_what_waited_is_done_and_its_answer_is_added_to_the_c
     so_far = conversation(quick, made)
     assert so_far['number'] == 3
     assert [message['role'] for message in so_far['messages']] == ['user', 'assistant', 'activity']
+
+
+def test_what_waited_is_done_on_the_members_account_with_the_model_they_chose_for_the_sidekick(
+    quick: AppDriver, tmp_path: Path
+) -> None:
+    mac, token = a_mac(quick)
+    made = new_project(quick, mac)
+    version = quick.client.get(f'/settings/projects/{made}', headers=ANN).json()['version']
+    chosen = quick.client.patch(
+        f'/settings/projects/{made}', json={'version': version, 'changes': {'sidekick.model': 'quick'}}, headers=ANN
+    )
+    assert chosen.status_code == 200, chosen.text
+    waits(quick, made, mac)
+    sidekick_does(quick, READ_THE_QUOTE)
+    asked = quick.models.now = WhoIsAskedFor(quick.models.now)
+
+    with lent(tmp_path).linked(quick.client, token):
+        until(lambda: notes(quick, made))
+
+    # Nobody is there when it runs: it still runs as Ann's, on what she set for this sidekick.
+    assert asked.asked == [('ann', 'project', 'quick')]
 
 
 def test_the_run_on_its_own_is_not_kept_only_its_answer(quick: AppDriver, tmp_path: Path) -> None:

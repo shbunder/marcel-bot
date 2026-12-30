@@ -38,6 +38,7 @@ from marcel_server.proofs import Proofs
 from marcel_server.which_model import Answers, AsGiven, What, WhichModel
 from tests.support.app_driver import (
     AppDriver,
+    WhoIsAskedFor,
     events_in,
     move_the_loops_clock,
     reply_text,
@@ -965,6 +966,15 @@ class OnAnAccount:
 
     def takes(self, member_id: str, exact: str) -> bool:
         return True
+
+
+def test_a_helper_works_with_the_model_of_the_member_whose_task_it_is() -> None:
+    asked = WhoIsAskedFor(AsGiven())
+    with digging(marcel=[DIG, 'Done'], helper=[look('shed'), 'Yes'], models=asked) as here:
+        finished(here.say())
+
+    # Asked for Ann, whose message it is: for nobody, or for somebody else, it would run on another account.
+    assert [(who, what) for who, what, _ in asked.asked if what == 'helper'] == [('ann', 'helper')]
 
 
 def test_a_task_counts_by_the_account_that_answers_it_now_not_by_the_one_the_message_began_on() -> None:

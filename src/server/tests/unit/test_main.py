@@ -1050,7 +1050,7 @@ def test_the_helpers_of_the_assembled_backend_count_where_marcel_counts_and_work
 ) -> None:
     """A helper spends the member's money too. A helper's own work is tested in test_helper_tasks.py; here, that the
     server hands it the one place where spending is counted and what says whose account answers."""
-    handed: list[tuple[object, ...]] = []
+    handed: list[tuple[Any, ...]] = []
     real = main.HelpWithTasks
 
     def noting(*given: Any) -> Any:
