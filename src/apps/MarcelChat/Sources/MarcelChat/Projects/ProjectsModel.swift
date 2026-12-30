@@ -34,6 +34,10 @@ public final class ProjectsModel {
     @ObservationIgnored private var versions: [Project.ID: Int] = [:]
     /// Why the last "Cancel" in a project did not work, and which line it was about, to say by that line.
     private var cancelProblems: [Project.ID: (waiting: Waiting.ID, sentence: String)] = [:]
+    /// Why the last "Delete this project…" did not work, to say by that button.
+    private var deleteProblems: [Project.ID: String] = [:]
+    /// The projects that are being deleted now.
+    public private(set) var deleting: Set<Project.ID> = []
 
     /// `makeChat` makes the talk of one project, with its own transport to the server.
     public init(client: any ProjectsClient, makeChat: @escaping (Project) -> ChatModel) {
@@ -170,6 +174,32 @@ public final class ProjectsModel {
         }
     }
 
+    /// Deletes a project, with its talk and what waits in it. True when it is gone: out of the list at once. False
+    /// when it is not: the project stays, and the reason is kept for its page. A second press meanwhile does nothing.
+    public func delete(_ id: Project.ID) async -> Bool {
+        guard !deleting.contains(id) else { return false }
+        deleting.insert(id)
+        defer { deleting.remove(id) }
+        deleteProblems[id] = nil
+        do {
+            try await client.delete(id)
+        } catch {
+            // A request the app itself stopped: nothing is said. Whether it is gone, the list tells when it loads.
+            if Stopped.was(error) { return false }
+            let known = (error as? ProjectsError) ?? .outOfReach
+            if known == .signedOut { signedOut = true }
+            deleteProblems[id] = known.sentence
+            return false
+        }
+        projects.removeAll { $0.id == id }
+        versions[id] = nil
+        gone(id)
+        return true
+    }
+
+    /// Why the last "Delete this project…" did not work; nil when it did, or none was tried.
+    public func deleteProblem(_ project: Project.ID) -> String? { deleteProblems[project] }
+
     /// The device is signed out: the talks that are open forget what they kept unsent, as the conversation does.
     func forget() {
         for model in open.values { model.forgetEverything() }
@@ -182,6 +212,7 @@ public final class ProjectsModel {
 
     private func gone(_ id: String) {
         cancelProblems[id] = nil
+        deleteProblems[id] = nil
         open[id]?.forgetEverything()
         open[id] = nil
         if showing == id { showing = nil }

@@ -72,10 +72,13 @@ final class NewProjectModelTests: XCTestCase {
         let made = await form.make()
 
         XCTAssertEqual(made?.name, "Garden")
+        // The form's own `request` goes with it; what it is, is its own test.
         XCTAssertEqual(client.created, [NewProject(
             name: "Garden", goal: "A new terrace before summer",
             sidekick: Sidekick(name: "Moss", avatar: "frog", tone: "warm", model: "auto"),
-            folders: [NewProject.Folder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans")])])
+            folders: [NewProject.Folder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans")],
+            request: client.created.first?.request)])
+        XCTAssertNotNil(client.created.first?.request)
         XCTAssertEqual(projects.projects.map(\.name), ["Garden"], "it is in the list at once")
         XCTAssertNil(form.problem)
     }
@@ -149,6 +152,46 @@ final class NewProjectModelTests: XCTestCase {
         XCTAssertEqual(second?.name, "Garden")
         XCTAssertNil(form.problem)
         XCTAssertEqual(client.created.count, 1)
+    }
+
+    /// One `request` for one form: the same on every try, so that the server can tell a second try from a second
+    /// project. Another form has another.
+    func testEveryTryOfOneFormCarriesTheSameRequestAndAnotherFormHasAnother() async throws {
+        let form = form()
+        form.name = "Garden"
+        client.fails = .outOfReach
+        _ = await form.make()
+        client.fails = nil
+        _ = await form.make()
+
+        let sent = client.tried.compactMap(\.request)
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(sent[0], sent[1])
+        XCTAssertNotNil(sent[0].wholeMatch(of: /[a-z0-9]{1,40}/), "1 to 40 small letters or digits: \(sent[0])")
+
+        let other = self.form()
+        other.name = "Taxes"
+        _ = await other.make()
+        XCTAssertNotEqual(client.tried.last?.request, sent[0])
+    }
+
+    /// The project was made, but the answer never came. Pressing again gives that project, not a second one.
+    func testAnAnswerThatGotLostDoesNotMakeASecondProject() async {
+        let form = form()
+        form.name = "Garden"
+        client.losesTheAnswer = true
+
+        let first = await form.make()
+
+        XCTAssertNil(first)
+        XCTAssertNotNil(form.problem)
+
+        let second = await form.make()
+
+        XCTAssertEqual(second?.name, "Garden")
+        XCTAssertNil(form.problem)
+        XCTAssertEqual(client.projects_.count, 1, "one project at the server")
+        XCTAssertEqual(projects.projects.count, 1, "and one in the list")
     }
 
     func testPressingTwiceMakesOneProject() async {

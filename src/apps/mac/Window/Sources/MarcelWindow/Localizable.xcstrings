@@ -51,6 +51,36 @@
         }
       }
     },
+    "Delete %@?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verwijderen?"
+          }
+        }
+      }
+    },
+    "Delete the project": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijder het project"
+          }
+        }
+      }
+    },
+    "Delete this project…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit project verwijderen…"
+          }
+        }
+      }
+    },
     "Devices": {
       "localizations": {
         "nl": {
@@ -387,6 +417,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Terugnemen"
+          }
+        }
+      }
+    },
+    "The folders stay on the Mac as they are, and stay lent.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De mappen blijven op de Mac zoals ze zijn, en blijven uitgeleend."
+          }
+        }
+      }
+    },
+    "The project, its talk with %@ and what waits in it are deleted. They cannot be brought back.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het project, het gesprek met %@ en wat erin wacht worden verwijderd. Ze kunnen niet worden teruggehaald."
           }
         }
       }

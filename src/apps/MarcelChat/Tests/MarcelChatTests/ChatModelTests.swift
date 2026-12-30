@@ -273,6 +273,33 @@ final class ChatModelTests: XCTestCase {
         XCTAssertTrue(model.canAnswer)
     }
 
+    /// The question is no longer open: the conversation went on without an answer, on this phone or another. The
+    /// server refuses the yes (409, "Marcel no longer waits for this answer. Load the conversation to see what was
+    /// answered."). The conversation is loaded again, the card stands with no buttons as the server has it, and
+    /// nothing is said of a problem: nothing broke.
+    func testAnAnswerMarcelNoLongerWaitsForLoadsTheConversationAndLeavesNoQuestionStanding() async {
+        await withAnOpenQuestion()
+        transport.conversationIs([
+            ChatMessage(id: "a", author: .member, text: "Mail Ann"),
+            ChatMessage(id: "b.0", author: .marcel, text: "Here it is.", approvals: [theCard(answered: .no)]),
+            ChatMessage(id: "c", author: .member, text: "Never mind"),
+            ChatMessage(id: "d.0", author: .marcel, text: "Fine."),
+        ])
+        let loadsBefore = transport.conversationLoads
+
+        let turn = model.answer("int-send_mail", yes: true)
+        await until("the answer was sent") { self.transport.answers.count == 1 }
+        transport.breakOff(TransportError.busy)
+        await turn?.value
+
+        XCTAssertEqual(transport.answers.count, 1, "never sent again by itself")
+        XCTAssertGreaterThan(transport.conversationLoads, loadsBefore, "the conversation is loaded again")
+        XCTAssertEqual(model.messages.map(\.id), ["a", "b.0", "c", "d.0"])
+        XCTAssertFalse(model.messages.contains { $0.approvals.contains(where: \.isOpen) }, "no question stands")
+        XCTAssertEqual(model.status, .here, "not \"ran into a problem\": the load shows what was answered")
+        XCTAssertTrue(model.canAnswer)
+    }
+
     func testAYesWhoseTurnFailedSaysWhyAndTheCardThatItIsNotKnownWhetherItWasDone() async {
         await withAnOpenQuestion()
         let sentence = "Something went wrong. What you said yes to may have been done, and it will not be done again."
