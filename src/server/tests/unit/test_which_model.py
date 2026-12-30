@@ -275,7 +275,9 @@ def test_the_model_librarys_stand_in_is_a_model_of_home() -> None:
 # The account of the server's own settings
 
 
-def test_home_has_anthropics_usual_three_when_no_model_is_set() -> None:
+def test_home_has_anthropics_usual_three_when_no_model_is_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    # `make other-provider` sets one for the whole run of the tests.
+    monkeypatch.delenv('MARCEL_MODEL', raising=False)
     assert home(Settings()) == Account(
         'home', 'anthropic', quick='claude-haiku-5-5', normal='claude-sonnet-5-6', deep='claude-opus-5-6'
     )

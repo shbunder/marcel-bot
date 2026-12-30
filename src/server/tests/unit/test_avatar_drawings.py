@@ -38,7 +38,7 @@ from marcel_server.which_model import Answers, What, when_it_cannot_answer
 from tests.support import app_driver
 from tests.support.app_driver import AppDriver, start_marcel
 from tests.support.cached_steps import PRICED_MODEL
-from tests.support.contract import example, form
+from tests.support.contract import example, form, repository
 
 PRICED = RequestUsage(input_tokens=20_000, output_tokens=2_000)
 
@@ -49,7 +49,7 @@ DUTCH = {'Accept-Language': 'nl'}
 FROG = {**example('avatar_drawing')['recipe'], 'name': 'own'}
 MOUSE = 'a grey mouse with a red bow'
 PNG = b'\x89PNG\r\n\x1a\n' + b'a picture'
-APPS_RECIPES = Path(__file__).parents[4] / 'src/apps/AvatarKit/Sources/AvatarKit/Resources/recipes'
+APPS_RECIPES = repository() / 'src/apps/AvatarKit/Sources/AvatarKit/Resources/recipes'
 
 
 def until(holds: Callable[[], object], *, within: float = 20.0) -> None:

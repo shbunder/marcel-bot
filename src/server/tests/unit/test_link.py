@@ -34,7 +34,7 @@ from marcel_server.link import (
     Timing,
 )
 from tests.support.app_driver import AppDriver
-from tests.support.contract import example, form
+from tests.support.contract import example, form, repository
 from tests.support.held_port import address_of, hold_a_port
 from tests.support.stand_in_device import StandInDevice, keep_linked
 
@@ -822,7 +822,7 @@ def test_the_installed_server_and_make_run_send_the_pings_the_contract_names() -
     wanted = '--ws-ping-interval 20 --ws-ping-timeout 20 --ws-max-size 2097152'
 
     assert wanted in _SERVE
-    assert wanted in (Path(__file__).parents[2] / 'Makefile').read_text()
+    assert wanted in (repository() / 'src/server/Makefile').read_text()
 
 
 def test_the_stand_in_keeps_its_link_as_an_app_does_and_stops_when_it_is_signed_out(

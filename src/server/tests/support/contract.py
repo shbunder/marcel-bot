@@ -4,7 +4,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-_EXAMPLES = Path(__file__).resolve().parents[4] / 'src' / 'contract'
+
+def repository() -> Path:
+    """The folder of the whole repository. Looked for, not counted up to: the check that plants bugs runs the tests
+    from a copy that lies one folder deeper (`mutants/`)."""
+    return next(folder for folder in Path(__file__).resolve().parents if (folder / 'src' / 'contract').is_dir())
+
+
+_EXAMPLES = repository() / 'src' / 'contract'
 
 
 def example(name: str) -> Any:
