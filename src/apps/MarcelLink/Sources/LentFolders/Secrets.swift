@@ -36,18 +36,18 @@ public enum Secrets {
 
     /// Folders that are secret with everything in them: sign-ins of ssh, gpg and the cloud programs.
     static let folders: Set<String> = [".ssh", ".gnupg", ".aws", ".kube", ".docker", "keychains", ".azure",
-                                       ".terraform.d"]
+                                       ".terraform.d", ".password-store"]
     /// Files that are secret by their whole name: sign-ins, and what was typed in a terminal.
     static let files: Set<String> = [".netrc", ".git-credentials", ".npmrc", ".pypirc", ".pgpass", ".htpasswd",
-                                     ".vault-token", ".zsh_history", ".bash_history"]
+                                     ".vault-token", ".my.cnf", ".zsh_history", ".bash_history"]
     /// Private keys by the start of their name, and `.env` with whatever follows.
     static let keyStarts = ["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".env"]
     /// Private keys and stores of them by the end of their name, and a file of settings that ends in `.env`.
     static let keyEnds = [".pem", ".key", ".p12", ".pfx", ".p8", ".ppk", ".jks", ".keystore", ".kdbx", ".env"]
     /// Secret by a folder and what is directly in it.
     static let pairs: [(in: String, name: String)] = [
-        (".git", "config"), (".config", "gh"), (".config", "gcloud"), (".cargo", "credentials"),
-        (".cargo", "credentials.toml"),
+        (".git", "config"), (".config", "gh"), (".config", "gcloud"), (".config", "op"), (".config", "rclone"),
+        (".cargo", "credentials"), (".cargo", "credentials.toml"),
     ]
     /// Marcel's own server, which may run on the Mac that lends. Its folders hold the conversations of every member
     /// of the family, the copies of them, and this computer's keys: one member lending their home folder must not

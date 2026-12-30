@@ -105,7 +105,7 @@ public struct FolderReader: Sendable {
             var about = stat()
             guard fstatat(opened.descriptor, name, &about, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
             let isFolder = about.st_mode & S_IFMT == S_IFDIR
-            bytes += name.utf8.count + 80
+            bytes += Self.onTheLink(name) + 80
             if bytes > Self.mostBytes { return Listing(entries: entries, more: true) }
             entries.append(Entry(name: name, isFolder: isFolder, size: isFolder ? nil : Int(about.st_size),
                                  changed: Date(timeIntervalSince1970: TimeInterval(about.st_mtimespec.tv_sec))))
@@ -131,12 +131,15 @@ public struct FolderReader: Sendable {
                 if number % 4096 == 0 { try stillAllowed(folder, until: until) }
                 return true
             }
-            if given.count == wanted || bytes > Self.mostBytes {
+            let cut = Self.cut(line)
+            // The line end is two bytes on the link.
+            bytes += Self.onTheLink(cut) + 2
+            // The first line that is asked for is always given, however it is written: one line cut at its length
+            // is far under the limit.
+            if given.count == wanted || (bytes > Self.mostBytes && !given.isEmpty) {
                 more = true
                 return false
             }
-            let cut = Self.cut(line)
-            bytes += cut.utf8.count + 1
             given.append(cut)
             return true
         }
@@ -182,7 +185,7 @@ public struct FolderReader: Sendable {
                     if number % 4096 == 0, Task.isCancelled || now() > until { return false }
                     guard line.lowercased().contains(wanted) else { return true }
                     let cut = Self.cut(line)
-                    bytes += relative.utf8.count + cut.utf8.count + 40
+                    bytes += Self.onTheLink(relative) + Self.onTheLink(cut) + 40
                     if found.count == Self.mostFound || bytes > Self.mostBytes {
                         full = true
                         return false
@@ -195,6 +198,21 @@ public struct FolderReader: Sendable {
             }
         }
         return Found(found: found, more: false)
+    }
+
+    /// How many bytes a text takes on the link, where it is written as JSON: a quote, a backslash and a slash take
+    /// two, a sign below a space takes up to six, and every other byte is itself. A file full of such signs would
+    /// otherwise go over the contract's megabyte three times, and the server closes a link for less.
+    static func onTheLink(_ text: String) -> Int {
+        var bytes = 0
+        for byte in text.utf8 {
+            switch byte {
+            case UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "/"): bytes += 2
+            case 0..<0x20: bytes += 6
+            default: bytes += 1
+            }
+        }
+        return bytes
     }
 
     /// Of each file only its first part is searched: a file of many megabytes is a log or a dump.
@@ -224,9 +242,15 @@ public struct FolderReader: Sendable {
         let asked = parts.isEmpty ? root : (Paths.same(root, "/") ? "" : root) + "/" + parts.joined(separator: "/")
         // By its name, before anything is opened: a secret is not even touched.
         if Secrets.holdsSecrets(asked) { throw Refused.holdsSecrets }
-        // Kept in iCloud and not here: opening it would fetch it.
         var before = stat()
-        if stat(asked, &before) == 0, Self.isElsewhere(before) { throw Refused.notOnThisMac }
+        if stat(asked, &before) == 0 {
+            // Kept in iCloud and not here: opening it would fetch it.
+            if Self.isElsewhere(before) { throw Refused.notOnThisMac }
+            // A pipe or a device is not even opened: opening one can do something by itself, as with a serial port.
+            // What it is by the time it is open is looked at again below.
+            let type = before.st_mode & S_IFMT
+            if type != S_IFREG, type != S_IFDIR { throw kind == .file ? Refused.notAFile : Refused.notAFolder }
+        }
         // Without waiting: a pipe that nobody writes to would otherwise never open.
         let descriptor = Darwin.open(asked, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {

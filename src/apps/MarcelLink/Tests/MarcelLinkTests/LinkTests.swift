@@ -283,6 +283,29 @@ final class LinkTests: XCTestCase {
         XCTAssertNotNil(after["folders"], "the link still answers")
     }
 
+    /// The same for what is no MCP at all, and for values of the wrong kind.
+    func testWhatIsNotWhatItShouldBeNeverStopsTheAppAndTheLinkGoesOnAnswering() async {
+        mac()
+        let link = await marcel.link()
+        await begin(link)
+        let deep = String(repeating: "[", count: 100_000) + String(repeating: "]", count: 100_000)
+        let odd = [
+            "not json at all", "[]", "{}", "null", "\u{0}\u{1}", #"{"jsonrpc":"2.0"}"#,
+            #"{"jsonrpc":"2.0","id":200,"method":"tools/call"}"#,
+            #"{"jsonrpc":"2.0","id":201,"method":"tools/call","params":{"name":"read_file","arguments":"text"}}"#,
+            #"{"jsonrpc":"2.0","id":202,"method":"tools/call","params":{"name":"read_file","arguments":{"folder":5,"path":["a"]}}}"#,
+            #"{"jsonrpc":"2.0","id":203,"method":"tools/call","params":{"name":"make_coffee","arguments":{}}}"#,
+            #"{"jsonrpc":"2.0","id":204,"method":"tools/call","params":{"name":"read_file","arguments":{"folder":"fld_garden","path":"quote.txt","deep":\#(deep)}}}"#,
+            #"{"jsonrpc":"2.0","id":205,"method":"no/such/method"}"#,
+            #"{"jsonrpc":"2.0","id":"a string for an id","method":"tools/list"}"#,
+            #"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":123456}}"#,
+        ]
+        for message in odd { link.say(message) }
+        call(link, 210, "read_file", #"{"folder":"fld_garden","path":"quote.txt","lines":1}"#)
+        let after = structured(await link.answer(to: 210))
+        XCTAssertEqual(after["text"] as? String, "Stones: 1,240 euros\n", "the link still answers")
+    }
+
     func testANumberFromTheServerBecomesTheNearestWholeNumberThatFits() {
         XCTAssertEqual(DeviceTools.whole(.int(7)), 7)
         XCTAssertEqual(DeviceTools.whole(.double(2.7)), 3)
@@ -295,6 +318,45 @@ final class LinkTests: XCTestCase {
         XCTAssertNil(DeviceTools.whole(.double(.nan)))
         XCTAssertNil(DeviceTools.whole(.string("three")))
         XCTAssertNil(DeviceTools.whole(nil))
+    }
+
+    /// The contract: the device keeps every result under 1 MB. Measured where it counts, on the link: letters that
+    /// JSON writes with more bytes than the file holds (a quote, a backslash, an escape sign) must not push it over.
+    func testAnAnswerStaysUnderOneMegabyteOnTheLinkWhateverTheFileHolds() async throws {
+        let lent = top.appendingPathComponent("Garden plans")
+        // Each letter here is one byte in the file and two to six in JSON.
+        let nasty = String(repeating: "\"\\/\u{1B}\u{01}\t", count: 1500)
+        let big = (1...1900).map { "needle \($0) " + nasty + "\n" }.joined()
+        try big.write(to: lent.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: lent.appendingPathComponent("many"), withIntermediateDirectories: true)
+        for number in 1...500 {
+            let name = String(format: "%03d", number) + String(repeating: "\u{1B}\"", count: 120)
+            FileManager.default.createFile(atPath: lent.appendingPathComponent("many/" + name).path, contents: Data())
+        }
+        mac()
+        let link = await marcel.link()
+        await begin(link)
+        // Five hundred of the longest names fit; the file and what is found in it do not.
+        let asks = [("read_file", #"{"folder":"fld_garden","path":"log.txt"}"#, "text", true),
+                    ("search_files", #"{"folder":"fld_garden","words":"needle"}"#, "found", true),
+                    ("list_files", #"{"folder":"fld_garden","path":"many"}"#, "entries", false)]
+        for (number, (tool, arguments, holds, more)) in asks.enumerated() {
+            call(link, 110 + number, tool, arguments)
+            let text = await link.text(answering: 110 + number)
+            XCTAssertLessThan(text.utf8.count, 1_000_000, "\(tool): \(text.utf8.count) bytes on the link")
+            let message = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+            let given = structured(message)
+            XCTAssertNotNil(given[holds], tool)
+            XCTAssertEqual(given["more"] as? Bool, more, "\(tool) says whether there is more than it gave")
+        }
+        // What was given is whole: a line is not cut in the middle of a letter's bytes, and the next part follows on.
+        call(link, 120, "read_file", #"{"folder":"fld_garden","path":"log.txt"}"#)
+        let first = structured(await link.answer(to: 120))
+        let lines = try XCTUnwrap(first["lines"] as? Int)
+        XCTAssertGreaterThan(lines, 10)
+        call(link, 121, "read_file", #"{"folder":"fld_garden","path":"log.txt","from_line":\#(lines + 1),"lines":1}"#)
+        let next = structured(await link.answer(to: 121))
+        XCTAssertTrue((next["text"] as? String ?? "").hasPrefix("needle \(lines + 1) "))
     }
 
     func testWhenTheLentFoldersChangeTheDeviceSaysSo() async {

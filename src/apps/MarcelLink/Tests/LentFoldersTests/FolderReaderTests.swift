@@ -295,6 +295,22 @@ final class FolderReaderTests: XCTestCase {
 
     // MARK: Found in the review of step 4
 
+    func testATextIsCountedAsItIsWrittenOnTheLink() {
+        XCTAssertEqual(FolderReader.onTheLink("plain words"), 11)
+        XCTAssertEqual(FolderReader.onTheLink("\"\\/"), 6)
+        XCTAssertEqual(FolderReader.onTheLink("\u{1B}\u{01}"), 12)
+        XCTAssertEqual(FolderReader.onTheLink("é"), 2, "two bytes in the file, the same two on the link")
+        XCTAssertEqual(FolderReader.onTheLink(""), 0)
+    }
+
+    /// However a line is written, the first one asked for is given: reading can always go on.
+    func testOneLineOfTheWorstSignsIsStillGiven() throws {
+        try write(String(repeating: "\u{01}", count: 20_000) + "\nnext\n", "worst.txt")
+        let read = try reader.readFile(folder: "fld_garden", path: "worst.txt")
+        XCTAssertEqual(read.lines, 2)
+        XCTAssertLessThan(FolderReader.onTheLink(read.text), FolderReader.mostBytes)
+    }
+
     /// The page offers to lend a whole disk, so a whole disk gives what is on it.
     func testAWholeDiskThatWasLentGivesWhatIsOnIt() throws {
         folders.now = [LentFolder(id: "fld_disk", name: "Macintosh HD", url: URL(fileURLWithPath: "/")),
@@ -346,6 +362,7 @@ final class FolderReaderTests: XCTestCase {
             ".Marcel-Bot/family.json", "marcel-bot-backups/2026-12-30.tar", "marcel-bot-test-backups/a.tar",
             ".config/marcel-bot/settings.json", ".config/marcel-bot-test/notes.txt",
             // Sign-ins other programs keep.
+            ".password-store/mail.gpg", ".my.cnf", ".config/op/config", ".config/rclone/rclone.conf",
             ".config/gh/hosts.yml", ".config/gcloud/credentials.db", ".CONFIG/GH/hosts.yml", ".azure/accessTokens.json",
             ".terraform.d/credentials.tfrc.json", ".vault-token", ".cargo/credentials", ".cargo/credentials.toml",
             // What was typed in a terminal, passwords among it.
@@ -435,6 +452,37 @@ final class FolderReaderTests: XCTestCase {
         XCTAssertEqual(try reader.searchFiles(folder: "fld_garden", words: "stones").found.count, 1)
         XCTAssertLessThan(Date().timeIntervalSince(started), 5)
         XCTAssertTrue(try reader.listFiles(folder: "fld_garden").entries.map(\.name).contains("pipe"))
+    }
+
+    /// A pipe or a device is not even opened: opening one can do something by itself. A serial port, for one,
+    /// signals what is plugged into it; with a whole disk lent, `/dev` is in reach.
+    func testWhatIsNoFileAndNoFolderIsNeverOpened() throws {
+        let pipe = lent.appendingPathComponent("pipe").path
+        XCTAssertEqual(mkfifo(pipe, 0o644), 0)
+        try link("to-the-pipe", to: pipe)
+        // Somebody waits to write: their open comes back the moment anybody opens the pipe to read.
+        let writer = Opening()
+        Thread.detachNewThread {
+            let descriptor = Darwin.open(pipe, O_WRONLY)
+            writer.done()
+            if descriptor >= 0 { close(descriptor) }
+        }
+        Thread.sleep(forTimeInterval: 0.2)
+        for path in ["pipe", "to-the-pipe"] {
+            XCTAssertEqual(refusal { try reader.readFile(folder: "fld_garden", path: path) }, .notAFile, path)
+            XCTAssertEqual(refusal { try reader.listFiles(folder: "fld_garden", path: path) }, .notAFolder, path)
+        }
+        _ = try reader.searchFiles(folder: "fld_garden", words: "stones")
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertFalse(writer.isDone, "the pipe was opened")
+        // Let the writer go.
+        let reading = Darwin.open(pipe, O_RDONLY | O_NONBLOCK)
+        Thread.sleep(forTimeInterval: 0.1)
+        close(reading)
+        XCTAssertTrue(writer.isDone)
+
+        folders.now = [LentFolder(id: "fld_disk", name: "Macintosh HD", url: URL(fileURLWithPath: "/"))]
+        XCTAssertEqual(refusal { try reader.readFile(folder: "fld_disk", path: "dev/null") }, .notAFile)
     }
 
     func testAFolderIsNoFileAndAFileIsNoFolder() throws {
@@ -549,6 +597,14 @@ final class FolderReaderTests: XCTestCase {
 }
 
 /// The folders that are lent, as the test changes them.
+final class Opening: @unchecked Sendable {
+    private let lock = NSLock()
+    private var opened = false
+
+    func done() { lock.withLock { opened = true } }
+    var isDone: Bool { lock.withLock { opened } }
+}
+
 final class Lent: @unchecked Sendable {
     private let lock = NSLock()
     private var folders: [LentFolder]

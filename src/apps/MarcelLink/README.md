@@ -31,9 +31,12 @@ The Mac checks every request itself, whatever the server asks.
   - a name that starts with `.env` or ends in `.env`, such as `.env.local` and `secrets.env`;
   - private keys by their name: `id_rsa`, `id_ed25519`, `id_ecdsa`, `id_dsa`, and files that end in `.pem`, `.key`,
     `.p12`, `.pfx`, `.p8`, `.ppk`, `.jks`, `.keystore` or `.kdbx`;
-  - the folders `.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.azure`, `.terraform.d` and `Keychains`;
-  - the files `.netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd` and `.vault-token`;
-  - `.git/config`, `.config/gh`, `.config/gcloud`, `.cargo/credentials` and `.cargo/credentials.toml`;
+  - the folders `.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.azure`, `.terraform.d`, `.password-store` and
+    `Keychains`;
+  - the files `.netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.vault-token` and
+    `.my.cnf`;
+  - `.git/config`, `.config/gh`, `.config/gcloud`, `.config/op`, `.config/rclone`, `.cargo/credentials` and
+    `.cargo/credentials.toml`;
   - `.zsh_history` and `.bash_history`: what was typed in a terminal, passwords among it;
   - **Marcel's own server**, which may run on the Mac that lends: every folder whose name starts with `.marcel`,
     a folder that starts with `marcel` inside `.config`, and one that starts with `marcel` and ends in `-backups`.
@@ -48,6 +51,10 @@ The Mac checks every request itself, whatever the server asks.
 - Names are compared without capitals, so `.ENV` and `ID_RSA` are skipped like `.env` and `id_rsa`.
 - A path is cut and compared by its bytes. Swift's own letters would join an accent at the start of a name to the
   slash before it, and then miss where one name ends and the next begins.
+- A pipe or a device is not even opened. Opening one can do something by itself: a serial port signals what is
+  plugged into it.
+- An answer is counted as it is written on the link. A quote or a backslash takes two bytes there and a control
+  sign six, so a file full of them is given in smaller parts and stays under the contract's megabyte.
 - A number from the server that fits no whole number, such as 1e300, is taken as the largest there is. Nothing the
   server sends stops the app.
 - A skipped file's **name** shows in the list of its folder. Its content is never read, and a search never finds a

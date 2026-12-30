@@ -88,6 +88,16 @@ final class FakeMarcel: @unchecked Sendable {
             }
         }
 
+        /// The same message as it came over the link, to measure it.
+        func text(answering id: Int) async -> String {
+            while true {
+                let text = await hear()
+                guard let message = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+                else { continue }
+                if message["id"] as? Int == id { return text }
+            }
+        }
+
         /// A WebSocket ping frame; true when the pong came back.
         func ping() async -> Bool {
             await withCheckedContinuation { continuation in
