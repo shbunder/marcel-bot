@@ -36,7 +36,7 @@ from pydantic_ai_harness.spend_limits import SpendLimitExceeded
 from marcel_server.agent import MarcelAgent, spent_its_own_limit
 from marcel_server.conversations import MemberConversations
 from marcel_server.family import FamilyFile, Member
-from marcel_server.job_runs import JOB_DONE, JOB_FAILED, JobNotePart, ignore, on_the_phone
+from marcel_server.job_runs import JOB_DONE, JOB_FAILED, JobNotePart, ignore, job_note_in, on_the_phone
 from marcel_server.projects import MOST_TRIES, WAITS_AT_MOST, Project, Projects, Waiting, macs_of, shown
 from marcel_server.push import Push
 from marcel_server.sidekick import deps_for
@@ -114,9 +114,22 @@ class _Page:
 
     so_far: list[ModelMessage]
     lines: list[JobNotePart] = field(default_factory=list[JobNotePart])
+    done: list[str] = field(default_factory=list[str])
+    """What waits no longer, by id: taken out once the lines are kept, so a restart in between loses neither."""
 
     def add(self, line: str, what: str) -> None:
         self.lines.append(JobNotePart(content=line, source=ModelSource('job'), instruction=what))
+
+    def ends(self, waiting: Waiting, line: str) -> None:
+        """This line ends what waited. The line names it, so that it is not written a second time."""
+        self.lines.append(
+            JobNotePart(content=line, source=ModelSource('job'), instruction=waiting.what, run=waiting.id)
+        )
+        self.done.append(waiting.id)
+
+    def tells_of(self, waiting: Waiting) -> bool:
+        """Whether the line that ends this was kept before: the server stopped before it was taken out."""
+        return any(note.run == waiting.id for message in self.so_far if (note := job_note_in(message)) is not None)
 
 
 @dataclass(kw_only=True)
@@ -232,27 +245,45 @@ class ProjectRuns:
             kept = kept or Conversation(conversation_id=project_id)
             page = _Page(list(kept.messages))
             yield page
-            if not page.lines or self.projects.find(member_id, project_id) is None:
-                return
-            kept.messages += [ModelRequest(parts=[note], timestamp=datetime.now(UTC)) for note in page.lines]
-            await store.save(kept, scope=member_id)
-            if self.projects.find(member_id, project_id) is None:
-                # Deleted while this was written: nothing of it stays.
-                await store.delete(project_id, scope=member_id)
+            if page.lines and self.projects.find(member_id, project_id) is not None:
+                kept.messages += [ModelRequest(parts=[note], timestamp=datetime.now(UTC)) for note in page.lines]
+                await store.save(kept, scope=member_id)
+                if self.projects.find(member_id, project_id) is None:
+                    # Deleted while this was written: nothing of it stays.
+                    await store.delete(project_id, scope=member_id)
+            # Only now, with its line kept: a server that stops before this does it again, or finds the line.
+            for waiting_id in page.done:
+                self.projects.no_longer_waits(member_id, project_id, waiting_id)
 
     async def _write(self, member: Member, project: Project, waiting: Waiting, *, too_old: bool = False) -> str | None:
         """Do what waited, or drop it as too old, and add the line of it to the project's conversation. Gives what
         the member's devices are to be told, None when nothing: not now, it waits again, or it was only dropped."""
         async with self._writing(member.id, project.id) as page:
-            # Taken before it is done: it is done once, whatever happens after.
-            if page is None or self.projects.no_longer_waits(member.id, project.id, waiting.id) is None:
+            if page is None:
                 return None
-            if too_old:
-                page.add(_TOO_OLD.format(what=waiting.what), waiting.what)
-                return None
-            line, told = await self._do(member, project, waiting, page.so_far)
-            if line is not None:
-                page.add(line, waiting.what)
+            if page.tells_of(waiting):
+                page.done.append(waiting.id)
+            elif too_old:
+                page.ends(waiting, _TOO_OLD.format(what=waiting.what))
+            elif waiting.tries >= MOST_TRIES:
+                # Each try ended the server, or was ended with it.
+                page.ends(waiting, _FAILED.format(what=waiting.what))
+                return JOB_FAILED
+            else:
+                return await self._try(member, project, waiting, page)
+        return None
+
+    async def _try(self, member: Member, project: Project, waiting: Waiting, page: _Page) -> str | None:
+        """Do what waits. It keeps waiting meanwhile, with this try counted before: a server that stops while it is
+        done does it again, and not for ever."""
+        trying = self.projects.tried(member.id, project.id, waiting.id)
+        if trying is None:
+            return None
+        line, told = await self._do(member, project, trying, page.so_far)
+        if line is None or self.projects.still_waits(member.id, project.id, waiting.id) is None:
+            # It waits on, or the member took it away meanwhile: then nothing is said of it.
+            return None
+        page.ends(trying, line)
         return told
 
     async def _do(
@@ -273,17 +304,17 @@ class ProjectRuns:
                 )
         except Exception as error:
             if isinstance(error, SpendLimitExceeded) and not spent_its_own_limit(error):
-                # The member's daily limit: nothing was asked of the model. It keeps waiting as it was, and their
-                # work is left alone for a while. The most one piece of work may spend ends it with what it has.
+                # The member's daily limit: nothing was asked of the model, so that was no try. It keeps waiting,
+                # and their work is left alone for a while. The most one piece of work may spend ends it with what
+                # it has.
                 self._at_the_limit[member.id] = self.family.now() + AT_THE_LIMIT_FOR
-                self.projects.wait_again(member.id, project.id, waiting)
+                self.projects.waits_as(member.id, project.id, replace(waiting, tries=waiting.tries - 1))
                 return None, None
             _log.exception('What waited in a project could not be done')
             result = None
-        if deps.met.off and waiting.tries + 1 < MOST_TRIES:
-            # A device went off during the work: it waits again, for that device, since when it first did.
-            again = replace(waiting, device=deps.met.off[0], tries=waiting.tries + 1)
-            self.projects.wait_again(member.id, project.id, again)
+        if deps.met.off and waiting.tries < MOST_TRIES:
+            # A device went off during the work: it waits on, for that device, since when it first did.
+            self.projects.waits_as(member.id, project.id, replace(waiting, device=deps.met.off[0]))
             return None, None
         if result is None or deps.met.off:
             return _FAILED.format(what=waiting.what), JOB_FAILED
