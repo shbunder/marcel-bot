@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.support.app_driver import events_in, reply_text, turn_body
+from tests.support.app_driver import AN_IPHONE, events_in, reply_text, turn_body
 from tests.support.made_up_family import MadeUpFamily, made_up_family
 from tests.support.stand_in_backend import SENT, main, start
 
@@ -25,7 +25,7 @@ def family(tmp_path: Path) -> Generator[MadeUpFamily]:
 def tess(tmp_path: Path, family: MadeUpFamily) -> Generator[tuple[TestClient, dict[str, str]]]:
     app, link = start(tmp_path, port=7466, connection=family.address)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         yield client, {'Authorization': f'Bearer {token}'}
 
 
@@ -128,7 +128,7 @@ def test_the_option_made_up_family_serves_with_that_connection(
     def serve(app: Any, host: str, port: int) -> None:
         link = capsys.readouterr().out.splitlines()[0].removeprefix('Pair the app with: ')
         with TestClient(app) as client:
-            token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+            token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
             asked.append(_ask((client, {'Authorization': f'Bearer {token}'}), 'Dinner'))
 
     main(['--made-up-family', '--folder', str(tmp_path)], serve=serve)

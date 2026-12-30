@@ -16,6 +16,7 @@ from pydantic_ai.models.function import AgentInfo
 
 from marcel_server.family import FamilyFile
 from tests.support.app_driver import (
+    AN_IPHONE,
     PATIENCE,
     events_in,
     move_the_loops_clock,
@@ -31,7 +32,7 @@ def test_pairs_a_phone_and_answers_with_the_scripted_model(tmp_path: Path) -> No
     address, _, code = link.partition('/pair#')
     assert address == 'http://127.0.0.1:7466'
     with TestClient(app) as client:
-        paired = client.post('/pair', json={'code': code})
+        paired = client.post('/pair', json={'code': code, 'device': AN_IPHONE})
         assert paired.status_code == 200, paired.text
         token = paired.json()['token']
         first = client.post('/agent', json=turn_body('Hello'), headers={'Authorization': f'Bearer {token}'})
@@ -44,9 +45,9 @@ def test_a_notification_is_written_down_for_the_phone_that_did_not_show_the_repl
     """MAR-306: two phones of Tess, each with its own address; the one that showed the reply is not told."""
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        phone = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        phone = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         code = FamilyFile(tmp_path / 'family.json').another_phone('tess')
-        ipad = client.post('/pair', json={'code': code}).json()['token']
+        ipad = client.post('/pair', json={'code': code, 'device': AN_IPHONE}).json()['token']
         for token, address in ((phone, 'a1' * 32), (ipad, 'b2' * 32)):
             given = client.put('/push', json={'address': address, 'sandbox': True}, headers=_bearer(token))
             assert given.status_code == 204
@@ -87,7 +88,7 @@ def test_no_model_named_in_the_shell_is_ever_used(tmp_path: Path, monkeypatch: p
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         side_chat = client.post('/side-chats', headers=headers).json()['id']
         on_the_side = client.post(f'/side-chats/{side_chat}/agent', json=turn_body('Hi'), headers=headers)
@@ -100,7 +101,7 @@ def test_a_side_chat_answers_as_the_scripted_model_and_asks_the_phone_for_nothin
     """BAR-1: a side chat is answered by the scripted model too, not by the library's stand-in that calls every tool."""
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         side_chat = client.post('/side-chats', headers=headers).json()['id']
         on_the_side = client.post(
@@ -113,7 +114,7 @@ def test_a_side_chat_answers_as_the_scripted_model_and_asks_the_phone_for_nothin
 def test_a_note_added_from_outside_is_in_the_conversation_of_a_running_backend(tmp_path: Path) -> None:
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         client.post('/agent', json=turn_body('Hello'), headers=headers)
         main(['--folder', str(tmp_path), '--add-note', 'The bins go out tonight.'], serve=never)
@@ -128,7 +129,7 @@ def test_it_asks_the_phone_where_it_is_and_takes_the_answer_later(tmp_path: Path
     """MAR-119: so the app can be tried on a question about the place."""
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         client.post('/agent', json=turn_body('Is it dry where I am'), headers=headers)
         [call] = client.get('/conversation', headers=headers).json()['messages'][-1]['toolCalls']
@@ -144,7 +145,7 @@ def test_it_asks_the_phone_for_the_calendar_and_takes_the_answer_later(tmp_path:
     """MAR-113: the app reads the open question from the conversation, and answers it when it can."""
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         client.post('/agent', json=turn_body('What is in my calendar'), headers=headers)
         message, waiting = client.get('/conversation', headers=headers).json()['messages']
@@ -180,7 +181,7 @@ def test_text_someone_finds_them_in_the_contacts_then_hands_off_the_message(tmp_
     always once the phone has opened the message."""
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         client.post('/agent', json=turn_body('Text Anna I am late'), headers=headers)
         found, find = _answer(client, headers, json.dumps(ANNA))
@@ -210,7 +211,7 @@ def test_text_someone_finds_them_in_the_contacts_then_hands_off_the_message(tmp_
 def test_without_a_number_to_text_it_answers_at_once(tmp_path: Path, phone_says: str) -> None:
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         client.post('/agent', json=turn_body('Text Anna I am late'), headers=headers)
         answered, _ = _answer(client, headers, phone_says)
@@ -221,7 +222,7 @@ def test_without_a_number_to_text_it_answers_at_once(tmp_path: Path, phone_says:
 def test_find_someone_asks_the_contacts_by_the_name_typed(tmp_path: Path) -> None:
     app, link = start(tmp_path, port=7466)
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         client.post('/agent', json=turn_body('Find Anna'), headers=headers)
         answered, find = _answer(client, headers, json.dumps(ANNA))
@@ -234,7 +235,7 @@ def test_an_answer_is_held_back_as_long_as_the_file_says(tmp_path: Path) -> None
     held = tmp_path / HELD
     held.write_text('0\n')
     with TestClient(app) as client:
-        token = client.post('/pair', json={'code': link.partition('#')[2]}).json()['token']
+        token = client.post('/pair', json={'code': link.partition('#')[2], 'device': AN_IPHONE}).json()['token']
         headers = {'Authorization': f'Bearer {token}'}
         with ThreadPoolExecutor() as phone:
             asked = phone.submit(client.post, '/agent', json=turn_body('Hello'), headers=headers)

@@ -1043,32 +1043,6 @@ def test_a_switch_for_the_web_that_is_not_yes_or_no_is_named() -> None:
 # ---- a phone that disconnects itself (MAR-261) -------------------------------------------------------
 
 
-def test_a_phone_that_disconnects_alone_is_let_in_no_longer(tmp_path: Path) -> None:
-    family = FamilyFile(tmp_path / 'family.json')
-    phone = _paired(family, family.add(name='Ann'))
-    ipad = _paired(family, family.another_phone('ann'))
-    ben = _paired(family, family.add(name='Ben'))
-    waiting = family.another_phone('ann')
-
-    assert family.disconnect(hash_token(phone)) is True
-
-    assert family.authenticate(phone) is None
-    assert [getattr(family.authenticate(token), 'id', None) for token in (ipad, ben)] == ['ann', 'ben']
-    assert [kept.id for kept in family.members()[0].phones] == ['2']
-    # A link given out for one more of her phones still works.
-    assert family.pair(waiting) is not None
-
-
-def test_a_phone_no_member_has_disconnects_nothing(tmp_path: Path) -> None:
-    path = tmp_path / 'family.json'
-    family = FamilyFile(path)
-    _paired(family, family.add(name='Ann'))
-    before = path.read_text()
-
-    assert family.disconnect(hash_token('nobodys-token')) is False
-    assert path.read_text() == before
-
-
 # ---- what a member's record must hold ----------------------------------------------------------------
 
 

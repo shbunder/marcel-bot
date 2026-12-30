@@ -25,7 +25,7 @@ from marcel_server.errors import plainly
 from marcel_server.family import Assistant, avatar_shown
 from marcel_server.outside import OUTSIDE_CONTENT
 from marcel_server.sent_before import FINGERPRINTS
-from tests.support.app_driver import AppDriver, events_in, start_marcel, turn_body
+from tests.support.app_driver import AN_IPHONE, AppDriver, events_in, start_marcel, turn_body
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
 
@@ -123,13 +123,21 @@ def test_a_wrong_used_or_late_pairing_code_gets_the_same_plain_answer(marcel: Ap
 
 def test_pairing_needs_a_code(marcel: AppDriver) -> None:
     assert marcel.client.post('/pair', json={}).status_code == 422
-    assert marcel.client.post('/pair', json={'code': 7}).status_code == 422
+    assert marcel.client.post('/pair', json={'code': 7, 'device': AN_IPHONE}).status_code == 422
+
+
+def test_pairing_needs_what_the_device_is(marcel: AppDriver) -> None:
+    code = marcel.family.another_phone('ann')
+
+    assert marcel.client.post('/pair', json={'code': code}).status_code == 422
+    # The code was not used up by that.
+    assert marcel.client.post('/pair', json={'code': code, 'device': AN_IPHONE}).status_code == 200
 
 
 def test_a_pairing_code_far_longer_than_any_real_one_is_refused_unread(marcel: AppDriver) -> None:
     # Anyone on the internet can call this address, so it does not take in whatever it is sent.
-    assert marcel.client.post('/pair', json={'code': 'x' * 200}).status_code == 404
-    assert marcel.client.post('/pair', json={'code': 'x' * 201}).status_code == 422
+    assert marcel.client.post('/pair', json={'code': 'x' * 200, 'device': AN_IPHONE}).status_code == 404
+    assert marcel.client.post('/pair', json={'code': 'x' * 201, 'device': AN_IPHONE}).status_code == 422
 
 
 class _Page(HTMLParser):
@@ -432,7 +440,7 @@ def test_a_phone_that_pairs_is_told_the_name_and_tone_of_its_members_assistant(m
     juno = Assistant('Juno', 'warm', 'frog-00k8-0jeq')
     code = marcel.family.add(name='Cas', assistant=juno)
 
-    answer = marcel.client.post('/pair', json={'code': code}).json()
+    answer = marcel.client.post('/pair', json={'code': code, 'device': AN_IPHONE}).json()
 
     assert answer['assistant'] == {'name': 'Juno', 'tone': 'warm', 'avatar': 'frog-00k8-0jeq'}
 

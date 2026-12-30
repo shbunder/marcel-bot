@@ -324,18 +324,6 @@ def test_signing_a_device_out_in_an_app_closes_its_link_at_once(
     assert json.loads(marcel.family.path.with_name('devices-offers.json').read_text()) == {}
 
 
-def test_a_device_that_signs_itself_out_the_older_way_has_its_link_closed_too(marcel: AppDriver) -> None:
-    phone = StandInDevice('iphone')
-    with phone.linked(marcel.client, 'ann-app-token'):
-        until(lambda: listed(marcel, 'dev_ann1')['offers'])
-
-        assert marcel.client.delete('/phone', headers=ANN).status_code == 204
-
-        until(lambda: phone.closed_with is not None)
-    assert phone.closed_with == 4401
-    assert not links(marcel).on('dev_ann1')
-
-
 def test_a_device_the_owner_signed_out_with_the_command_loses_its_link_within_seconds(
     marcel: AppDriver, garden: Path
 ) -> None:

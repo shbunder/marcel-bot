@@ -103,8 +103,7 @@ class _DeviceNamed(BaseModel):
 class _PairingRequest(BaseModel):
     # Anyone on the internet can send this. A real code is 43 characters.
     code: str = Field(max_length=200)
-    # An app from before devices had a name sends none: it is an iPhone.
-    device: _DeviceNamed = _DeviceNamed(name='iPhone', kind='iphone')
+    device: _DeviceNamed
 
 
 class _SignInAnswer(BaseModel):
@@ -343,7 +342,6 @@ def _know_the_devices(
     app.state.links = links
     known = _Known(family, addresses, seen, links, look_at_projects)
     app.include_router(_devices(known))
-    app.include_router(_this_phone(known))
 
 
 _NO_SERVICE = Said(
@@ -1405,23 +1403,6 @@ def _conversation(
             cut_off.shown(member.id, waiting_too=False)
             return since
         return await _so_far(answering, cut_off, pages, member, limit=limit, before=before)
-
-    return door
-
-
-def _this_phone(known: _Known) -> APIRouter:
-    door = APIRouter()
-
-    @door.delete('/phone', status_code=204)
-    async def disconnect(credentials: _Credentials) -> Response:
-        """This phone disconnects: its app token is let in no longer and its push address is told nothing (MAR-261).
-        The member's other phones, and every other member, are untouched."""
-        found = known.family.phone(credentials.credentials) if credentials else None
-        if found is None:
-            raise HTTPException(status_code=401, detail='unknown or missing app token')
-        known.family.disconnect(found[1].token_sha256)
-        known.signed_out(found[1])
-        return Response(status_code=204)
 
     return door
 

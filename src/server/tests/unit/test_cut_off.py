@@ -46,7 +46,12 @@ def settings(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest
 
 @pytest.fixture
 def marcel(settings: Settings) -> Generator[AppDriver]:
-    """The Marcel before the restart. Left running, it is one that was killed: it never got to clean up."""
+    """The Marcel before the restart. Left running, it is one that was killed: it never got to clean up.
+
+    A test that ends with a reply under way may leave the warning "coroutine '_GraphIterator._run_tracked_task' was
+    never awaited" in a full run, at some later test. The test's event loop cancels every task as it closes, and
+    a step the run had only just made is cancelled before it began. Nothing is lost. It is left visible on
+    purpose: if it ever shows for a run that was not cut off, that is a mistake to find."""
     with start_marcel(settings) as marcel:
         yield marcel
 
