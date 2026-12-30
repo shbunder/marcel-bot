@@ -9,7 +9,7 @@ your question about the file is answered by itself once the Mac is back.
 
 | | Server | Apps | Done |
 |---|---|---|---|
-| 1 | Carried over from the earlier Marcel into `src/server/`: conversation, members, costs, copies | Carried over into `src/apps/`: the shared packages and the iPhone app. They build and pass their tests | |
+| 1 | Carried over from the earlier Marcel into `src/server/`: conversation, members, costs, copies | Carried over into `src/apps/`: the shared packages and the iPhone app. They build and pass their tests | Both |
 | 2 | `make install-server`, on Linux and on a Mac, for either edition | The Mac app's window and `make install-mac-app`, for either edition | |
 | 3 | Devices: signing in with a code, the list, signing one out | Signing in on the iPhone and the Mac, and approving a new device. `make install-iphone-app`, to try it on a real iPhone | |
 | 4 | The link to a device, and the tools a device offers | The Mac lends folders, read only. The iPhone gives its place | |
