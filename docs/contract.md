@@ -60,14 +60,27 @@ What else holds:
 A signed-in device opens a WebSocket at `/devices/link`, with the same `Authorization` header as every request. Over it the **device is an MCP server and Marcel's server is the
 client**: each text frame is one JSON-RPC message of MCP. So a device names its tools itself, and a new kind of
 device needs no new contract. Which version of MCP they speak is settled by MCP's own `initialize`; neither side
-fixes one. The device opens the link again after 1, 2, 4 and at most 30 seconds. A second link of the
-same device closes the first. A device is `on` while its link is open.
+fixes one. The device opens the link again after 1, 2, 4 and at most 30 seconds. A device is `on` while its link
+is open.
 
 - **Still there?** The server sends a WebSocket ping frame every 20 seconds. Without a pong within 20 seconds it closes the
   link and the device is off.
 - **Not signed in.** With a token the server does not know, the WebSocket is not opened: the answer is `401`. When a
   device is signed out while its link is open, the link closes with code `4401`. After either the app does not try again
   but asks the member to sign in.
+- **A second link** of the same device takes over: the server closes the older one with code `4409`. After `4409`
+  the app does not open that link again.
+- **Signed out elsewhere.** Signing out in an app closes the link at once. When the owner signs a device out with
+  the server's command, the link closes within 5 seconds. Both with `4401`. The server also looks whether the device
+  is still signed in just before it sends a call and just before it uses the answer.
+- **The start.** The server sends `initialize` as soon as the link is open, then `tools/list`. A device that does
+  not answer either within 30 seconds, or sends what is not MCP, is closed with code `1002`; it may open again.
+- **Limits.** One message is at most 2 MB: a larger one closes the link with code `1009`, and the device may open
+  it again. A call is answered within 60 seconds; after that the server stops waiting and sends MCP's
+  `notifications/cancelled`. The server sends a device at most 4 calls at one time.
+- **Only the tools below.** The server uses the tools this page names for the device's kind (`iphone` or `mac`)
+  and ignores every other tool a device lists. `offers` in `GET /devices` names only those.
+- **One member.** A device is asked only on behalf of the member it is signed in for.
 
 | Tool | Offered by | Arguments | Result (`structuredContent`) |
 |---|---|---|---|
