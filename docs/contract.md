@@ -110,7 +110,8 @@ The avatar of Marcel and of every sidekick is one of two things, wherever this p
 - **a ready-made one**: its name as a string, such as `"frog"`;
 - **one of your own**: its recipe, an object in AvatarKit's recipe format. Its `name` is `own-` and an id the server gives,
   so it is never taken for a ready-made one or for another of your own. The server takes a recipe that is a JSON
-  object of at most 20 kB whose `name` is `own-` and 1 to 40 small letters or digits.
+  object of at most 20 kB whose `name` is `own-` and 1 to 40 small letters or digits. Its lists and objects are at most
+  32 deep, and it holds no number that JSON cannot write, such as `NaN`. Any other recipe is refused with `422`.
 
 A member describes an avatar in words, and the AI writes the recipe. **The app checks and draws it**, with the same rules
 as the ready-made ones; the server only checks that it is well formed and at most 20 kB. The member sees only drawings
