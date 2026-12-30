@@ -5,7 +5,8 @@
   "sidekick": {
     "name": "Moss",
     "avatar": "frog",
-    "tone": "warm"
+    "tone": "warm",
+    "model": "auto"
   },
   "folders": [
     {
