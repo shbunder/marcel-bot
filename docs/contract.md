@@ -162,10 +162,13 @@ the same `since`. When the work fails for another reason, one line in the conver
 longer. Everything open for longer than 7 days is dropped, and the conversation says so. When waiting work was
 done, the member's devices get a notification, but not a device that is showing that conversation.
 
-**Hearing of changes.** `GET /conversation/changes`, the one stream a device keeps open, also tells of projects:
-`event: changed` with `{"project": "<id>", "number": <the newest number of its conversation>}`, once for each
-project when the stream opens and again whenever a number moves. The app then asks
-`GET /projects/{id}/conversation` with `after`. An event without `project` is about the main conversation, as before.
+**Hearing of changes.** `GET /conversation/changes`, the one stream a device keeps open, also tells of projects,
+with an event of its own: `event: project_changed` with `{"project": "<id>", "number": <the newest number of its
+conversation>}`. It comes once for each project when the stream opens, and again whenever its number moves or
+something else of the project changes that an app shows: a folder going on or off, something added to or taken
+from `waiting`, and the project being changed or deleted, also from another device. The app then asks
+`GET /projects/{id}`, and `GET /projects/{id}/conversation` with `after`; a `404` means the project is gone. For a
+project that is gone `number` is the last one told. `event: changed` is about the main conversation only, as before.
 
 ## Settings
 
