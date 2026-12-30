@@ -133,16 +133,19 @@ value can do harm with (cost money, show something to somebody else, send someth
 The rest is there when you look for it: "And 4 more" under the list, or the field that finds a setting. Under a
 setting stands what needs saying about it: a mistake, in the server's words, and what a wrong value can do.
 
-**The field on top** (⌘K) finds a setting by the words of its line, its name in the file or its value, in your own
-file and in every project's. What it finds is in the middle, each under the name of its file, to change right
+**The field on top** (⌘K) finds a setting by the words of its line, its name in the file, its value or its
+choices, in the file's words and in the words on the buttons ("nl" and "Nederlands"), in your own file and in
+every project's. What it finds is in the middle, each under the name of its file, to change right
 there. Escape empties the field; so does going to another place.
 
 **As a file.** "As a list" and "As a file" show the same settings: the file is JSON with the server's line above
 each setting, as the server writes it from the values. Type in it and "Save the file" sends the whole text. What
 you type stays as you type it: a quote stays a straight quote, and nothing is corrected. What
 is wrong comes back all together, each with the number of its line and that line itself, in the server's words;
-nothing is changed then, and what you typed stays. When somebody saved the file meanwhile, what you typed stays
-too: what was saved stands under it, and two buttons say what becomes of both.
+nothing is changed then, and what you typed stays. What you are typing stays as well when you go to the list,
+another page or the field on top, and when the file changes elsewhere meanwhile. Whenever the file is no longer
+the one you started from, what was saved stands under what you typed, and two buttons say what becomes of both;
+nothing is sent until you choose.
 
 **Not saved.** A switch or a choice whose save did not arrive goes back to what the server has, and says beside it
 what was not saved and why, with "Try again". A field keeps your words, with the reason beside it.

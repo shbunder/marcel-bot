@@ -76,24 +76,28 @@ struct ListOrFile: View {
 struct SettingsTextContent: View {
     var name: String
     var settings: SettingsModel
-    @State private var draft = ""
     @Environment(\.colorScheme) private var scheme
-
     @Environment(\.textDrawnStill) private var still
 
     private var saved: String { settings.file(name)?.text ?? "" }
+    private var kept: SettingsModel.KeptText? { settings.keptText(in: name) }
+    /// What is typed lives in the model, not here: it is still there after "As a list", another page or the search,
+    /// and is not lost when the file changes elsewhere.
+    private var typed: Binding<String> {
+        Binding(get: { settings.textShown(in: name) }, set: { settings.typeText($0, in: name) })
+    }
 
     /// The text to type in. A picture cannot draw a field that takes the keyboard: there it is the words alone.
     @ViewBuilder private var editor: some View {
         if still {
-            Text(draft).frame(maxWidth: .infinity, alignment: .topLeading)
+            Text(typed.wrappedValue).frame(maxWidth: .infinity, alignment: .topLeading)
         } else {
-            PlainTextEditor(text: $draft, label: String(localized: "The file as text", bundle: .module))
+            PlainTextEditor(text: typed, label: String(localized: "The file as text", bundle: .module))
         }
     }
-    private var kept: SettingsModel.KeptText? { settings.keptText(in: name) }
 
     var body: some View {
+        let text = typed.wrappedValue
         VStack(alignment: .leading, spacing: 12) {
             if let problem = settings.problem(of: name) { WarningBox(text: problem) }
             editor
@@ -103,29 +107,25 @@ struct SettingsTextContent: View {
                 .frame(minHeight: 320, alignment: .topLeading)
                 .background(Neutral.field(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             ForEach(Array(settings.textMistakes(in: name).enumerated()), id: \.offset) { _, mistake in
-                WarningBox(bold: Self.at(mistake, in: kept?.mine ?? draft), text: mistake.says)
+                WarningBox(bold: Self.at(mistake, in: text), text: mistake.says)
             }
             if let kept, let theirs = kept.theirs {
                 savedMeanwhile(theirs)
-            } else if draft != saved {
+            } else if text != saved {
                 if let reason = kept?.reason {
                     WarningBox(bold: String(localized: "The file is not saved.", bundle: .module), text: reason)
                 }
                 HStack(spacing: 8) {
                     small(String(localized: "Save the file", bundle: .module)) {
-                        Task { await settings.write(draft, to: name) }
+                        Task { await settings.write(text, to: name) }
                     }
                     small(String(localized: "Put back what is saved", bundle: .module)) {
                         settings.letGoOfText(in: name)
-                        draft = saved
                     }
                 }
             }
         }
         .disabled(settings.isWriting(name))
-        // What the member typed and is not saved stays; else the file as the server has it, also when it changes.
-        .onChange(of: saved, initial: true) { _, now in if kept == nil { draft = now } }
-        .onChange(of: kept?.mine, initial: true) { _, mine in if let mine { draft = mine } }
     }
 
     /// Where a mistake is: the number of its line in what was typed, and that line itself, so that it is found at a
@@ -156,10 +156,7 @@ struct SettingsTextContent: View {
             WideButton(title: String(localized: "Save what I typed. It replaces what was saved meanwhile.", bundle: .module),
                        isMain: false) { Task { await settings.keepMyText(in: name) } }
             WideButton(title: String(localized: "Leave it as it was saved meanwhile. What I typed is not saved.", bundle: .module),
-                       isMain: false) {
-                settings.letGoOfText(in: name)
-                draft = saved
-            }
+                       isMain: false) { settings.letGoOfText(in: name) }
         }
     }
 

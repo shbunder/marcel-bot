@@ -426,8 +426,9 @@ value can do harm with (cost money, show something to somebody else, send someth
 The rest is there when you look for it: "And 4 more" under the list, or the field that finds a setting. Under a
 setting stands what needs saying about it: a mistake, in the server's words, and what a wrong value can do.
 
-**Find a setting.** The field on top of "Settings" finds a setting by the words of its line, its name in the file
-or its value, in your own file and in every project's. What it finds stands in place of the list, each under the
+**Find a setting.** The field on top of "Settings" finds a setting by the words of its line, its name in the file,
+its value or its choices, in the file's words and in the words on the buttons ("nl" and "Nederlands"), in your own
+file and in every project's. What it finds stands in place of the list, each under the
 name of its file, to change right there.
 
 **Not saved.** A switch or a choice whose save did not arrive goes back to what the server has, and says beside it

@@ -997,6 +997,23 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(model.textDraft(in: "mine"), "saved: nothing is being typed any more")
     }
 
+    /// After a mistake the member types on in the same text: what is kept follows the typing, and typed back to the
+    /// file as it is, nothing is kept any more.
+    func testTypingOnAfterAMistakeChangesWhatIsKept() async {
+        await model.reload()
+        await model.open("mine")
+        client.nextSaveFails = SettingsError.mistakes([SettingsMistake(line: 1, key: nil, says: "This is not JSON.")])
+        await model.write("{ wrong", to: "mine")
+
+        model.typeText("{ better", in: "mine")
+        XCTAssertEqual(model.keptText(in: "mine")?.mine, "{ better")
+        XCTAssertEqual(model.keptText(in: "mine")?.from, "{}")
+
+        model.typeText("{}", in: "mine")
+        XCTAssertNil(model.keptText(in: "mine"))
+        XCTAssertEqual(model.textMistakes(in: "mine"), [], "nothing typed is wrong any more")
+    }
+
     /// Anything in the file changes elsewhere while the member types in it: a tone changed on the phone is enough.
     /// Their text stays, and becomes the choice with both texts; nothing goes through without a word.
     func testATextThatIsBeingTypedStaysWhenTheFileChangesElsewhereAndBecomesAChoice() async {

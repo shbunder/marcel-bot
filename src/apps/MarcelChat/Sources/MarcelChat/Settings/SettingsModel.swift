@@ -396,12 +396,26 @@ public final class SettingsModel {
     /// there after "As a list", another page or the search, and is not lost when the file changes elsewhere: it then
     /// becomes the choice with both texts. The file's own text is no draft.
     public func typeText(_ text: String, in name: String) {
-        guard let file = read[name], keptTexts[name] == nil else { return }
-        if text == file.text {
+        guard let file = read[name], !writing.contains(name) else { return }
+        if let kept = keptTexts[name] {
+            // Typing on in a text that was not saved: what is kept follows. Back at the file as it is, with nothing
+            // of anybody else's beside it, there is nothing to keep.
+            if text == file.text, kept.theirs == nil {
+                keptTexts[name] = nil
+                wrongTexts[name] = nil
+            } else {
+                keptTexts[name]?.mine = text
+            }
+        } else if text == file.text {
             textDrafts[name] = nil
         } else {
             textDrafts[name] = (text, textDrafts[name]?.from ?? file.text)
         }
+    }
+
+    /// What stands in the editor of a file: what the member typed and is not saved, else the file as it is saved.
+    public func textShown(in name: String) -> String {
+        keptTexts[name]?.mine ?? textDrafts[name]?.text ?? read[name]?.text ?? ""
     }
 
     /// The text that is being typed for this file; nil when it is the file as it is saved.
