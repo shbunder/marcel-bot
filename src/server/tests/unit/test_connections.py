@@ -1901,6 +1901,39 @@ def test_every_step_of_a_helper_and_the_end_of_its_task_tell_the_service_which_m
         assert (claims['sub'], claims['role'], claims['aud']) == ('ben', 'member', 'fam')
 
 
+def test_every_call_in_a_members_own_conversation_tells_the_service_which_member_asks(tmp_path: Path) -> None:
+    """The service opens the mail or the calendar of who the proof names. Whatever it is asked in Ben's conversation,
+    a tool's list or a call, is asked as Ben with his role: never as nobody."""
+    with listing_service() as service:
+        kit = _with_weather(service.url, tmp_path / 'key.pem', lists_within=AMPLY)
+        _turns([kit.capability()], [], [('weather_forecast', {})])
+
+    asked = [(method, proof) for method, proof in service.proofs if method.startswith('tools/')]
+    assert [method for method, _ in asked] == ['tools/list', 'tools/call']
+    key = _public_key(kit._proofs)  # pyright: ignore[reportPrivateUsage]
+    for _, proof in asked:
+        claims = jwt.decode(proof, key, algorithms=['EdDSA'], audience='fam')
+        assert (claims['sub'], claims['role'], claims['aud']) == ('ben', 'member', 'fam')
+
+
+def test_the_look_at_a_group_a_member_loads_is_asked_as_that_member(tmp_path: Path) -> None:
+    with listing_service() as service:
+        kit = KitService(service.url, service='fam', proofs=Proofs(tmp_path / 'key.pem'), answers_within=AMPLY)
+        assert _ended(lambda: asyncio.run(kit.refresh())) is True
+        assert kit.copy is not None
+        kit.copy = Copy.of(_described(_entry('weather')), kit.copy.tools)
+        at_the_start = len(service.proofs)
+
+        _ended(lambda: _offered(kit, 'member', ('load_capability', {'id': 'fam/weather'})))
+
+    asked = service.proofs[at_the_start:]
+    assert [method for method, _ in asked if method.startswith('tools/')] == ['tools/list']
+    key = _public_key(kit._proofs)  # pyright: ignore[reportPrivateUsage]
+    for _, proof in asked:
+        claims = jwt.decode(proof, key, algorithms=['EdDSA'], audience='fam')
+        assert (claims['sub'], claims['role']) == ('ben', 'member')
+
+
 def test_a_service_that_does_not_answer_when_a_task_ends_is_only_logged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
