@@ -187,10 +187,12 @@ def stream_of(marcel: AppDriver, token: str) -> Generator[list[dict[str, Any]]]:
     events: list[dict[str, Any]] = []
 
     async def hear() -> None:
-        async for text in live.stream(member, token):
-            if text.startswith('event: '):
-                name, data = text.strip().split('\n')
-                events.append({'event': name.removeprefix('event: '), **json.loads(data.removeprefix('data: '))})
+        async for piece in live.stream(member, token):
+            # What one look found comes as one piece: events with an empty line after each.
+            for text in piece.split('\n\n'):
+                if text.startswith('event: '):
+                    name, data = text.split('\n')
+                    events.append({'event': name.removeprefix('event: '), **json.loads(data.removeprefix('data: '))})
 
     portal = marcel.client.portal
     assert portal is not None

@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import anyio.to_thread
 from fastapi import FastAPI
@@ -40,6 +41,7 @@ from marcel_server.conversations import MemberConversations
 from marcel_server.family import FamilyFile, Member, Phone, hash_token
 from marcel_server.jobs import Jobs
 from marcel_server.members import pairing_link
+from marcel_server.own_settings import OwnSettings
 from marcel_server.projects import Projects
 from marcel_server.proofs import Proofs
 from marcel_server.push import Outcome, Push, PushAddress, PushAddresses
@@ -155,10 +157,14 @@ class StandInApple:
 
     def __init__(self) -> None:
         self.sent: list[tuple[PushAddress, str, str]] = []
+        # Of those, which came without sound.
+        self.silent: list[tuple[PushAddress, str, str]] = []
         self.gone: set[str] = set()
 
-    async def send(self, to: PushAddress, *, title: str, body: str) -> Outcome:
+    async def send(self, to: PushAddress, *, title: str, body: str, sound: bool = True) -> Outcome:
         self.sent.append((to, title, body))
+        if not sound:
+            self.silent.append((to, title, body))
         return Outcome.GONE if to.address in self.gone else Outcome.SENT
 
 
@@ -211,6 +217,8 @@ class AppDriver:
     patience: Patience
     sidekicks: Sidekicks
     drawings: AvatarDrawings
+    # What each member keeps for themselves (docs/contract.md, "Settings").
+    own: OwnSettings
     # How long the server waits for the app's word that a reply was shown (`SEEN_WITHIN`).
     seen_within: float = SEEN_WITHIN
 
@@ -550,6 +558,7 @@ def start_marcel(
     side_chat_model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDE_CHAT_MODEL)
     job_model = FunctionModel(model.answer, stream_function=model.reply, model_name=JOB_MODEL)
     apple = StandInApple()
+    own = OwnSettings(members, family, ZoneInfo(settings.timezone))
     # Every sidekick is the same scripted stand-in, under a name of its own.
     sidekicks = Sidekicks.of(settings, Projects(members, clock), spending)
     sidekicks.agent.model = FunctionModel(model.answer, stream_function=model.reply, model_name=SIDEKICK_MODEL)
@@ -579,11 +588,12 @@ def start_marcel(
             cut_off_shown_within=CUT_OFF_SHOWN_WITHIN,
             # A test looks itself, with `look_at_the_cut_offs`.
             look_at_cut_offs_every=None,
+            own=own,
         ),
         family=family,
         proofs=proofs,
         conversations=conversations,
-        push=Push(PushAddresses(Path(tempfile.mkdtemp()) / 'push.json'), apple),
+        push=Push(PushAddresses(Path(tempfile.mkdtemp()) / 'push.json'), apple, own, clock),
         services=[] if kit is None else [kit(proofs)],
     )
     app.state.tasks.clock = clock
@@ -608,6 +618,7 @@ def start_marcel(
             seen_within=seen_within,
             sidekicks=sidekicks,
             drawings=drawings,
+            own=own,
         )
 
 

@@ -5,6 +5,9 @@ The app asks `GET /conversation/changes` and keeps the answer open (server-sent 
 number moves. Nothing else is sent: the phone then asks `GET /conversation` after its own number, as it does on
 every start. So a phone that is away has nothing kept for it, and there is no second way to get messages.
 
+The same connection tells of a member's projects and of their own settings, each with an event of its own
+(docs/contract.md, "Hearing of changes").
+
 The change log is read once a second for each open phone, so a change made by any route is told at once, not only
 those that pass through a turn. A connection ends when its phone's token is taken back, when the phone hangs up,
 or when the server stops. It keeps no state of its own beyond the count of open connections.
@@ -45,12 +48,15 @@ class Live:
         family: FamilyFile,
         *,
         projects: ProjectStates | None = None,
+        settings: Callable[[str], int | None] | None = None,
         tick: float = TICK_SECONDS,
         keep_alive: float = KEEP_ALIVE_SECONDS,
     ) -> None:
         self._conversations = conversations
         self._family = family
         self._projects = projects
+        # The version of a member's own file of settings now. None: this member has none.
+        self._settings = settings
         self._tick = tick
         self._keep_alive = keep_alive
         self._closing = asyncio.Event()
@@ -114,20 +120,32 @@ class Live:
             quiet_since = loop.time()  # pragma: no mutate
             # What this connection was told of each project: how it stood, and the number of its conversation.
             told: dict[str, tuple[str, int]] = {}
+            # The version of the member's own settings this connection was told.
+            settings: list[int] = []
             while not self._closing.is_set() and self._still_theirs(member.id, app_token):
                 number = await asyncio.to_thread(self._latest_number, member.id)
-                events = await self._of_projects(member.id, told)
+                events = self._of_settings(member.id, settings) + await self._of_projects(member.id, told)
                 if number != sent:
                     sent = number
                     events.insert(0, f'event: changed\ndata: {json.dumps({"number": number})}\n\n')
                 if not events and loop.time() - quiet_since >= self._keep_alive:
                     events.append(': keep-alive\n\n')
-                for event in events:
+                if events:
                     quiet_since = loop.time()
-                    yield event
+                    # What one look found goes down together.
+                    yield ''.join(events)
                 await self._pause(self._tick)
         finally:
             self._open -= 1
+
+    def _of_settings(self, member_id: str, told: list[int]) -> list[str]:
+        """An event when the member's own file of settings has another version than this connection was told, by
+        whichever door it changed (docs/contract.md, "Hearing of changes")."""
+        version = self._settings(member_id) if self._settings else None
+        if version is None or told == [version]:
+            return []
+        told[:] = [version]
+        return [f'event: settings_changed\ndata: {json.dumps({"file": "mine", "version": version})}\n\n']
 
     async def _of_projects(self, member_id: str, told: dict[str, tuple[str, int]]) -> list[str]:
         """An event for each project of this member, and of no one else, that an app has something new to ask

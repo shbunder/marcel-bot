@@ -13,7 +13,7 @@ from urllib.parse import parse_qs
 from ag_ui.core import AssistantMessage, RunAgentInput, TextInputContent, ToolMessage, UserMessage
 from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StrictInt, StringConstraints
 from pydantic_ai import CancellationToken, UsageLimits
 from pydantic_ai.conversation_store import ConversationEntry, ConversationRecord, ConversationStore
 from pydantic_ai.exceptions import RunCancelled
@@ -53,6 +53,8 @@ from marcel_server.job_runs import JobRuns, owes_an_answer, running_every
 from marcel_server.jobs import Jobs, Outcome, UnreadableJobsError
 from marcel_server.link import Device, Links
 from marcel_server.live import Live
+from marcel_server.own_settings import NAME as MINE
+from marcel_server.own_settings import OwnSettings, SavedInBetweenError
 from marcel_server.project_runs import ProjectRuns, ProjectStates
 from marcel_server.projects import Project, ProjectRefusedError, macs_of
 from marcel_server.projects import shown as project_shown
@@ -60,6 +62,7 @@ from marcel_server.proofs import Proofs
 from marcel_server.push import ANSWERED, GO_ON, Push, PushAddress, PushAddresses
 from marcel_server.questions import Card, asked_in
 from marcel_server.sent_before import CannotKeepError, SentBefore
+from marcel_server.settings_text import MistakesError
 from marcel_server.side_chats import LONGEST_NOTE, SideChats, WaitingForAnAnswerError
 from marcel_server.sidekick import Met, Sidekicks, deps_for
 from marcel_server.stopped import keep_what_was_written
@@ -192,6 +195,8 @@ class Answering:
     # What makes an avatar of the member's own from their words.
     drawings: AvatarDrawings = field(kw_only=True)
     look_at_projects_every: float | None = field(default=60.0, kw_only=True)
+    # What each member keeps for themselves: look, language, quiet hours, and their assistant's name, tone and model.
+    own: OwnSettings = field(kw_only=True)
 
 
 def create_app(
@@ -242,7 +247,8 @@ def create_app(
     # The phones' open connections (MAR-164). Ended when the server stops, so the stop does not wait for them.
     links = Links(answering.devices_offers)
     project_runs = _project_runs(answering, family, conversations, cut_off, links)
-    live = Live(conversations, family, projects=ProjectStates(project_runs.projects, conversations, links.on))
+    states = ProjectStates(project_runs.projects, conversations, links.on)
+    live = Live(conversations, family, projects=states, settings=answering.own.version)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
@@ -271,8 +277,7 @@ def create_app(
     app.add_middleware(_SignInBeforeBody, family=family)
     app.include_router(_without_a_token(family, proofs, answering.get_the_app))
     _know_the_devices(app, family, answering, cut_off.push.addresses, (links, project_runs.look_soon))
-    app.include_router(_own_assistant(family))
-    app.include_router(_avatar_drawings(family, answering.drawings))
+    _know_what_is_their_own(app, family, answering)
     app.include_router(_introduction(family, conversations, main_turns, services[0] if services else None))
     # Reachable from outside, so a test can wait for a turn the app no longer follows, run due jobs, or
     # look at the connection services' tasks.
@@ -390,6 +395,26 @@ class _NotesWhoAsked:
             await send(message)
 
         await self._app(scope, receive, noting)
+
+
+class _InTheLanguageTheyChose:
+    """A member who chose a language in their settings is answered in it, whatever their device asks for
+    (docs/contract.md, "Settings"): the request goes on as if the device had asked for that language."""
+
+    def __init__(self, app: ASGIApp, family: FamilyFile, own: OwnSettings) -> None:
+        self._app = app
+        self._family = family
+        self._own = own
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope['type'] == 'http':
+            credentials = await _bearer(Request(scope))
+            member = self._family.authenticate(credentials.credentials) if credentials else None
+            chosen = self._own.language(member.id) if member else None
+            if chosen is not None:
+                others = [(name, value) for name, value in scope['headers'] if name != b'accept-language']
+                scope = {**scope, 'headers': [*others, (b'accept-language', chosen.encode())]}
+        await self._app(scope, receive, send)
 
 
 class _SignInBeforeBody:
@@ -936,6 +961,76 @@ def _avatar_drawings(family: FamilyFile, drawings: AvatarDrawings) -> APIRouter:
         return found(_member_for(family, credentials), drawing_id).shown()
 
     return door
+
+
+def _know_what_is_their_own(app: FastAPI, family: FamilyFile, answering: Answering) -> None:
+    """What a member makes their own: their assistant, an avatar drawn for them, and their settings."""
+    app.include_router(_own_assistant(family))
+    app.include_router(_avatar_drawings(family, answering.drawings))
+    app.add_middleware(_InTheLanguageTheyChose, family=family, own=answering.own)
+    app.include_router(_settings(family, answering.own))
+
+
+class _Changes(BaseModel):
+    """Some settings of a file changed. `null` puts one back to normal."""
+
+    version: StrictInt
+    changes: dict[str, Any] = Field(max_length=100)
+
+
+class _Typed(BaseModel):
+    """A whole file of settings as the member typed it."""
+
+    version: StrictInt
+    text: str
+
+
+def _settings(family: FamilyFile, own: OwnSettings) -> APIRouter:
+    """The settings a member may change, as a list and as a file they can type in (docs/contract.md, "Settings")."""
+    door = APIRouter()
+
+    def mine(file: str, credentials: HTTPAuthorizationCredentials | None) -> Member:
+        member = _member_for(family, credentials)
+        if file != MINE:
+            raise HTTPException(status_code=404, detail='no such file of settings')
+        return member
+
+    def saved(member: Member, language: Language, save: Callable[[], None]) -> Response:
+        try:
+            save()
+        except SavedInBetweenError:
+            raise HTTPException(status_code=409, detail=_SAVED_IN_BETWEEN) from None
+        except MistakesError as wrong:
+            mistakes = [mistake.shown(language) for mistake in wrong.mistakes]
+            return JSONResponse({'mistakes': mistakes}, status_code=422)
+        return JSONResponse(own.shown(member.id, language))
+
+    @door.get('/settings')
+    async def files(credentials: _Credentials) -> dict[str, list[str]]:
+        _member_for(family, credentials)
+        return {'files': [MINE]}
+
+    @door.get('/settings/{file:path}')
+    async def read(file: str, credentials: _Credentials, language: _InTheirLanguage) -> dict[str, object]:
+        return own.shown(mine(file, credentials).id, language)
+
+    @door.patch('/settings/{file:path}')
+    async def change(file: str, sent: _Changes, credentials: _Credentials, language: _InTheirLanguage) -> Response:
+        member = mine(file, credentials)
+        return saved(member, language, lambda: own.change(member.id, sent.version, sent.changes))
+
+    @door.put('/settings/{file:path}')
+    async def typed(file: str, sent: _Typed, credentials: _Credentials, language: _InTheirLanguage) -> Response:
+        member = mine(file, credentials)
+        return saved(member, language, lambda: own.typed(member.id, sent.version, sent.text))
+
+    return door
+
+
+_SAVED_IN_BETWEEN = Said(
+    'Somebody saved these settings in between. Read them again.',
+    'Iemand heeft deze instellingen intussen opgeslagen. Lees ze opnieuw.',
+)
 
 
 def _introduction(

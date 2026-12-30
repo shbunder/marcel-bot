@@ -3,7 +3,8 @@
 Each phone gives its push address after pairing. When a turn ends and no app is following it, the
 member's phones are told through Apple's push service: each of them that did not show the reply (MAR-306).
 The notification says only that the assistant answered, never what: what is in a notification passes through Apple.
-It is in the language the phone gave with its address (MAR-250).
+It is in the language the member chose in their settings, else the one the phone gave with its address (MAR-250).
+Within the member's quiet hours it comes without sound (docs/contract.md, "Settings").
 """
 
 import json
@@ -13,6 +14,7 @@ import time
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Protocol
@@ -21,6 +23,7 @@ import httpx2
 import jwt
 
 from marcel_server.family import Member
+from marcel_server.own_settings import OwnSettings
 from marcel_server.words import DUTCH, ENGLISH, Language, Said
 
 _log = logging.getLogger(__name__)
@@ -52,8 +55,8 @@ class Outcome(Enum):
 
 
 class Sender(Protocol):
-    async def send(self, to: PushAddress, *, title: str, body: str) -> Outcome:
-        """Show a notification."""
+    async def send(self, to: PushAddress, *, title: str, body: str, sound: bool = True) -> Outcome:
+        """Show a notification. `sound`: with the phone's sound, or without."""
         ...
 
 
@@ -120,10 +123,20 @@ def _spoken(record: dict[str, object]) -> Language:
 class Push:
     """Tells a member's phone that their assistant answered."""
 
-    def __init__(self, addresses: PushAddresses, sender: Sender | None) -> None:
+    def __init__(
+        self,
+        addresses: PushAddresses,
+        sender: Sender | None,
+        own: OwnSettings | None = None,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
         self.addresses = addresses
         # None: no key from Apple yet, so nothing is sent; the addresses are kept all the same.
         self.sender = sender
+        # The members' own settings: the language they chose wins over the phone's, and within their quiet hours a
+        # notification comes without sound (docs/contract.md, "Settings"). None: nobody has any.
+        self.own = own
+        self._now = now
 
     async def answered(self, member: Member, *, body: Said = ANSWERED, not_to: AbstractSet[str] = frozenset()) -> bool:
         """Tell each of the member's phones, but those `not_to` names by their token hash: the phones that showed
@@ -136,7 +149,9 @@ class Push:
         for phone, to in self.addresses.of(member).items():
             if phone in not_to:
                 continue
-            outcome = await self.sender.send(to, title=member.assistant.name, body=body.in_(to.language))
+            language = (self.own and self.own.language(member.id)) or to.language
+            sound = self.own is None or not self.own.quiet(member.id, self._now())
+            outcome = await self.sender.send(to, title=member.assistant.name, body=body.in_(language), sound=sound)
             if outcome is Outcome.GONE:
                 self.addresses.forget(phone, to)
             told = told or outcome is Outcome.SENT
@@ -179,7 +194,7 @@ class ApplePush:
             self._signed = (now, token)
         return self._signed[1]
 
-    async def send(self, to: PushAddress, *, title: str, body: str) -> Outcome:
+    async def send(self, to: PushAddress, *, title: str, body: str, sound: bool = True) -> Outcome:
         # Read without regard to letter case, so no test can tell 'API.PUSH.APPLE.COM' from it (PUSH-1).
         host = 'api.sandbox.push.apple.com' if to.sandbox else 'api.push.apple.com'  # pragma: no mutate
         try:
@@ -190,7 +205,7 @@ class ApplePush:
                     'apns-topic': self._topic,
                     'apns-push-type': 'alert',
                 },
-                json={'aps': {'alert': {'title': title, 'body': body}, 'sound': 'default'}},
+                json={'aps': {'alert': {'title': title, 'body': body}, **({'sound': 'default'} if sound else {})}},
             )
         except httpx2.HTTPError as error:
             _log.warning("Apple's push service could not be reached: %s", error)

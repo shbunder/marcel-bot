@@ -182,7 +182,7 @@ def _record() -> dict[str, Any]:
         'name': 'Ann',
         'role': 'owner',
         'phones': [_phone()],
-        'assistant': {'name': 'Marcel', 'tone': 'plain', 'avatar': None},
+        'assistant': {'name': 'Marcel', 'tone': 'plain', 'avatar': None, 'changes': 0},
     }
 
 
@@ -339,7 +339,7 @@ def test_a_member_waiting_for_their_phone_is_kept_on_file_like_this(tmp_path: Pa
             'phones': [],
             'daily_budget_usd': None,
             'pairing': {'code_sha256': hash_token(code), 'expires': '2026-12-14T12:00:00+00:00'},
-            'assistant': {'name': 'Marcel', 'tone': 'plain', 'avatar': None},
+            'assistant': {'name': 'Marcel', 'tone': 'plain', 'avatar': None, 'changes': 0},
             'web': True,
         }
     ]
@@ -937,7 +937,7 @@ def test_the_assistants_name_and_tone_are_kept_on_file_and_read_back(tmp_path: P
 
     [record] = json.loads(path.read_text())
 
-    assert record['assistant'] == {'name': 'Juno', 'tone': 'playful', 'avatar': None}
+    assert record['assistant'] == {'name': 'Juno', 'tone': 'playful', 'avatar': None, 'changes': 0}
     assert FamilyFile(path).members()[0].assistant.tone == 'playful'
 
 

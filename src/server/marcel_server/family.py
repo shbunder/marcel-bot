@@ -14,7 +14,7 @@ import secrets
 import unicodedata
 from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -150,6 +150,9 @@ class Assistant:
     tone: Tone = 'plain'
     # None until the member has picked one.
     avatar: Avatar = None
+    # How often the name or the tone was changed, by whichever door: a part of the version of the member's own
+    # settings, which show both (docs/contract.md, "Settings"). No part of what the assistant is.
+    changes: int = field(default=0, compare=False)
 
     def __post_init__(self) -> None:
         # Frozen, so the trimmed name is put in place the way the dataclass itself does it.
@@ -161,11 +164,13 @@ class Assistant:
     def changed(self, *, name: str | None = None, tone: str | None = None, avatar: object = None) -> 'Assistant':
         """This assistant with what is given changed. What is not given stays as it was. `avatar`: a name, or a
         recipe as an object."""
-        return Assistant(
+        new = Assistant(
             self.name if name is None else name,
             self.tone if tone is None else _tone(tone),
             self.avatar if avatar is None else avatar_from(avatar),
         )
+        same = (new.name, new.tone) == (self.name, self.tone)
+        return replace(new, changes=self.changes if same else self.changes + 1)
 
 
 type Kind = Literal['iphone', 'mac']
@@ -542,7 +547,10 @@ def _assistant_from(record: dict[str, Any]) -> Assistant:
         raise ValueError("'assistant' is missing")
     default = Assistant()
     avatar = avatar_from(kept.get('avatar'))
-    return Assistant(kept.get('name', default.name), _tone(kept.get('tone', default.tone)), avatar)
+    changes = kept.get('changes', 0)
+    if not isinstance(changes, int) or isinstance(changes, bool) or changes < 0:
+        raise ValueError("'assistant.changes' is not a count")
+    return Assistant(kept.get('name', default.name), _tone(kept.get('tone', default.tone)), avatar, changes)
 
 
 def _member_in(file: str, place: int, record: object) -> Member:
@@ -651,6 +659,7 @@ def _record_from_member(member: Member) -> dict[str, Any]:
             'name': member.assistant.name,
             'tone': member.assistant.tone,
             'avatar': avatar_shown(member.assistant.avatar),
+            'changes': member.assistant.changes,
         },
         'web': member.web,
     }

@@ -1,0 +1,354 @@
+"""The settings a member keeps for themselves, the file `mine` (docs/contract.md, "Settings"): how the app looks,
+the language the server writes in, the hours without sound, and their assistant's name, tone and model.
+
+The same on every device. The name and the tone are the assistant's in the family file, so they have one value
+whichever door changed it; the others are in a file of the member's own. Only what differs from normal is kept.
+"""
+
+import difflib
+import json
+import os
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, time, tzinfo
+from pathlib import Path
+
+from marcel_server import settings_text
+from marcel_server.family import Assistant, FamilyFile, Member
+from marcel_server.projects import ProjectRefusedError, model_from
+from marcel_server.settings_text import LONGEST_QUOTE, Mistake, MistakesError, shortly
+from marcel_server.words import DUTCH, ENGLISH, Language, Said
+
+FILE = 'settings.json'
+"""A member's own settings, in their folder."""
+
+NAME = 'mine'
+"""What the file is called in a request."""
+
+_NO_CHOICE = Said('{value} is not a choice for "{key}".', '{value} is geen keuze voor "{key}".')
+_DID_YOU_MEAN = Said(' Did you mean "{close}"?', ' Bedoelde je "{close}"?')
+_NO_SETTING = Said('"{key}" is not a setting of this file.', '"{key}" is geen instelling van dit bestand.')
+_NO_TIMES = Said(
+    '"{key}" is two different times of the day, such as "22:00-07:00", or "off".',
+    '"{key}" is twee verschillende tijdstippen, zoals "22:00-07:00", of "off".',
+)
+_NO_NAME = Said(
+    '"{key}" is 1 to 30 characters on one line, without < or >.',
+    '"{key}" is 1 tot 30 tekens op één regel, zonder < of >.',
+)
+_NO_MODEL = Said(
+    '"{key}" is auto, quick, normal, deep, or an exact model such as "anthropic:claude-opus-5-6".',
+    '"{key}" is auto, quick, normal, deep, of een exact model zoals "anthropic:claude-opus-5-6".',
+)
+_FIXED = Said('"{key}" cannot be changed here.', '"{key}" kan hier niet gewijzigd worden.')
+_LEFT_OUT = Said(
+    '"{key}" is missing. A setting that can cost money, share or send something is not put back by leaving it out.',
+    '"{key}" ontbreekt. Een instelling die geld kan kosten of iets kan delen of versturen, zet je niet terug door ze '
+    'weg te laten.',
+)
+
+_TIMES = re.compile(r'([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)')
+OFF = 'off'
+DEVICE = 'device'
+
+
+class SavedInBetweenError(Exception):
+    """Somebody saved since this was read. Nothing is changed."""
+
+
+class _WrongError(Exception):
+    """A value a setting does not take."""
+
+    def __init__(self, says: Said, key: str | None = None) -> None:
+        super().__init__(says.en)
+        self.says = says
+        # The setting it is about. None: no setting of the file.
+        self.key = key
+
+
+def _one_of(choices: Sequence[str]) -> Callable[[str, object], object]:
+    def chosen(key: str, value: object) -> object:
+        if isinstance(value, str) and value in choices:
+            return value
+        raise _WrongError(
+            _not_this(_NO_CHOICE.format(value=shortly(json.dumps(value, ensure_ascii=False)), key=key), value, choices)
+        )
+
+    return chosen
+
+
+def _not_this(says: Said, value: object, known: Sequence[str], alike: float = 0.6) -> Said:
+    """The sentence, with the nearest of what is known when there is one."""
+    short = isinstance(value, str) and len(value) <= LONGEST_QUOTE
+    close = difflib.get_close_matches(value, known, n=1, cutoff=alike) if isinstance(value, str) and short else []
+    if not close:
+        return says
+    meant = _DID_YOU_MEAN.format(close=close[0])
+    return Said(says.en + meant.en, says.nl + meant.nl)
+
+
+def _times(key: str, value: object) -> object:
+    if value == OFF:
+        return value
+    found = _TIMES.fullmatch(value) if isinstance(value, str) else None
+    if found is None or found.group(1, 2) == found.group(3, 4):
+        raise _WrongError(_NO_TIMES.format(key=key))
+    return value
+
+
+def _name(key: str, value: object) -> object:
+    try:
+        if isinstance(value, str):
+            return Assistant(name=value).name
+    except ValueError:
+        pass
+    raise _WrongError(_NO_NAME.format(key=key))
+
+
+def _model(key: str, value: object) -> object:
+    try:
+        return model_from(value)
+    except ProjectRefusedError:
+        raise _WrongError(_NO_MODEL.format(key=key)) from None
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One setting of a file: its key, its one line of explanation, and what it takes."""
+
+    key: str
+    says: Said
+    normal: object
+    kind: str
+    check: Callable[[str, object], object]
+    choices: tuple[str, ...] | None = None
+    risks: tuple[str, ...] = ()
+    fixed: bool = False
+
+    def shown(self, value: object, language: Language) -> dict[str, object]:
+        return {
+            'key': self.key,
+            'says': self.says.in_(language),
+            'value': value,
+            'normal': self.normal,
+            'changed': value != self.normal,
+            'kind': self.kind,
+            'choices': None if self.choices is None else list(self.choices),
+            'risks': list(self.risks),
+            'fixed': self.fixed,
+        }
+
+
+LOOKS = (DEVICE, 'light', 'dark')
+LANGUAGES = (DEVICE, ENGLISH, DUTCH)
+TONES = ('plain', 'warm', 'playful')
+MODELS = ('auto', 'quick', 'normal', 'deep')
+
+SETTINGS = (
+    Setting(
+        'look',
+        Said('Light, dark, or the same as your device', 'Licht, donker, of zoals je toestel'),
+        DEVICE,
+        'choice',
+        _one_of(LOOKS),
+        LOOKS,
+    ),
+    Setting(
+        'language',
+        Said(
+            'The language Marcel writes in: en, nl, or the same as your device',
+            'De taal waarin Marcel schrijft: en, nl, of zoals je toestel',
+        ),
+        DEVICE,
+        'choice',
+        _one_of(LANGUAGES),
+        LANGUAGES,
+    ),
+    Setting(
+        'quiet_hours',
+        Said('No sound between these times, or off', 'Geen geluid tussen deze tijdstippen, of off'),
+        '22:00-07:00',
+        'time',
+        _times,
+    ),
+    Setting(
+        'marcel.name', Said('What your assistant is called', 'Hoe je assistent heet'), Assistant().name, 'text', _name
+    ),
+    Setting(
+        'marcel.tone',
+        Said(
+            'How your assistant talks to you: plain, warm or playful',
+            'Hoe je assistent met je praat: plain, warm of playful',
+        ),
+        Assistant().tone,
+        'choice',
+        _one_of(TONES),
+        TONES,
+    ),
+    Setting(
+        'marcel.model',
+        Said(
+            'Which AI Marcel uses: auto, quick, normal, deep, or an exact model',
+            'Welke AI Marcel gebruikt: auto, quick, normal, deep, of een exact model',
+        ),
+        'auto',
+        'choice',
+        _model,
+        MODELS,
+        risks=('money',),
+    ),
+)
+"""The settings of `mine`, in the order the file shows them."""
+
+_GROUPS = ('marcel',)
+_OF_THE_ASSISTANT = ('marcel.name', 'marcel.tone')
+
+
+def wanted_with(
+    settings: Sequence[Setting], now: Mapping[str, object], given: Mapping[str, tuple[object, int]], *, whole: bool
+) -> dict[str, object]:
+    """The values as they would be with what was given: each a value and the line it stood on, 0 without a text.
+    None puts a setting back to normal. `whole`: what was given is the whole file, so a setting left out goes back
+    to normal, except one with risks. Raises MistakesError with everything that is wrong."""
+    by_key = {setting.key: setting for setting in settings}
+    wanted, mistakes = dict(now), list[Mistake]()
+    for key, (value, line) in given.items():
+        try:
+            wanted[key] = _taken(by_key, key, value)
+        except _WrongError as wrong:
+            mistakes.append(Mistake(line, wrong.says, wrong.key))
+    for setting in settings if whole else ():
+        if setting.key in given or setting.fixed:
+            continue
+        if setting.risks:
+            mistakes.append(Mistake(0, _LEFT_OUT.format(key=setting.key), setting.key))
+        else:
+            wanted[setting.key] = setting.normal
+    if mistakes:
+        raise MistakesError(sorted(mistakes, key=lambda mistake: mistake.line))
+    return wanted
+
+
+def _taken(by_key: Mapping[str, Setting], key: str, value: object) -> object:
+    """The value as this setting keeps it. None: its normal one."""
+    setting = by_key.get(key)
+    if setting is None:
+        raise _WrongError(_not_this(_NO_SETTING.format(key=shortly(key)), key, list(by_key), alike=0.8))
+    if setting.fixed:
+        raise _WrongError(_FIXED.format(key=key), key)
+    try:
+        return setting.normal if value is None else setting.check(key, value)
+    except _WrongError as wrong:
+        raise _WrongError(wrong.says, key) from None
+
+
+def shown(
+    settings: Sequence[Setting], values: Mapping[str, object], version: int, language: Language
+) -> dict[str, object]:
+    """A file as a request gets it: its version, its text, and every setting."""
+    text = settings_text.written([(each.key, each.says.in_(language), values[each.key]) for each in settings])
+    return {
+        'version': version,
+        'text': text,
+        'settings': [each.shown(values[each.key], language) for each in settings],
+    }
+
+
+class OwnSettings:
+    """Every member's file `mine`. `timezone`: that of the family, for the hours without sound."""
+
+    def __init__(self, members_dir: Path, family: FamilyFile, timezone: tzinfo) -> None:
+        self._members_dir = members_dir
+        self._family = family
+        self._timezone = timezone
+
+    def _kept(self, member_id: str) -> tuple[int, dict[str, object]]:
+        """How often the member's file was saved, and what it holds."""
+        path = self._members_dir / member_id / FILE
+        if not path.exists():
+            return 0, {}
+        kept = json.loads(path.read_text())
+        return kept['saves'], kept['values']
+
+    def _now(self, member_id: str) -> tuple[Member, int, dict[str, object]]:
+        """The member as the family file has them now, how often their file was saved, and every value."""
+        member = next(member for member in self._family.members() if member.id == member_id)
+        saves, kept = self._kept(member_id)
+        values = {setting.key: kept.get(setting.key, setting.normal) for setting in SETTINGS}
+        values |= {'marcel.name': member.assistant.name, 'marcel.tone': member.assistant.tone}
+        return member, saves, values
+
+    def version(self, member_id: str) -> int | None:
+        """The version of the member's file: 1 at first, and higher with every save and with every change of the
+        assistant's name or tone, by whichever door: those are values of this file too. None for a member who is
+        gone."""
+        if all(member.id != member_id for member in self._family.members()):
+            return None
+        member, saves, _ = self._now(member_id)
+        return 1 + saves + member.assistant.changes
+
+    def shown(self, member_id: str, language: Language) -> dict[str, object]:
+        member, saves, values = self._now(member_id)
+        return shown(SETTINGS, values, 1 + saves + member.assistant.changes, language)
+
+    def change(self, member_id: str, version: int, changes: Mapping[str, object]) -> None:
+        """Change the settings named and leave the others. None puts one back to normal."""
+        self._save(member_id, version, {key: (value, 0) for key, value in changes.items()}, whole=False)
+
+    def typed(self, member_id: str, version: int, text: str) -> None:
+        """Take the whole file as the member typed it."""
+        # Read after the version is looked at: a text of an older version may be wrong only because it is old.
+        self._save(member_id, version, lambda: settings_text.read(text, _GROUPS), whole=True)
+
+    def _save(
+        self,
+        member_id: str,
+        version: int,
+        given: Mapping[str, tuple[object, int]] | Callable[[], Mapping[str, tuple[object, int]]],
+        *,
+        whole: bool,
+    ) -> None:
+        # Nothing here waits, so two devices that save at one moment come one after the other.
+        member, saves, now = self._now(member_id)
+        if version != 1 + saves + member.assistant.changes:
+            raise SavedInBetweenError
+        wanted = wanted_with(SETTINGS, now, given() if callable(given) else given, whole=whole)
+        renamed = any(wanted[key] != now[key] for key in _OF_THE_ASSISTANT)
+        if renamed:
+            # Counted beside the assistant, as a change by any other door is.
+            self._family.change_assistant(member_id, name=str(wanted['marcel.name']), tone=str(wanted['marcel.tone']))
+        own = {
+            each.key: wanted[each.key]
+            for each in SETTINGS
+            if each.key not in _OF_THE_ASSISTANT and wanted[each.key] != each.normal
+        }
+        # One higher after every save: the change of the assistant was that one already.
+        self._write(member_id, {'saves': saves if renamed else saves + 1, 'values': own})
+
+    def _write(self, member_id: str, kept: dict[str, object]) -> None:
+        folder = self._members_dir / member_id
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fresh = folder / f'{FILE}.new'
+        fresh.unlink(missing_ok=True)
+        with os.fdopen(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as file:
+            json.dump(kept, file)
+        fresh.replace(folder / FILE)
+
+    def language(self, member_id: str) -> Language | None:
+        """The language this member chose for what the server writes for them. None: that of their device."""
+        chosen = self._kept(member_id)[1].get('language')
+        return DUTCH if chosen == DUTCH else ENGLISH if chosen == ENGLISH else None
+
+    def model(self, member_id: str) -> str:
+        """Which AI the member chose for their assistant: `auto`, a level, or an exact model."""
+        return str(self._kept(member_id)[1].get('marcel.model', 'auto'))
+
+    def quiet(self, member_id: str, at: datetime) -> bool:
+        """Whether a notification for this member comes without sound at this moment."""
+        hours = str(self._kept(member_id)[1].get('quiet_hours', '22:00-07:00'))
+        if hours == OFF:
+            return False
+        first, last = (time.fromisoformat(part) for part in hours.split('-'))
+        now = at.astimezone(self._timezone).time().replace(second=0, microsecond=0)
+        return first <= now < last if first < last else now >= first or now < last

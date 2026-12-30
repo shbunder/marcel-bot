@@ -393,3 +393,21 @@ def test_a_token_that_is_now_another_members_ends_the_connection(marcel: AppDriv
 
 def test_a_phone_without_a_token_is_refused(marcel: AppDriver) -> None:
     assert marcel.client.get('/conversation/changes').status_code == 401
+
+
+def test_a_phone_is_told_the_version_of_its_own_settings_when_it_connects_and_when_it_changes(
+    marcel: AppDriver,
+) -> None:
+    def told(phone: Phone, version: int) -> None:
+        deadline = time.monotonic() + WAIT_SECONDS
+        while {'event': 'settings_changed', 'file': 'mine', 'version': version} not in phone.events:
+            assert time.monotonic() < deadline, phone.events
+            phone._read(timeout=1)
+
+    with open_phone(marcel, ANN) as phone:
+        told(phone, 1)
+        marcel.client.patch('/settings/mine', json={'version': 1, 'changes': {'look': 'dark'}}, headers=ANN)
+        told(phone, 2)
+        marcel.client.patch('/assistant', json={'name': 'Pip'}, headers=ANN)
+        told(phone, 3)
+        assert [event['version'] for event in phone.events if event['event'] == 'settings_changed'] == [1, 2, 3]

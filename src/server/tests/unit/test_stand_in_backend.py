@@ -59,7 +59,7 @@ def test_a_notification_is_written_down_for_the_phone_that_did_not_show_the_repl
             assert time.monotonic() < deadline, 'nothing was written down'
             time.sleep(0.1)
     assert [json.loads(line) for line in (tmp_path / PUSHED).read_text().splitlines()] == [
-        {'address': 'b2' * 32, 'sandbox': True, 'title': 'Marcel', 'body': 'Answered your message.'}
+        {'address': 'b2' * 32, 'sandbox': True, 'title': 'Marcel', 'body': 'Answered your message.', 'sound': True}
     ]
 
 
@@ -71,7 +71,7 @@ def test_the_family_is_one_member_called_tess_whose_marcel_has_no_avatar_yet(tmp
     start(tmp_path, port=7466)
     [member] = json.loads((tmp_path / 'family.json').read_text())
     assert (member['name'], member['role']) == ('Tess', 'owner')
-    assert member['assistant'] == {'name': 'Marcel', 'tone': 'plain', 'avatar': None}
+    assert member['assistant'] == {'name': 'Marcel', 'tone': 'plain', 'avatar': None, 'changes': 0}
 
 
 def test_a_new_start_makes_a_new_family_in_an_empty_folder(tmp_path: Path) -> None:

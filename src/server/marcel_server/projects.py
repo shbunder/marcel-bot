@@ -126,7 +126,7 @@ def _can_be_kept(text: str) -> bool:
 _PROVIDER = re.compile(r'[a-z][a-z0-9_-]*')
 
 
-def _model(value: object) -> str:
+def model_from(value: object) -> str:
     """`auto`, a level, or an exact model: a provider and a name with a colon between."""
     if isinstance(value, str) and len(value) <= 100:
         provider, _, name = value.partition(':')
@@ -150,7 +150,7 @@ def sidekick_from(given: object) -> Sidekick:
         raise
     except ValueError as wrong:
         raise ProjectRefusedError(str(wrong)) from None
-    return replace(sidekick, model=_model(given.get('model', 'auto')))
+    return replace(sidekick, model=model_from(given.get('model', 'auto')))
 
 
 def macs_of(member: Member) -> list[str]:

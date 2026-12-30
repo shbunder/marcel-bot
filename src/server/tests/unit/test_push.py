@@ -371,7 +371,7 @@ def test_a_push_apple_took_for_one_phone_of_two_counts_as_told(tmp_path: Path) -
     sent: list[str] = []
 
     class HalfAway:
-        async def send(self, to: PushAddress, *, title: str, body: str) -> Outcome:
+        async def send(self, to: PushAddress, *, title: str, body: str, sound: bool = True) -> Outcome:
             sent.append(to.address)
             return Outcome.SENT if to.address == ANNS_IPAD else Outcome.FAILED
 
