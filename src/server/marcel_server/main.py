@@ -229,6 +229,8 @@ def assemble(
             backups=backups,
             tasks_told=data / TASKS_TOLD,
             get_the_app=settings.get_the_app,
+            public_url=settings.public_url,
+            devices_seen=data / DEVICES_SEEN,
         ),
         family=family,
         proofs=proofs,
@@ -242,6 +244,9 @@ def assemble(
 CONNECTIONS_KEPT = 'connections-kept.json'
 """The connection service's groups and tools as last read, for a start while it is out of reach (MAR-171)."""
 
+
+DEVICES_SEEN = 'devices-seen.json'
+"""When each device last asked the server something, for the list of a member's devices."""
 
 BACKUPS_TOLD = 'backups-told.json'
 """Which backups the owner was last told had stopped (OPS-8), so a restart does not tell them again."""

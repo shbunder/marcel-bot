@@ -59,7 +59,8 @@ def data_dir(tmp_path: Path) -> Path:
             'id': 'ann',
             'name': 'Ann',
             'role': 'owner',
-            'token_sha256': hash_token('ann-token'),
+            'phones': [{'id': '1', 'token_sha256': hash_token('ann-token'), 'paired': None}],
+            'assistant': {'name': 'Marcel', 'tone': 'plain', 'avatar': None},
         }
     ]
     (tmp_path / 'family.json').write_text(json.dumps(family))

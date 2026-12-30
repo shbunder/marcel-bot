@@ -22,7 +22,10 @@ ANN = 'Bearer ann-app-token'
 TAKES_NO_BODY = {'/side-chats', '/assistant/introduction', '/agent/stop'}
 """Asked for with POST, but it reads nothing of what is sent along."""
 
-NO_TOKEN_NEEDED = {'/pair'}
+SMALL_FORMS = {'/device_authorization', '/token'}
+"""What a device that is not signed in yet sends: a form of a few fields, with a far smaller limit of its own."""
+
+NO_TOKEN_NEEDED = {'/pair'} | SMALL_FORMS
 
 
 @pytest.fixture
@@ -86,6 +89,7 @@ def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
         'connection': 'vault',
         'listed': 'keys',
         'entry': '1f0c9a2b7d3e',
+        'user_code': 'WDJB-MJHT',
     }
     found = [
         (str(method).upper(), str(path).format(**names))
@@ -93,14 +97,16 @@ def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
         for method in methods
         if method in {'post', 'put', 'patch'} and path not in TAKES_NO_BODY
     ]
-    assert {'/pair', '/agent', '/assistant', '/push', '/connections/vault/sign-in'} <= {path for _, path in found}
+    known = {'/pair', '/agent', '/assistant', '/push', '/connections/vault/sign-in', '/token', '/device_authorization'}
+    assert known <= {path for _, path in found}
     return found
 
 
 def test_a_body_that_says_it_is_over_the_limit_is_refused_unread_on_every_address(marcel: AppDriver) -> None:
     for method, path in addresses(marcel):
         for token in (ANN, None):
-            answer = send(marcel, method, path, token=token, length=LARGEST_BODY + 1)
+            over = (4096 if path in SMALL_FORMS else LARGEST_BODY) + 1
+            answer = send(marcel, method, path, token=token, length=over)
 
             assert (path, answer.status, answer.taken) == (path, 413, 0)
 
@@ -109,7 +115,8 @@ def test_a_body_that_hides_its_size_is_refused_as_soon_as_it_is_over_the_limit(m
     for method, path in addresses(marcel):
         answer = send(marcel, method, path)
 
-        assert (path, answer.status, answer.taken) == (path, 413, LARGEST_BODY // len(PIECE) + 1)
+        taken = 1 if path in SMALL_FORMS else LARGEST_BODY // len(PIECE) + 1
+        assert (path, answer.status, answer.taken) == (path, 413, taken)
 
 
 def test_without_a_sign_in_nothing_of_a_body_is_read(marcel: AppDriver) -> None:
@@ -125,7 +132,7 @@ def test_without_a_sign_in_nothing_of_a_body_is_read(marcel: AppDriver) -> None:
 
 
 def test_the_addresses_without_a_token_still_answer_a_request_with_a_body(marcel: AppDriver) -> None:
-    for path in ('/health', '/pair', '/.well-known/jwks.json'):
+    for path in ('/health', '/pair', '/.well-known/jwks.json', '/sign-in'):
         assert send(marcel, 'GET', path, token=None, length=1).status == 200
 
 

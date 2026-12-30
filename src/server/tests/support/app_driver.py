@@ -552,6 +552,7 @@ def start_marcel(
             tasks_told=Path(tempfile.mkdtemp()) / 'tasks-told.json',
             look_at_tasks_every=None,
             get_the_app=settings.get_the_app,
+            public_url=settings.public_url,
             cut_off_shown_within=CUT_OFF_SHOWN_WITHIN,
             # A test looks itself, with `look_at_the_cut_offs`.
             look_at_cut_offs_every=None,

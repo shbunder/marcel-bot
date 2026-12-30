@@ -44,6 +44,25 @@ def page(get_the_app: str, language: Language) -> str:
     return _PAGE.format(language=language, heading=_HEADING.in_(language), line=_LINE.in_(language), get_the_app=line)
 
 
+_SIGN_IN_HEADING = Said(
+    'Scan this code inside the Marcel app',
+    'Scan deze code in de Marcel-app',
+)
+_SIGN_IN_LINE = Said(
+    'Open Marcel on a device where you are signed in already, go to your devices, and scan the code there.',
+    'Open Marcel op een apparaat waarop je al bent aangemeld, ga naar je apparaten en scan de code daar.',
+)
+
+
+def sign_in_page(get_the_app: str, language: Language) -> str:
+    """What a member sees who scans a new device's code with the camera and not inside the app. It is the same for
+    every code and says nothing about it."""
+    line = _GET_THE_APP.format(html.escape(get_the_app.strip())) if get_the_app.strip() else ''
+    return _PAGE.format(
+        language=language, heading=_SIGN_IN_HEADING.in_(language), line=_SIGN_IN_LINE.in_(language), get_the_app=line
+    )
+
+
 HEADERS = {
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',

@@ -41,6 +41,8 @@ version starts, and it asks again when the way the data is kept has changed (the
 - **Other devices** reach the server at the address they are given. On another computer than the server that address
   must be https: put what gives you https in front of the port. To listen on more than this computer, set
   `MARCEL_HOST=0.0.0.0` in the secrets file; to make pairing links with your own address, `MARCEL_PUBLIC_URL=https://...`.
+- **A member's next device** needs no link from you: the new device shows a code, and the member scans or types
+  it in the app on a device of theirs that is signed in already. The code works for ten minutes.
 - **Members**: `<service> members list`, `<service> members add "Ben"`, `<service> members another-phone ben`. The
   command is in `~/.local/bin`.
 - **A copy now**: `<service> backup`.

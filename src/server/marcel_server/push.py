@@ -60,16 +60,14 @@ class Sender(Protocol):
 class PushAddresses:
     """The push address of each paired phone, in a file in the data folder.
 
-    Kept by the hash of the phone's app token, so each phone of a member has its own (MAR-306). A file from
-    before held one address per member, by the member's id, with the phone's token hash in it: it is read so.
+    Kept by the hash of the phone's app token, so each phone of a member has its own (MAR-306).
     """
 
     def __init__(self, path: Path) -> None:
         self._path = path
 
     def _read(self) -> dict[str, dict[str, object]]:
-        kept: dict[str, dict[str, object]] = json.loads(self._path.read_text()) if self._path.exists() else {}
-        return dict(_by_phone(key, record) for key, record in kept.items())
+        return json.loads(self._path.read_text()) if self._path.exists() else {}
 
     def keep(self, member_id: str, to: PushAddress, *, token_sha256: str) -> None:
         kept = self._read()
@@ -117,13 +115,6 @@ class PushAddresses:
 def _spoken(record: dict[str, object]) -> Language:
     """The language of a kept address. One kept before MAR-250 has none: English, as everything was then."""
     return DUTCH if record.get('language') == DUTCH else ENGLISH
-
-
-def _by_phone(key: str, record: dict[str, object]) -> tuple[str, dict[str, object]]:
-    """One kept address, by the phone's token hash. One from before is kept by the member's id instead."""
-    if 'token_sha256' not in record:
-        return key, record
-    return str(record['token_sha256']), {'member': key, 'address': record['address'], 'sandbox': record['sandbox']}
 
 
 class Push:

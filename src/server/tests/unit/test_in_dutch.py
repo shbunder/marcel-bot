@@ -454,15 +454,8 @@ def test_each_phone_of_a_member_keeps_its_own_language(tmp_path: Path) -> None:
     assert addresses.of(ann_with_phones('t1', 't2')) == {'t1': dutch, 't2': english}
 
 
-@pytest.mark.parametrize(
-    'kept',
-    [
-        '{"ann": {"address": "a1", "sandbox": true, "token_sha256": "t1"}}',
-        '{"t1": {"member": "ann", "address": "a1", "sandbox": true}}',
-    ],
-)
-def test_an_address_kept_before_there_was_dutch_is_told_in_english(tmp_path: Path, kept: str) -> None:
-    (tmp_path / 'push.json').write_text(kept)
+def test_an_address_kept_without_a_language_is_told_in_english(tmp_path: Path) -> None:
+    (tmp_path / 'push.json').write_text('{"t1": {"member": "ann", "address": "a1", "sandbox": true}}')
 
     assert PushAddresses(tmp_path / 'push.json').of(ann_with_phones('t1')) == {'t1': PushAddress('a1', sandbox=True)}
 

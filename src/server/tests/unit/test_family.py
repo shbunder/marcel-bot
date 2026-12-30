@@ -1,6 +1,7 @@
 import fcntl
 import json
 import os
+import re
 import stat
 import tempfile
 import threading
@@ -8,6 +9,7 @@ from collections.abc import Generator, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from hypothesis import given
@@ -15,7 +17,8 @@ from hypothesis import strategies as st
 
 from marcel_server.family import Assistant, Family, FamilyFile, Member, Phone, hash_token
 
-ANN = Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-token')),), None)
+ANNS_PHONE = Phone('1', hash_token('ann-token'), device='dev_1')
+ANN = Member('ann', 'Ann', 'owner', (ANNS_PHONE,), None)
 BEN = Member('ben', 'Ben', 'member', (Phone('1', hash_token('ben-token')),), Decimal('2.50'))
 
 
@@ -56,7 +59,7 @@ def test_a_family_is_loaded_from_a_json_file(tmp_path: Path) -> None:
 
     family = Family.from_file(path)
 
-    assert family.authenticate('ann-token') == Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-token')),))
+    assert family.authenticate('ann-token') == Member('ann', 'Ann', 'owner', (ANNS_PHONE,))
     assert _members(family)[1].daily_budget_usd == Decimal('2.50')
 
 
@@ -67,7 +70,7 @@ def test_a_family_file_with_an_old_token_field_still_loads_and_the_field_is_drop
     path.write_text(json.dumps([{**_record(), 'connections_token': 'an-old-value'}]))
 
     family = Family.from_file(path)
-    assert family.authenticate('ann-token') == Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-token')),))
+    assert family.authenticate('ann-token') == Member('ann', 'Ann', 'owner', (ANNS_PHONE,))
     FamilyFile(path).add(name='Cas')
 
     assert 'connections_token' not in json.loads(path.read_text())[0]
@@ -78,7 +81,7 @@ def test_a_family_file_without_an_old_token_field_loads_the_same_way() -> None:
 
     [member] = _load([record])
 
-    assert member == Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-token')),))
+    assert member == Member('ann', 'Ann', 'owner', (ANNS_PHONE,))
 
 
 def test_a_missing_budget_means_no_limit() -> None:
@@ -162,12 +165,24 @@ def _refusal(records: Sequence[object]) -> str:
     return str(refused.value)
 
 
-def _record() -> dict[str, str | None]:
+def _phone(token: str = 'ann-token', number: str = '1') -> dict[str, str | None]:
+    return {
+        'id': number,
+        'token_sha256': hash_token(token),
+        'paired': None,
+        'device': f'dev_{number}',
+        'name': 'iPhone',
+        'kind': 'iphone',
+    }
+
+
+def _record() -> dict[str, Any]:
     return {
         'id': 'ann',
         'name': 'Ann',
         'role': 'owner',
-        'token_sha256': hash_token('ann-token'),
+        'phones': [_phone()],
+        'assistant': {'name': 'Marcel', 'tone': 'plain', 'avatar': None},
     }
 
 
@@ -189,8 +204,7 @@ def _members(family: Family) -> list[Member]:
 
 
 def test_a_member_whose_phone_has_not_paired_yet_is_let_in_by_no_token() -> None:
-    record = _record()
-    del record['token_sha256']
+    record = {**_record(), 'phones': []}
     family = Family.from_file(_file([record]))
 
     assert family.authenticate('') is None
@@ -204,7 +218,7 @@ def test_a_member_just_added_has_no_app_token_on_file(tmp_path: Path) -> None:
     FamilyFile(path).add(name='Cas')
 
     [record] = json.loads(path.read_text())
-    assert (record['token_sha256'], record['phones']) == ('', [])
+    assert record['phones'] == []
 
 
 # ---- the family file: adding a member, pairing a phone --------------------------------------
@@ -322,7 +336,6 @@ def test_a_member_waiting_for_their_phone_is_kept_on_file_like_this(tmp_path: Pa
             'id': 'cas',
             'name': 'Cas',
             'role': 'owner',
-            'token_sha256': '',
             'phones': [],
             'daily_budget_usd': None,
             'pairing': {'code_sha256': hash_token(code), 'expires': '2026-12-14T12:00:00+00:00'},
@@ -437,7 +450,7 @@ def test_adding_a_member_keeps_everything_about_the_others(tmp_path: Path) -> No
     family.add(name='Cas')
 
     ann = family.authenticate('ann-token')
-    assert ann == Member('ann', 'Ann', 'owner', (Phone('1', hash_token('ann-token')),), Decimal('2.50'))
+    assert ann == Member('ann', 'Ann', 'owner', (ANNS_PHONE,), Decimal('2.50'))
     assert [m.role for m in family.members()] == ['owner', 'member']
 
 
@@ -532,7 +545,7 @@ def test_a_member_given_a_new_link_has_no_app_token_on_file(tmp_path: Path) -> N
     family.relink('cas')
 
     [record] = json.loads(path.read_text())
-    assert (record['token_sha256'], record['phones']) == ('', [])
+    assert record['phones'] == []
     assert hash_token(paired[1]) not in path.read_text()
 
 
@@ -612,9 +625,9 @@ def _paired(family: FamilyFile, code: str) -> str:
     return found[1]
 
 
-def test_a_member_paired_before_phones_were_kept_one_by_one_stays_paired(tmp_path: Path) -> None:
+def test_a_second_device_is_kept_beside_the_first_each_with_its_own_token(tmp_path: Path) -> None:
     path = tmp_path / 'family.json'
-    path.write_text(json.dumps([_record(), {**_record(), 'id': 'ben', 'token_sha256': hash_token('ben-token')}]))
+    path.write_text(json.dumps([_record(), {**_record(), 'id': 'ben', 'phones': [_phone('ben-token')]}]))
     family = FamilyFile(path, clock=Clock())
 
     family.add(name='Cas')
@@ -626,19 +639,19 @@ def test_a_member_paired_before_phones_were_kept_one_by_one_stays_paired(tmp_pat
         'ben',
     ]
     ann = json.loads(path.read_text())[0]
+    second = ann['phones'][1]['device']
+    assert re.fullmatch(r'dev_[0-9a-f]{8}', second)
     assert ann['phones'] == [
-        {'id': '1', 'token_sha256': hash_token('ann-token'), 'paired': None},
-        {'id': '2', 'token_sha256': hash_token(ipad), 'paired': '2026-12-13T12:00:00+00:00'},
+        _phone(),
+        {
+            'id': '2',
+            'token_sha256': hash_token(ipad),
+            'paired': '2026-12-13T12:00:00+00:00',
+            'device': second,
+            'name': 'iPhone',
+            'kind': 'iphone',
+        },
     ]
-
-
-def test_the_first_phones_token_is_still_written_where_an_older_version_reads_it(tmp_path: Path) -> None:
-    path = tmp_path / 'family.json'
-    family = FamilyFile(path)
-    first = _paired(family, family.add(name='Ann'))
-    _paired(family, family.another_phone('ann'))
-
-    assert json.loads(path.read_text())[0]['token_sha256'] == hash_token(first)
 
 
 def test_pairing_one_more_phone_leaves_the_members_other_phones_on(tmp_path: Path) -> None:
@@ -1053,3 +1066,26 @@ def test_a_phone_no_member_has_disconnects_nothing(tmp_path: Path) -> None:
 
     assert family.disconnect(hash_token('nobodys-token')) is False
     assert path.read_text() == before
+
+
+# ---- what a member's record must hold ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('missing', 'why'),
+    [('assistant', "'assistant' is missing"), ('phones', 'its phones cannot be read')],
+)
+def test_a_record_without_its_assistant_or_its_phones_is_named(missing: str, why: str) -> None:
+    record = _record()
+    del record[missing]
+
+    assert _refusal([record]) == f"family.json, member 1 ('ann'): {why}"
+
+
+def test_a_device_kept_without_an_id_or_a_name_gets_the_same_ones_every_time() -> None:
+    record = {**_record(), 'phones': [{'id': '1', 'token_sha256': hash_token('ann-token'), 'paired': None}]}
+
+    [first], [again] = _load([record]), _load([record])
+
+    assert first.phones == again.phones
+    assert first.phones == (Phone('1', hash_token('ann-token'), device=f'dev_{hash_token("ann-token")[:8]}'),)
