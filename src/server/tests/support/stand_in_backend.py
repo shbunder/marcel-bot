@@ -35,6 +35,30 @@ A second phone or simulator pairs as Tess too, with the owner's own command on i
     MARCEL_DATA_DIR=<its folder> MARCEL_PUBLIC_URL=http://127.0.0.1:7466 \\
       uv run python -m marcel_server.members another-phone tess
 
+In a project the sidekick is scripted too (docs/contract.md, "Projects"). A message that names a file, a word with
+a dot in it such as "How much are the stones in quote.txt?", makes it read that file in the project's first folder:
+
+- the Mac is on: "quote.txt says: <its first line>";
+- the Mac is off: it keeps "Read quote.txt" as work that waits, and answers "Garden plans is on a Mac that is off.
+  I read quote.txt once it is on."; once the Mac is back the server does that work, and the same kind of answer is
+  added to the project's conversation;
+- the file is not there, or the Mac refuses it: the tool's own sentence.
+
+Anything else gets "Heard 1. Last: ...", as in the main conversation, and `held` holds its answers back too.
+
+A Mac to switch on and off beside it, from the command line. First let one in as Tess's, once her phone is paired:
+
+    uv run python -m tests.support.stand_in_backend --folder <its folder> --add-mac "MacBook"
+
+That prints the Mac's id and app token, and the command that starts the stand-in device with a folder to lend:
+
+    uv run python -m tests.support.stand_in_device --server http://127.0.0.1:7466 --token <app token> \\
+        --kind mac --folder ~/some/folder
+
+While that runs the Mac is on; stop it (Ctrl-C) and the Mac is off; start it again and it is back. A project
+names the folder as {"device": "<the Mac's id>", "folder": "fld_<the folder's name, small letters, _ for a
+space>", "name": "<any name>"}.
+
 With --made-up-family it also has a connection that asks first (MAR-10): the made-up family's mail, a small service
 of its own (tests/support/made_up_family.py), reached the way a real family's service is. "Mail Ann about <subject>"
 loads its mail and has it send Ann a mail, which it asks the member's yes for. Each mail the connection sent is added
@@ -65,7 +89,7 @@ from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls
 from marcel_server.config import Settings
 from marcel_server.connections import KitService
 from marcel_server.conversations import MemberConversations
-from marcel_server.family import FamilyFile
+from marcel_server.family import FamilyFile, Member
 from marcel_server.files import MEMBERS
 from marcel_server.job_runs import JobNotePart
 from marcel_server.main import assemble
@@ -73,8 +97,16 @@ from marcel_server.members import pairing_link
 from marcel_server.outside import this_turn
 from marcel_server.proofs import Proofs
 from marcel_server.push import Outcome, PushAddress
+from marcel_server.sidekick import _OFF, _WAITS, _WAITS_ALREADY
 from marcel_server.summaries import writes_its_own
-from tests.support.app_driver import ARTIST_MODEL, MAIN_MODEL, SIDE_CHAT_MODEL, ScriptedModel, draws_the_frog
+from tests.support.app_driver import (
+    ARTIST_MODEL,
+    MAIN_MODEL,
+    SIDE_CHAT_MODEL,
+    SIDEKICK_MODEL,
+    ScriptedModel,
+    draws_the_frog,
+)
 from tests.support.made_up_family import NAME as MADE_UP_FAMILY
 from tests.support.made_up_family import made_up_family
 from tests.support.own_folder import own_folder
@@ -103,6 +135,13 @@ SENT = 'sent'
 FIND_OR_TEXT = re.compile(r'^(Find|Text) (\w+) ?(.*)$')
 """A message that asks the phone's contacts for someone: "Find Anna", or "Text Anna I am late", which then hands off
 a message to them (MAR-231)."""
+
+
+A_FILE = re.compile(r'[\w./-]*\w\.\w+')
+"""A file named in a message to a sidekick: a word with a dot in it, such as quote.txt or plans/quote.txt."""
+
+_FOLDERS = 'The folders lent to it, by the names your tools take: '
+"""What comes before the names of a project's folders, where the sidekick is told of its project (sidekick.py)."""
 
 
 WORK = 'Work on it'
@@ -155,12 +194,72 @@ class HeldBack(ScriptedModel):
         async for piece in self.reply(messages, info):
             yield piece
 
+    async def read_or_reply(self, messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
+        """A sidekick's answer: it reads the file the message names in the project's first folder, keeps that as
+        work that waits when the Mac is off, and says what came of it. Anything else is answered as always."""
+        step = _reading_step(messages)
+        if step is None:
+            async for piece in self.reply(messages, info):
+                yield piece
+            return
+        while not isinstance(step, dict) and self._held_after(0):
+            await asyncio.sleep(0.05)
+        yield step
+
     def _held_after(self, said: int) -> bool:
         try:
             # Empty for a moment while it is being written: held until it says how many.
             return said >= int(self._file.read_text() or 0)
         except FileNotFoundError:
             return False
+
+
+def _reading_step(messages: list[ModelMessage]) -> str | DeltaToolCalls | None:
+    """The next step of a message to a sidekick that names a file. None when it names none, or the project has no
+    folder."""
+    turn = this_turn(messages)
+    typed = [part.content for part in turn[0].parts if isinstance(part, UserPromptPart)]
+    named = A_FILE.search(typed[-1]) if typed and isinstance(typed[-1], str) else None
+    folders = _folders(messages)
+    if named is None or not folders:
+        return None
+    path, folder = named[0], folders[0]
+    answers = [part for part in messages[-1].parts if isinstance(part, ToolReturnPart)]
+    if not answers:
+        return _ask('read_file', {'folder': folder, 'path': path})
+    [answer] = answers
+    said = answer.model_response_str()
+    if said == _OFF:
+        return _ask('do_when_on', {'folder': folder, 'what': f'Read {path}'})
+    return _came_of(said, folder, path)
+
+
+def _came_of(said: str, folder: str, path: str) -> str:
+    """What the sidekick answers once a tool has said this."""
+    if said == _WAITS:
+        return f'{folder} is on a Mac that is off. I read {path} once it is on.'
+    if said == _WAITS_ALREADY:
+        return f'{folder} is on a Mac that went off again. I read {path} once it is on.'
+    try:
+        text = json.loads(said)['text']
+    except (ValueError, TypeError, KeyError):
+        # The file is not there, or the Mac refuses it: the tool's own sentence.
+        return said
+    return f'{path} says: {(str(text).splitlines() or [""])[0]}'
+
+
+def _folders(messages: list[ModelMessage]) -> list[str]:
+    """The names the sidekick's tools take for the project's folders, as it was last told them."""
+    # The sidekick is told of its project in what it is instructed with each request.
+    told = [
+        message.instructions
+        for message in messages
+        if isinstance(message, ModelRequest) and message.instructions and _FOLDERS in message.instructions
+    ]
+    if not told:
+        return []
+    listed = told[-1].split(_FOLDERS)[-1].splitlines()[0]
+    return json.loads(f'[{listed}]')
 
 
 def _work_step(messages: list[ModelMessage]) -> str | DeltaToolCalls | None:
@@ -289,10 +388,42 @@ def start(
     if backend.push is not None:
         backend.push.sender = Recorded(folder)
     backend.agent.model = FunctionModel(model.answer, stream_function=model.ask_or_reply, model_name=MAIN_MODEL)
+    # Every sidekick is the scripted model too: it reads the file a message names (see the top of this file).
+    assert backend.sidekicks is not None
+    backend.sidekicks.agent.model = FunctionModel(
+        model.answer, stream_function=model.read_or_reply, model_name=SIDEKICK_MODEL
+    )
     # Whoever asks for an avatar gets the contract's frog (docs/testing-the-app.md).
     assert backend.drawings is not None
     backend.drawings.agent.model = FunctionModel(draws_the_frog, model_name=ARTIST_MODEL)
     return backend.app, pairing_link(address, code)
+
+
+def add_mac(folder: Path, name: str, *, port: int = PORT) -> str:
+    """Lets a Mac in as Tess's, beside the backend that runs on `folder`, and gives what to do with it: its id, its
+    app token, and the command that starts the stand-in device as that Mac."""
+    family = FamilyFile(folder / 'family.json')
+    [tess] = family.members()
+    if not tess.phones:
+        raise NoPhoneYetError('Pair the app first: a new device is let in by one that is signed in.')
+    signed_in = family.sign_in(tess.id, name=name, kind='mac', let_in_by=tess.phones[0].token_sha256)
+    assert signed_in is not None
+    member, token = signed_in
+    return _how_to_start(member, token, port)
+
+
+def _how_to_start(member: Member, token: str, port: int) -> str:
+    return (
+        f'The Mac is let in. Its id: {member.phones[-1].device}\n'
+        f'Its app token: {token}\n'
+        'Start it with a folder to lend; while it runs the Mac is on:\n'
+        f'  uv run python -m tests.support.stand_in_device --server http://{HOST}:{port} --token {token} '
+        '--kind mac --folder <a folder>\n'
+    )
+
+
+class NoPhoneYetError(Exception):
+    """Tess has no device yet that could let a Mac in."""
 
 
 async def add_note(folder: Path, text: str) -> None:
@@ -312,6 +443,7 @@ def main(argv: Sequence[str] | None = None, *, serve: Callable[..., object] = uv
         '--folder', help='an empty folder for its data; left out, a temporary one that goes when it stops'
     )
     parser.add_argument('--add-note', metavar='TEXT', help='add this note to the conversation in --folder, and stop')
+    parser.add_argument('--add-mac', metavar='NAME', help="let a Mac of this name in as Tess's, in --folder, and stop")
     parser.add_argument(
         '--made-up-family', action='store_true', help="with the made-up family's mail as a connection that asks first"
     )
@@ -323,6 +455,14 @@ def main(argv: Sequence[str] | None = None, *, serve: Callable[..., object] = uv
         if not args.folder:
             parser.error('--add-note needs --folder, the folder of the backend')
         asyncio.run(add_note(Path(args.folder), args.add_note))
+        return
+    if args.add_mac is not None:
+        if not args.folder:
+            parser.error('--add-mac needs --folder, the folder of the backend')
+        try:
+            sys.stdout.write(add_mac(Path(args.folder), args.add_mac, port=args.port))
+        except NoPhoneYetError as wrong:
+            parser.error(str(wrong))
         return
     with (
         nullcontext(Path(args.folder)) if args.folder else own_folder('marcel-stand-in-') as folder,
