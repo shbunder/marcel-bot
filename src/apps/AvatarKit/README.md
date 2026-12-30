@@ -11,6 +11,10 @@ that says how the animal is drawn. The app reads the recipe; it does not hold an
   one of the fifteen and nothing for any other code.
 - A code the app does not know, an old code, or a recipe that breaks a rule gives the **stand-in**: a gold canvas with
   two square eyes and two blue buttons. It is never saved, so a member without an avatar is offered one of the fifteen.
+- An avatar of a member's own is a recipe the AI wrote on the server. Its `name` is `own-` and 1 to 40 small letters
+  or digits. `OwnAvatar.faults` says every rule it breaks, all at once and each with where, in sentences for the AI.
+  `OwnAvatar.picture` gives the drawing as a PNG for the AI to look at. A recipe without a fault is an avatar like
+  any other.
 
 ## The recipe
 
@@ -47,7 +51,8 @@ The reader refuses a recipe that breaks one of these. Each has a test in `Avatar
 
 ## Tests
 
-- `AvatarRecipeTests`: every bundled recipe reads; broken recipes give the stand-in; an old or unknown code gives the stand-in.
+- `AvatarRecipeTests`: every bundled recipe reads; broken recipes give the stand-in; an old or unknown code gives the stand-in;
+  an avatar of a member's own: its name, the contract's example, every fault at once, the PNG.
 - `AvatarRuleTests`: the rules above, over all fifteen.
 - `SnapshotTests`: pinned pictures of each animal, light and dark, standing and hopping, and two contact sheets
   (`ready-made-15-light.png`, `ready-made-15-dark.png`). To record new pictures, run with `AVATARKIT_RECORD=1`, look at

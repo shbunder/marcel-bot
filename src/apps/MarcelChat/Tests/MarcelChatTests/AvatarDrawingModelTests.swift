@@ -469,6 +469,36 @@ final class AvatarDrawingModelTests: XCTestCase {
         XCTAssertEqual(model.offered, [])
     }
 
+    /// On the device each place that draws keeps its own, and signing out forgets them all together.
+    func testWhatIsKeptOnTheDeviceIsByPlaceAndForgottenTogether() async throws {
+        let name = "avatar-drawings-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        func place(_ place: String) -> AvatarDrawingModel {
+            AvatarDrawingModel(client: server, memory: .onThisDevice(place, defaults: defaults))
+        }
+
+        let marcel = place("marcel")
+        marcel.words = "a frog"
+        await marcel.draw()
+        let project = place("new-project")
+        XCTAssertEqual(project.words, "", "another place starts empty")
+        project.words = "a mouse"
+        await project.draw()
+
+        XCTAssertEqual(place("marcel").words, "a frog")
+        XCTAssertEqual(place("marcel").offered.map(\.id), ["d1"])
+        XCTAssertEqual(place("new-project").offered.map(\.id), ["d2"])
+
+        marcel.forget()
+        XCTAssertEqual(place("marcel").words, "")
+        XCTAssertEqual(place("new-project").words, "a mouse", "forgetting one place leaves the other")
+
+        AvatarDrawingModel.Memory.forgetAll(defaults: defaults)
+        XCTAssertEqual(place("new-project").words, "")
+        XCTAssertNil(defaults.object(forKey: AvatarDrawingModel.Memory.key))
+    }
+
     // MARK: The words
 
     /// The server takes 300 characters and counts as it does, not as a phone does: a family of four is one sign on
