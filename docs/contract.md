@@ -136,7 +136,8 @@ Both requests are safe to send twice, because one try can take a minute and an a
   it stands, and nothing is paid. When that next try is being made, the answer waits for it. A `try` higher than
   the drawing's: `422`. The third try cannot be made again: `409`.
 - A connection that closes does not stop a drawing: it is finished and kept. A server that stops ends it; then
-  nothing is kept, and the same request starts anew.
+  nothing of that try is kept, and the same request starts anew. A drawing that was being made again stays at its
+  last try: only the try under way is lost.
 - A member has at most three drawings being made at one time. One more: `429`, with a sentence for the member.
 
 What the server checks and answers:
