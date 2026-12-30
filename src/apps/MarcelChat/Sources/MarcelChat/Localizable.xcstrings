@@ -119,6 +119,26 @@
         }
       }
     },
+    "%@ use this account now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gebruiken dit account nu."
+          }
+        }
+      }
+    },
+    "%@ uses this account now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gebruikt dit account nu."
+          }
+        }
+      }
+    },
     "%@ wants to sign in as you, with this code:": {
       "localizations": {
         "nl": {
@@ -175,6 +195,16 @@
         }
       }
     },
+    "%lld members use this account now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld gezinsleden gebruiken dit account nu."
+          }
+        }
+      }
+    },
     "%lld need you": {
       "localizations": {
         "nl": {
@@ -195,12 +225,32 @@
         }
       }
     },
+    "1 member uses this account now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 gezinslid gebruikt dit account nu."
+          }
+        }
+      }
+    },
     "1 needs you": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "1 heeft je nodig"
+          }
+        }
+      }
+    },
+    "1 to 20 small letters or digits, starting with a letter.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 tot 20 kleine letters of cijfers, te beginnen met een letter."
           }
         }
       }
@@ -221,6 +271,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Een apparaat waarop je bent aangemeld laat dit apparaat toe."
+          }
+        }
+      }
+    },
+    "A model left empty is the company's usual one, when the server knows it.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een model dat je leeg laat is het gebruikelijke van het bedrijf, als de server dat kent."
+          }
+        }
+      }
+    },
+    "A new account": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een nieuw account"
           }
         }
       }
@@ -301,6 +371,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Een foto of bestand toevoegen"
+          }
+        }
+      }
+    },
+    "Add an account…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een account toevoegen…"
+          }
+        }
+      }
+    },
+    "Add the account": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg het account toe"
           }
         }
       }
@@ -1198,6 +1288,36 @@
         }
       }
     },
+    "Model for deep work": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model voor diep werk"
+          }
+        }
+      }
+    },
+    "Model for normal work": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model voor normaal werk"
+          }
+        }
+      }
+    },
+    "Model for quick work": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model voor snel werk"
+          }
+        }
+      }
+    },
     "Most people keep Marcel. Any name works.": {
       "localizations": {
         "nl": {
@@ -1224,6 +1344,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Naam"
+          }
+        }
+      }
+    },
+    "Name of the account": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naam van het account"
           }
         }
       }
@@ -1364,6 +1494,16 @@
         }
       }
     },
+    "No member uses this account now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen gezinslid gebruikt dit account nu."
+          }
+        }
+      }
+    },
     "No setting has these words.": {
       "localizations": {
         "nl": {
@@ -1444,6 +1584,16 @@
         }
       }
     },
+    "Not now": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu niet"
+          }
+        }
+      }
+    },
     "Not set up yet": {
       "localizations": {
         "nl": {
@@ -1470,6 +1620,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Van een project"
+          }
+        }
+      }
+    },
+    "Of the family": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Van het gezin"
           }
         }
       }
@@ -2272,12 +2432,42 @@
         }
       }
     },
+    "Take it away": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wegnemen"
+          }
+        }
+      }
+    },
     "Take photo": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Foto maken"
+          }
+        }
+      }
+    },
+    "Take the account “%@” away?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het account ‘%@’ wegnemen?"
+          }
+        }
+      }
+    },
+    "Take “%@” away…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ wegnemen…"
           }
         }
       }
@@ -2388,6 +2578,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "De sidekick leest alleen de mappen die je aanvinkt. Hij kan er niets in wijzigen. Een project kan ook zonder map."
+          }
+        }
+      }
+    },
+    "There is an account with this name already.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is al een account met deze naam."
           }
         }
       }
@@ -2664,6 +2864,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waar je bent aangemeld."
+          }
+        }
+      }
+    },
+    "Which AI company it is with": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bij welk AI-bedrijf het is"
           }
         }
       }

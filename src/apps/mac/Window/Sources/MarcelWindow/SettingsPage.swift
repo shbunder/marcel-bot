@@ -18,6 +18,8 @@ struct SettingsPage: View {
         .task {
             await settings.reload()
             await settings.open(SettingsModel.mine)
+            // For the owner and parents the server names the family's file too.
+            if settings.files.contains(SettingsModel.family) { await settings.open(SettingsModel.family) }
         }
     }
 }
@@ -26,12 +28,23 @@ struct SettingsPage: View {
 struct SettingsPageContent: View {
     var settings: SettingsModel
     @State var asAFile = false
+    @State var familyAsAFile = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             ScreenHeader(title: Page.settings.title)
             if let problem = settings.problem { WarningBox(text: problem) }
             ListOrFile(name: SettingsModel.mine, settings: settings, asAFile: $asAFile)
+            // Only the owner and parents have it: for them the server names the file.
+            if settings.files.contains(SettingsModel.family), settings.file(SettingsModel.family) != nil {
+                Text(SettingsListContent.familysTitle)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(WindowLook.text(scheme))
+                    .padding(.top, 12)
+                    .accessibilityAddTraits(.isHeader)
+                ListOrFile(name: SettingsModel.family, settings: settings, asAFile: $familyAsAFile)
+            }
         }
     }
 }
@@ -53,7 +66,7 @@ struct ListOrFile: View {
             if asAFile {
                 SettingsTextContent(name: name, settings: settings)
             } else {
-                SettingsFileContent(name: name, model: settings)
+                SettingsListOf(name: name, model: settings)
             }
         }
     }

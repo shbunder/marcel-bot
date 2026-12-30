@@ -208,7 +208,7 @@ public struct SettingsFoundContent: View {
     /// What a file is called above what was found in it: a project by its name.
     public static func title(of file: String, projects: [Project]) -> String {
         if file == SettingsModel.mine { return String(localized: "Your settings", bundle: .module) }
-        if file == SettingsModel.family { return String(localized: "The family's settings", bundle: .module) }
+        if file == SettingsModel.family { return SettingsListContent.familysTitle }
         let project = projects.first { $0.id == SettingsModel.project(ofFile: file) }
         return project?.name ?? file
     }
@@ -268,6 +268,15 @@ public struct SettingsListContent: View {
             if let problem = model.problem { WarningBox(text: problem) }
             if words.trimmingCharacters(in: .whitespaces).isEmpty {
                 SettingsFileContent(name: SettingsModel.mine, model: model)
+                // Only for the owner and parents: the server names the family's file for nobody else.
+                if model.files.contains(SettingsModel.family) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        GroupLabel(text: String(localized: "Of the family", bundle: .module))
+                        RowCard(items: [ProjectFile(id: SettingsModel.family, name: Self.familysTitle)]) { file in
+                            ValueRow(title: file.name, value: "") { open(file.id) }
+                        }
+                    }
+                }
                 if !files.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         GroupLabel(text: String(localized: "Of a project", bundle: .module))
@@ -283,6 +292,9 @@ public struct SettingsListContent: View {
         // The field looks in every file: they are read once somebody types.
         .task(id: words.isEmpty) { if !words.isEmpty { await model.openAll() } }
     }
+
+    /// What the family's file is called, on its row and above its page.
+    public static var familysTitle: String { String(localized: "The family's settings", bundle: .module) }
 
     struct ProjectFile: Identifiable, Equatable {
         var id: String
@@ -306,10 +318,12 @@ public struct SettingsOfAProjectContent: View {
 
     public var body: some View {
         let project = projects.first { $0.id == SettingsModel.project(ofFile: file) }
+        let isFamily = file == SettingsModel.family
         VStack(alignment: .leading, spacing: 24) {
-            ScreenHeader(title: project?.name ?? String(localized: "Settings", bundle: .module),
-                         subtitle: String(localized: "Settings", bundle: .module), back: back)
-            SettingsFileContent(name: file, model: model)
+            ScreenHeader(title: isFamily ? SettingsListContent.familysTitle
+                             : project?.name ?? String(localized: "Settings", bundle: .module),
+                         subtitle: isFamily ? nil : String(localized: "Settings", bundle: .module), back: back)
+            SettingsListOf(name: file, model: model)
         }
     }
 }
