@@ -79,30 +79,37 @@ def test_marcel_asks_first_and_acts_once_the_member_agrees(marcel: AppDriver) ->
     assert marcel.outbox == ['a']
 
 
+NOT_WAITED_FOR = (
+    409,
+    {'detail': 'Marcel no longer waits for this answer. Load the conversation to see what was answered.'},
+)
+"""How an answer is refused to a question that is not open in the member's conversation. No turn begins."""
+
+
 def test_marcel_does_not_do_what_the_member_refused(marcel: AppDriver) -> None:
     question = marcel.ask_marcel_to_send_a_mail('ann')
 
     marcel.answer('ann', question, approve=False)
     # And a no cannot be turned into a yes afterwards.
-    too_late = marcel.answer('ann', question, approve=True)
+    too_late = marcel.try_to_answer('ann', question, approve=True)
 
-    assert too_late['type'] == 'RUN_ERROR'
+    assert (too_late.status_code, too_late.json()) == NOT_WAITED_FOR
     assert marcel.outbox == []
 
 
 def test_a_yes_to_something_marcel_never_asked_is_not_acted_on(marcel: AppDriver) -> None:
-    made_up = marcel.answer('ann', 'int-pyd_ai_tool_call_id__send_mail', approve=True)
+    made_up = marcel.try_to_answer('ann', 'int-pyd_ai_tool_call_id__send_mail', approve=True)
 
-    assert made_up['type'] == 'RUN_ERROR'
+    assert (made_up.status_code, made_up.json()) == NOT_WAITED_FOR
     assert marcel.outbox == []
 
 
 def test_one_member_cannot_say_yes_for_another(marcel: AppDriver) -> None:
     question = marcel.ask_marcel_to_send_a_mail('ann')
 
-    not_theirs = marcel.answer('ben', question, approve=True)
+    not_theirs = marcel.try_to_answer('ben', question, approve=True)
 
-    assert not_theirs['type'] == 'RUN_ERROR'
+    assert (not_theirs.status_code, not_theirs.json()) == NOT_WAITED_FOR
     assert marcel.outbox == []
     # Ann's own yes still works.
     marcel.answer('ann', question, approve=True)

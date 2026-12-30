@@ -7,7 +7,7 @@ Reading never writes. The first save keeps everything, and from then on the file
 
 import fcntl
 import json
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -88,8 +88,15 @@ class FamilyAI:
     def keep(self, accounts: Sequence[Account], people: Mapping[str, tuple[str, Sequence[Level]]]) -> None:
         """One save: all accounts in their order, and per member the account and the levels. Whoever calls has checked
         them: at least one account, and every member on one that is there with at least one level."""
+        with self.saving() as keep:
+            keep(accounts, people)
+
+    @contextmanager
+    def saving(self) -> Generator[Callable[[Sequence[Account], Mapping[str, tuple[str, Sequence[Level]]]], None]]:
+        """Holds the file, and gives what keeps one save, as `keep` takes it. For who reads, checks and then saves:
+        nobody saves in between."""
         with self._changing():
-            self._write(self.saves() + 1, accounts, people)
+            yield lambda accounts, people: self._write(self.saves() + 1, accounts, people)
 
     def forget(self, member_id: str) -> None:
         """A member left the family: what is kept for them goes. Not a save: who is in the family is the family
@@ -124,11 +131,13 @@ class FamilyAI:
     def _kept(self) -> _Kept:
         """What the file holds. One that cannot be read is said in one sentence that names it and the place. Never
         `home` in its stead: that would be another key and another bill."""
+        name = self.path.name
         try:
-            text = self.path.read_text()
+            text = self.path.read_text(encoding='utf-8')
         except FileNotFoundError:
             return _Kept()
-        name = self.path.name
+        except UnicodeDecodeError:
+            raise UnreadableError(f'{name} is not text: it holds bytes that are no UTF-8') from None
         try:
             kept: object = json.loads(text)
         except json.JSONDecodeError as error:
@@ -159,6 +168,9 @@ def _read(kept: object) -> _Kept:
     for member_id, theirs in whole['people'].items():
         of_member = _fields(theirs, _OF_A_MEMBER, f'member {member_id!r}')
         people[member_id] = (of_member['account'], _in_order(of_member['levels']))
+    if whole['saves'] > 0 and not accounts:
+        # Saved, and so the file alone says which AI is used: with no account in it, nobody says.
+        raise ValueError('the file was saved and holds no account')
     return _Kept(saves=whole['saves'], accounts=tuple(accounts), people=people)
 
 

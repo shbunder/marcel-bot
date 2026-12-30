@@ -12,7 +12,7 @@ import os
 import re
 import secrets
 import unicodedata
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -279,6 +279,24 @@ class FamilyFile:
         # A backend that has just been installed has no family file yet, and so no members.
         return Family.from_file(self._path).members if self._path.exists() else ()
 
+    def changes(self) -> int:
+        """How often something changed that the family's file of settings shows: a member's daily limit, whether
+        Marcel may use the web for them, or who is in the family. By whichever door: the owner's command counts
+        too. It only goes up."""
+        try:
+            return int(self._changes.read_text())
+        except (FileNotFoundError, ValueError):
+            # None yet. A count that cannot be read starts over: the apps then read the file again.
+            return 0
+
+    @contextmanager
+    def setting_limits(self) -> Generator['Limits']:
+        """The members and the count of changes, read while no other program can change the file, and a way to
+        keep some members' daily limit and web. For a save of the family's settings: what it checks still holds
+        when it writes."""
+        with self._changing() as members:
+            yield Limits(members, self.changes(), self._write)
+
     def authenticate(self, token: str) -> Member | None:
         """The member this app token belongs to, or None."""
         return Family(self.members()).authenticate(token)
@@ -487,7 +505,16 @@ class FamilyFile:
             fcntl.flock(held, fcntl.LOCK_EX)
             yield self.members()
 
+    @property
+    def _changes(self) -> Path:
+        return self._path.with_name(CHANGES)
+
     def _write(self, members: Iterable[Member]) -> None:
+        members = tuple(members)
+        if _as_the_settings_show(members) != _as_the_settings_show(self.members()):
+            # The count first. A computer that stops between the two leaves a count that moved for nothing, and an
+            # app reads the settings again; the other way round an app would save over a change it never saw.
+            write_count(self._changes, self.changes() + 1)
         # Written beside the real file and then swapped in, so a crash never leaves half a family.
         fresh = self._path.with_name(f'{self._path.name}.new')
         fresh.unlink(missing_ok=True)
@@ -498,6 +525,43 @@ class FamilyFile:
             file.flush()
             os.fsync(file.fileno())
         fresh.replace(self._path)
+
+
+CHANGES = 'family-changes'
+"""Beside the family file: how often what the family's settings show of it changed, as one whole number."""
+
+
+def write_count(path: Path, count: int) -> None:
+    """The whole count or the old one, never half of it."""
+    fresh = path.with_name(f'{path.name}.new')
+    fresh.write_text(str(count))
+    fresh.replace(path)
+
+
+def _as_the_settings_show(members: Iterable[Member]) -> list[tuple[str, Decimal | None, bool]]:
+    return [(member.id, member.daily_budget_usd, member.web) for member in members]
+
+
+@dataclass(frozen=True)
+class Limits:
+    """The family while its file is held: see `FamilyFile.setting_limits`."""
+
+    members: tuple[Member, ...]
+    # How often what the settings show changed, before this.
+    changes: int
+    _write: Callable[[Iterable[Member]], None]
+
+    def keep(self, wanted: Mapping[str, tuple[Decimal | None, bool]]) -> None:
+        """Keep the daily limit and the web of the members named, by their id. Nothing is written, and nothing
+        counted, when all of it is as it was."""
+        changed = tuple(
+            replace(member, daily_budget_usd=wanted[member.id][0], web=wanted[member.id][1])
+            if member.id in wanted
+            else member
+            for member in self.members
+        )
+        if _as_the_settings_show(changed) != _as_the_settings_show(self.members):
+            self._write(changed)
 
 
 def _given_or(given: Decimal | None, before: Decimal | None) -> Decimal | None:

@@ -79,12 +79,12 @@ def test_a_member_has_a_file_for_each_of_their_projects_in_their_order(marcel: A
     bens = new_project(marcel, who=BEN)
 
     assert marcel.client.get('/settings', headers=ANN).json() == {
-        'files': ['mine', f'projects/{first}', f'projects/{second}']
+        'files': ['mine', 'family', f'projects/{first}', f'projects/{second}']
     }
     assert marcel.client.get('/settings', headers=BEN).json() == {'files': ['mine', f'projects/{bens}']}
 
     marcel.client.delete(f'/projects/{first}', headers=ANN)
-    assert marcel.client.get('/settings', headers=ANN).json() == {'files': ['mine', f'projects/{second}']}
+    assert marcel.client.get('/settings', headers=ANN).json() == {'files': ['mine', 'family', f'projects/{second}']}
 
 
 def test_the_file_of_a_project_that_is_gone_or_somebody_elses_is_not_there(marcel: AppDriver) -> None:

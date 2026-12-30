@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from marcel_server.hide_keys import hidden
 from marcel_server.words import ENGLISH, Language, Said
 
 _CANNOT_BE_READ = Said('This cannot be read: {what}', 'Dit kan niet gelezen worden: {what}')
@@ -34,6 +35,7 @@ A_COMMA_OR_BRACE = Said('A comma or }', 'een komma of }')
 THE_FIRST_BRACE = Said('The { the file begins with', 'de { waarmee het bestand begint')
 
 LONGEST_QUOTE = 40
+_LOOKED_AT = 400
 """The most characters of what was typed that a mistake quotes."""
 
 MOST_MISTAKES = 20
@@ -81,7 +83,9 @@ def shortly(text: str) -> str:
     """What was typed, as a mistake may quote it: its beginning, and nothing an answer cannot hold. This is the
     one place a mistake takes words of the member from, so no answer is far larger than what was sent, and half a
     character (a lone surrogate) cannot break it."""
-    whole = text.encode(errors='replace').decode()
+    # Without anything that is or looks like a key: somebody may type one where a name belongs. Taken out before
+    # the cut, so that no half of one is left.
+    whole = hidden(text[:_LOOKED_AT].encode(errors='replace').decode())
     return whole if len(whole) <= LONGEST_QUOTE else f'{whole[:LONGEST_QUOTE]}…'
 
 

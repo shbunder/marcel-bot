@@ -396,4 +396,9 @@ account, the allowed levels and the daily limit of each member. In the file's te
   `auto` for as long as that holds.
 - **When a model cannot answer now**, the next level down of the same account that the member may use answers: `deep`
   falls to `normal`, `normal` to `quick`. Never another account: that is another key and another bill.
+- **When the server cannot read the accounts**, because their file on the server is broken, nobody is answered by
+  another account in their place. Every request that needs them, a message and `family` among them, answers `503`
+  with `{"detail": "Marcel cannot answer now: the family's AI accounts cannot be read on the server."}`, in Dutch
+  `"Marcel kan nu niet antwoorden: de AI-accounts van de familie kunnen op de server niet gelezen worden."`. The
+  server's log says which file and where. Once the file can be read again, the next request is answered.
 - A Claude plan is not an account here: it is one person's own, and comes with the workers.

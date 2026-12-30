@@ -23,7 +23,7 @@ from marcel_server.ai_file import FILE, FamilyAI, usual
 from marcel_server.export import export
 from marcel_server.main import show_marcels_log
 from marcel_server.which_model import Models, with_keys
-from tests.support.app_driver import AppDriver, events_in, start_marcel
+from tests.support.app_driver import AppDriver, events_in, start_marcel, turn_body
 from tests.support.contract import example
 from tests.unit.test_job_runs import BINS, FOOTBALL, NOW
 from tests.unit.test_own_settings import change as change_mine
@@ -256,6 +256,15 @@ def test_with_a_file_of_accounts_that_cannot_be_read_nobody_is_answered_and_the_
     assert line.exc_info is None
     # Nobody answered, on no account.
     assert answered_by(marcel, 'ben') == ['gpt-5']
+    # In the language of who asks.
+    dutch = marcel.client.post('/agent', json=turn_body('En nu?'), headers=WHO['ben'] | {'Accept-Language': 'nl'})
+    assert (dutch.status_code, dutch.json()) == (
+        503,
+        {
+            'detail': 'Marcel kan nu niet antwoorden: de AI-accounts van de familie kunnen op de server niet gelezen '
+            'worden.'
+        },
+    )
 
 
 # A model the price list does not know

@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from pydantic_ai.ui._utils import get_ui_message_id
+from pydantic_ai.ui.ag_ui._interrupt import INTERRUPT_ID_PREFIX
 
 from marcel_server.conversations import MemberConversations
 from marcel_server.files import folder_of, write_whole
@@ -59,6 +60,13 @@ class SentBefore:
         if record is None or record.deferred_tool_requests is None:
             return set()
         return {call.tool_call_id for call in record.deferred_tool_requests.calls}
+
+    async def asked(self, member_id: str, conversation_id: str) -> set[str]:
+        """The questions the conversation waits for a yes or a no to, each by the id an app answers it with."""
+        record = await self._conversations.of(member_id).read_record(conversation_id)
+        if record is None or record.deferred_tool_requests is None:
+            return set()
+        return {f'{INTERRUPT_ID_PREFIX}{call.tool_call_id}' for call in record.deferred_tool_requests.approvals}
 
     def begun(self, member_id: str, conversation_id: str, ids: AbstractSet[str]) -> bool:
         """Whether a turn by one of these ids ever began, however it ended. Raises CannotKeepError."""

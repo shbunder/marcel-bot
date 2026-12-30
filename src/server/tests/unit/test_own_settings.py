@@ -71,7 +71,8 @@ WHOLE = '{\n  "look": "light",\n  "marcel": {\n    "model": "quick"\n  }\n}\n'
 
 
 def test_a_member_may_change_the_file_mine(marcel: AppDriver) -> None:
-    assert marcel.client.get('/settings', headers=ANN).json() == {'files': ['mine']}
+    # The owner also has the family's file (test_family_settings.py).
+    assert marcel.client.get('/settings', headers=ANN).json() == {'files': ['mine', 'family']}
     assert marcel.client.get('/settings', headers=BEN).json() == {'files': ['mine']}
 
 
@@ -82,11 +83,12 @@ def test_nobody_reads_or_changes_settings_without_a_token(marcel: AppDriver) -> 
     assert marcel.client.put('/settings/mine', json={'version': 1, 'text': '{}'}).status_code == 401
 
 
-@pytest.mark.parametrize('file', ['family', 'projects/prj_garden', 'mine/more', 'other'])
+@pytest.mark.parametrize('file', ['family', 'projects/prj_garden', 'mine/more', 'other', 'family/more'])
 def test_a_file_that_is_not_this_members_is_not_there(marcel: AppDriver, file: str) -> None:
-    assert marcel.client.get(f'/settings/{file}', headers=ANN).status_code == 404
-    assert marcel.client.patch(f'/settings/{file}', json={'version': 1, 'changes': {}}, headers=ANN).status_code == 404
-    assert marcel.client.put(f'/settings/{file}', json={'version': 1, 'text': '{}'}, headers=ANN).status_code == 404
+    # Ben is no parent: the family's file is not his.
+    assert marcel.client.get(f'/settings/{file}', headers=BEN).status_code == 404
+    assert marcel.client.patch(f'/settings/{file}', json={'version': 1, 'changes': {}}, headers=BEN).status_code == 404
+    assert marcel.client.put(f'/settings/{file}', json={'version': 1, 'text': '{}'}, headers=BEN).status_code == 404
 
 
 def test_before_anything_is_changed_every_setting_is_normal(marcel: AppDriver) -> None:

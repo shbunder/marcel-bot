@@ -93,6 +93,14 @@ def key_of(account: str) -> str:
     return f'MARCEL_KEY_{account.upper()}'
 
 
+def has_key(account: Account, keys: Mapping[str, str] = os.environ) -> bool:
+    """Whether the server has this account's key. Never the key, nor a part of it."""
+    if keys.get(key_of(account.name), '').strip():
+        return True
+    # For `home` the provider's own variable counts too, as the model library reads it.
+    return account.name == HOME and no_key.key_missing_for(account.model('normal')) == (None, None)
+
+
 class Models:
     """The model for a member's work, by the family's accounts."""
 

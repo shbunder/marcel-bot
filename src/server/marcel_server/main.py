@@ -20,6 +20,7 @@ from marcel_server.config import NoSpendingAllowedError, Settings
 from marcel_server.connections import KitService, OfferConnections
 from marcel_server.conversations import MemberConversations
 from marcel_server.family import FamilyFile
+from marcel_server.family_settings import FamilySettings
 from marcel_server.files import MEMBERS, clear_staged, memory_store
 from marcel_server.helper_tasks import HelpWithTasks
 from marcel_server.hide_keys import WithoutKeys
@@ -33,7 +34,7 @@ from marcel_server.push import ApplePush, Push, PushAddresses
 from marcel_server.sidekick import Sidekicks
 from marcel_server.spending import SqliteSpendStore
 from marcel_server.summaries import writes_its_own
-from marcel_server.which_model import Models, WhichModel, key_of, with_keys
+from marcel_server.which_model import Models, WhichModel, has_key, key_of, with_keys
 
 logger = logging.getLogger(__name__)
 
@@ -250,8 +251,9 @@ def assemble(
     conversations = MemberConversations(data / MEMBERS, two_copies=writes_its_own(settings.model))
     spending = SqliteSpendStore(data / 'spending.sqlite')
     own = OwnSettings(data / MEMBERS, family, ZoneInfo(settings.timezone))
+    ai = FamilyAI.with_settings(settings)
     if models is None:
-        models = Models(FamilyAI.with_settings(settings), with_keys(settings.secrets_file), own.model)
+        models = Models(ai, with_keys(settings.secrets_file), own.model)
     # A member's choice of an exact model is looked at by the account they have.
     own.takes = models.takes
     agent = build_agent(
@@ -294,6 +296,7 @@ def assemble(
             sidekicks=sidekicks,
             drawings=drawings,
             own=own,
+            of_the_family=FamilySettings(family, ai, has_key, key_of),
         ),
         family=family,
         proofs=proofs,

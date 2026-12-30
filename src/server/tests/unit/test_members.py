@@ -38,7 +38,7 @@ def test_the_command_adds_the_member_and_shows_a_link_that_pairs_their_phone(
     assert len(shown) == 4
 
     # Exact name: the Mac's file system ignores letter case, the server's does not.
-    assert sorted(kept.name for kept in data_dir.iterdir()) == ['family.json', 'family.json.lock']
+    assert sorted(kept.name for kept in data_dir.iterdir()) == ['family-changes', 'family.json', 'family.json.lock']
     paired = FamilyFile(data_dir / 'family.json').pair(link.partition('#')[2])
     assert paired is not None
     assert (paired[0].name, paired[0].role) == ('Cas', 'owner')
@@ -640,7 +640,9 @@ def test_the_link_can_be_scanned_from_the_terminal(
     assert shown[2].startswith('  https://marcel.example.org/pair#'), 'the link stays on its own line, for copying'
     assert _read_back(terminal.picture(*colours)) == [shown[2].strip()]
     assert shown[-1] == 'Open the Marcel app on that phone and scan or paste it.'
-    assert sorted(kept.name for kept in data_dir.iterdir()) == ['family.json', 'family.json.lock'], 'no picture is kept'
+    assert sorted(kept.name for kept in data_dir.iterdir()) == ['family-changes', 'family.json', 'family.json.lock'], (
+        'no picture is kept'
+    )
 
 
 def test_the_link_goes_to_the_terminal_and_nowhere_else(
