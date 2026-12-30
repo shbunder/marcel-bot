@@ -155,6 +155,8 @@ extension AppStart {
             sideChats: { _ in MemorySideChats() },
             unsent: MemoryUnsentStore(),
             disconnecting: { _ in NobodyToTell() },
+            projects: { _ in DemoProjects(asked: asked) },
+            projectTransport: { _, id in CannedTransport(history: DemoProjects.talk(of: id, asked: asked)) },
             locks: false,
             firstMessage: "What can you do?") // not shown: the demo
     }
