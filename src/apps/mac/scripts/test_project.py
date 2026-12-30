@@ -119,7 +119,7 @@ class NoEditionIsWrittenInTheProject(unittest.TestCase):
 
 class WhatComesFromOutside(unittest.TestCase):
     """The link uses the MCP Swift SDK (../MarcelLink/README.md). Which version of it, and of everything it brings,
-    is written down once and is the same wherever the app or a test is built."""
+    is written down once and is the same wherever an app or a test is built, the iPhone app included."""
 
     LINK = MAC.parent / 'MarcelLink'
 
@@ -129,8 +129,9 @@ class WhatComesFromOutside(unittest.TestCase):
     def test_the_app_and_its_tests_are_built_at_the_versions_the_link_wrote_down(self):
         written = self.pins(self.LINK / 'Package.resolved')
         self.assertEqual(written['swift-sdk']['version'], '1.0.0')
-        beside_the_project = MAC / 'MarcelMac.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved'
-        for file in (beside_the_project, MAC / 'Window/Package.resolved'):
+        beside = 'project.xcworkspace/xcshareddata/swiftpm/Package.resolved'
+        for file in (MAC / 'MarcelMac.xcodeproj' / beside, MAC.parent / 'ios' / 'Marcel.xcodeproj' / beside,
+                     MAC / 'Window/Package.resolved'):
             self.assertEqual(self.pins(file), written, file)
 
     def test_the_sdk_is_asked_for_at_one_exact_version_and_only_by_the_link(self):
@@ -141,7 +142,10 @@ class WhatComesFromOutside(unittest.TestCase):
             self.assertNotIn('https://', manifest.read_text(), manifest)
 
     def test_the_build_takes_no_other_version_than_the_ones_written_down(self):
-        self.assertIn('-disableAutomaticPackageResolution', (MAC / 'Makefile').read_text())
+        """The Mac app, the iPhone app in the simulator, and the iPhone app for a real iPhone."""
+        ios = MAC.parent / 'ios'
+        for file in (MAC / 'Makefile', ios / 'Makefile', ios / 'scripts' / 'iphone.py'):
+            self.assertIn('-disableAutomaticPackageResolution', file.read_text(), file)
 
     def test_the_readme_names_every_package_that_ends_up_in_the_app(self):
         readme = (self.LINK / 'README.md').read_text()

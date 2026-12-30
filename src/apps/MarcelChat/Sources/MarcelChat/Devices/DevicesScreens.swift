@@ -98,25 +98,23 @@ struct DeviceRow: View {
         .frame(minHeight: PixelMetrics.minTapTarget + 8)
     }
 
-    /// "This device", or when it last asked the server something: the day, and the time when that was today. Then
-    /// whether Marcel can ask it something now: "on now", or "off now" for a device that lends something.
+    /// The first line under a device's name, short enough for a phone: whether Marcel can ask it something now, or
+    /// when it was last seen. "This device · on now"; "On now" for another device whose link is open; "Last seen …"
+    /// for one that is off; "off now" only where no last time says so and the device lends something.
     static func seen(_ device: SignedInDevice, now: Date = Date(), calendar: Calendar = .current) -> String {
-        [when(device, now: now, calendar: calendar), reach(device)].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private static func when(_ device: SignedInDevice, now: Date, calendar: Calendar) -> String? {
-        if device.thisOne { return String(localized: "This device", bundle: .module) }
-        guard let seen = device.seenAt else { return nil }
+        if device.thisOne {
+            let this = String(localized: "This device", bundle: .module)
+            if device.on { return this + " · " + String(localized: "on now", bundle: .module) }
+            return device.lends == nil ? this : this + " · " + String(localized: "off now", bundle: .module)
+        }
+        if device.on { return String(localized: "On now", bundle: .module) }
+        guard let seen = device.seenAt else {
+            return device.lends == nil ? "" : String(localized: "Off now", bundle: .module)
+        }
         let when = calendar.isDate(seen, inSameDayAs: now)
             ? seen.formatted(date: .omitted, time: .shortened)
             : seen.formatted(date: .abbreviated, time: .omitted)
         return String(localized: "Last seen \(when)", bundle: .module)
-    }
-
-    /// A device that lends nothing and is off says nothing: there is nothing Marcel would ask it.
-    private static func reach(_ device: SignedInDevice) -> String? {
-        if device.on { return String(localized: "on now", bundle: .module) }
-        return device.lends == nil ? nil : String(localized: "off now", bundle: .module)
     }
 
     /// What the device lends Marcel, in words. Nothing for one that lends nothing.

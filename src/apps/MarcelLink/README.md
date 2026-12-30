@@ -81,8 +81,9 @@ The first build fetches these from GitHub, so it needs the internet once.
 
 1. Change the version in `Package.swift`.
 2. Run `swift package resolve` in this folder.
-3. Copy `Package.resolved` to `../mac/MarcelMac.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/` and run
-   `swift package resolve` in `../mac/Window`.
+3. Copy `Package.resolved` to `../mac/MarcelMac.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/` and to
+   `../ios/Marcel.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/`, and run `swift package resolve` in
+   `../mac/Window`.
 4. Change the versions in the two tables above.
 5. Run `make check-apps EDITION=test` from the top of the repository.
 

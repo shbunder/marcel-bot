@@ -85,11 +85,14 @@ final class LinkTests: XCTestCase {
         let said = await link.hear()
         XCTAssertTrue(said.contains("list_changed"), said)
 
+        let closing = Date()
         await keeper.close()
         let off = await keeper.state
         XCTAssertEqual(off, .off)
         for _ in 0..<1000 where !link.isClosed { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(link.isClosed)
+        // At once: an app that goes to the background has only a moment before it is stopped.
+        XCTAssertLessThan(Date().timeIntervalSince(closing), 1, "the server hears at once that the device is off")
     }
 
     func testAnAppIsToldWhenTheServerNoLongerKnowsTheDevice() async {

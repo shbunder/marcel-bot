@@ -31,12 +31,42 @@
         }
       }
     },
+    "This phone could not find out where it is just now.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze telefoon kon nu niet achterhalen waar hij is."
+          }
+        }
+      }
+    },
+    "This phone does not say where it is: its owner has that turned off.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze telefoon zegt niet waar hij is: de eigenaar heeft dat uitgezet."
+          }
+        }
+      }
+    },
     "What do you want to ask?": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Wat wil je vragen?"
+          }
+        }
+      }
+    },
+    "iOS does not let Marcel see where this phone is.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS laat Marcel niet zien waar deze telefoon is."
           }
         }
       }

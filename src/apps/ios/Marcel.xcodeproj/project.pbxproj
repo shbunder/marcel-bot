@@ -13,6 +13,7 @@
 		4DE100000000000000000004 /* MarcelChat in Frameworks */ = {isa = PBXBuildFile; productRef = 4DE200000000000000000004 /* MarcelChat */; };
 		4DE100000000000000000005 /* MarcelWelcome in Frameworks */ = {isa = PBXBuildFile; productRef = 4DE200000000000000000005 /* MarcelWelcome */; };
 		4DE100000000000000000006 /* MarcelWidget in Frameworks */ = {isa = PBXBuildFile; productRef = 4DE200000000000000000006 /* MarcelWidget */; };
+		4DE1000000000000000000A1 /* MarcelLink in Frameworks */ = {isa = PBXBuildFile; productRef = 4DE2000000000000000000A1 /* MarcelLink */; };
 		4DE100000000000000000007 /* MarcelCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4DE200000000000000000007 /* MarcelCore */; };
 		4DE100000000000000000008 /* MarcelWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4DA100000000000000000003 /* MarcelWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4DE100000000000000000009 /* MarcelShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4DA100000000000000000005 /* MarcelShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -62,6 +63,7 @@
 		4DA100000000000000000003 /* MarcelWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MarcelWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DA100000000000000000004 /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widget-Info.plist"; sourceTree = "<group>"; };
 		4DE300000000000000000006 /* Widget */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = MarcelWidget; path = ../MarcelWidget; sourceTree = "<group>"; };
+		4DE3000000000000000000A1 /* Link */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = MarcelLink; path = ../MarcelLink; sourceTree = "<group>"; };
 		4DA100000000000000000005 /* MarcelShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MarcelShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DA100000000000000000006 /* Share-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -96,6 +98,7 @@
 				4DE100000000000000000002 /* PixelKit in Frameworks */,
 				4DE100000000000000000003 /* AvatarKit in Frameworks */,
 				4DE100000000000000000004 /* MarcelChat in Frameworks */,
+				4DE1000000000000000000A1 /* MarcelLink in Frameworks */,
 				4DE100000000000000000005 /* MarcelWelcome in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -129,6 +132,7 @@
 				4DE300000000000000000004 /* Chat */,
 				4DE300000000000000000005 /* Welcome */,
 				4DE300000000000000000006 /* Widget */,
+				4DE3000000000000000000A1 /* Link */,
 				4DE300000000000000000001 /* MarcelCore */,
 				4DE300000000000000000002 /* PixelKit */,
 				4DE300000000000000000003 /* AvatarKit */,
@@ -184,6 +188,7 @@
 				4DE200000000000000000002 /* PixelKit */,
 				4DE200000000000000000003 /* AvatarKit */,
 				4DE200000000000000000004 /* MarcelChat */,
+				4DE2000000000000000000A1 /* MarcelLink */,
 				4DE200000000000000000005 /* MarcelWelcome */,
 			);
 			productName = Marcel;
@@ -275,6 +280,7 @@
 				4DE400000000000000000004 /* XCLocalSwiftPackageReference "../MarcelChat" */,
 				4DE400000000000000000005 /* XCLocalSwiftPackageReference "Marcel/Welcome" */,
 				4DE400000000000000000006 /* XCLocalSwiftPackageReference "../MarcelWidget" */,
+				4DE4000000000000000000A1 /* XCLocalSwiftPackageReference "../MarcelLink" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 4DA400000000000000000002 /* Products */;
@@ -647,6 +653,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../MarcelWidget;
 		};
+		4DE4000000000000000000A1 /* XCLocalSwiftPackageReference "../MarcelLink" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../MarcelLink;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -689,6 +699,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 4DE400000000000000000001 /* XCLocalSwiftPackageReference "../MarcelCore" */;
 			productName = MarcelCore;
+		};
+		4DE2000000000000000000A1 /* MarcelLink */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4DE4000000000000000000A1 /* XCLocalSwiftPackageReference "../MarcelLink" */;
+			productName = MarcelLink;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

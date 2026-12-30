@@ -16,6 +16,7 @@ The iPhone app is in this folder, `src/apps/ios`. The packages it shares with th
 ../MarcelCore/      what an app knows about the server (package MarcelCore)
 ../MarcelChat/      the conversation, the connection screens, "Create your Marcel" and "Your Marcel"
 ../MarcelWidget/    what the home-screen widget draws
+../MarcelLink/      the link the server asks a device over, and what a Mac lends (see its README.md)
 ../scripts/edition.py  gives each build its names from src/editions/ (see "The two editions")
 Marcel.xcodeproj    the app project: the app `Marcel`, and inside it the widget extension `MarcelWidgetExtension` and the
                     share extension `MarcelShareExtension`
@@ -289,8 +290,8 @@ when a connection needs the member, and VoiceOver then says "1 connection needs 
 conversation opens, so the mark is right before the page is opened.
 
 "Disconnect this phone", on "This phone", asks first, then forgets the token and the address and goes back to the
-welcome screen. Then it tells the backend (`BackendDisconnect`,
-`DELETE /phone`, MAR-261), with the token it had, so the backend lets that token in no longer and sends nothing more to
+welcome screen. Then it tells the backend (`BackendDisconnect`): a device signs itself out with
+`DELETE /devices/{id}`, with the token it had, so the backend lets that token in no longer and sends nothing more to
 the phone's push address. With the backend out of reach (it waits 10 s at most) the phone is disconnected all the same,
 and the welcome screen says that Marcel's server could not be told. The app
 also goes back there by itself when the backend no longer knows the phone's token.
@@ -302,6 +303,24 @@ kilometre and the time zone. It does not include the street. The app does not st
 background. Without permission, or without a position within 10 seconds, the answer says so. `PhoneLocator` asks iOS;
 `BackendTransport` answers and carries the reply on. When the answer does not reach the backend, "Try again" asks the
 phone afresh (see "When the phone's answer does not arrive" below).
+
+**Where the phone is, for the link (`where_am_i`).** The server can also ask over the link (docs/contract.md,
+"The link"): a connection the app keeps open while it is in front and signed in. This is how a project's sidekick
+or the server itself asks, without a conversation.
+
+- **Off until the member turns it on**: "Say where this phone is", on "This phone". iOS asks its own question at
+  that moment, not later. While it is off the phone does not offer its place at all, and Devices does not say
+  "Says where it is".
+- **Only while the app is in front.** The link closes within a second when another app comes in front, and opens
+  again when Marcel does.
+- **To about a kilometre**, as iOS's question promises: two decimals of latitude and longitude, and `accuracy_m` is
+  never under 1000.
+- When iOS does not allow it, or no position comes, the answer is one sentence that says so.
+
+The older way above, inside a conversation, does not look at this switch: there iOS still asks the first time
+Marcel asks.
+
+`PlaceSwitch` keeps the switch, `PhoneLocator.place()` asks iOS, and `../MarcelLink` keeps the link.
 
 **The calendar on the phone (PHONE-1).** The same way, Marcel can ask for the member's calendar and reminders:
 from a day (today when left out), for 1 to 31 days, optionally only what contains some words. The phone reads every
@@ -376,8 +395,9 @@ A phone signs in in one of two ways (docs/contract.md, "Signing in"):
 
 "Your Marcel", behind the avatar, has a row **Devices**:
 
-- The member's devices, this one marked, with when each was last seen. "Sign out" beside another device ends its
-  sign-in at once.
+- The member's devices, this one marked. Under each name: "on now" when Marcel can ask it something at this
+  moment, otherwise when it was last seen. Then what it lends: "Lends folders, read only" for a Mac, "Says where it
+  is" for a phone. "Sign out" beside another device ends its sign-in at once.
 - **Let a new device in**: scan the new device's code with the camera, or type it. From a scanned code only the eight
   letters are taken; the address in it is never opened. The phone then shows "Is this you?" with the name the new
   device gave itself and its code, and says to say yes only to a device in front of you, because a device chooses its

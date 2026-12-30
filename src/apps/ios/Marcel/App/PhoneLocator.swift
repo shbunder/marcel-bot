@@ -1,5 +1,6 @@
 import CoreLocation
 import MarcelCore
+import MarcelLink
 
 /// Answers Marcel's questions for the phone with iOS (LOC-1). Only when Marcel asks: no location is watched in the
 /// background, and nothing is kept on the phone. The first time, iOS asks the member's permission, with the sentence
@@ -21,6 +22,23 @@ struct PhoneLocator: PhoneAnswering {
             // not shown: words for the model
             return .located(place: town ?? "unknown place", latitude: location.coordinate.latitude,
                             longitude: location.coordinate.longitude, timeZone: TimeZone.current.identifier)
+        }
+    }
+
+    /// Where this phone is, for `where_am_i` over the link (docs/contract.md): to about a kilometre, never the
+    /// street, as iOS's own question promises. Asked only while the member has "Say where this phone is" on.
+    static func place() async throws -> Place {
+        guard PlaceSwitch.isOn else { throw PlaceRefused(PlaceSwitch.offSentence) }
+        switch await position() {
+        case .refused:
+            throw PlaceRefused(String(localized: "iOS does not let Marcel see where this phone is."))
+        case .nothing:
+            throw PlaceRefused(String(localized: "This phone could not find out where it is just now."))
+        case let .fix(location):
+            return Place(latitude: PhoneAnswer.toAboutAKilometre(location.coordinate.latitude),
+                         longitude: PhoneAnswer.toAboutAKilometre(location.coordinate.longitude),
+                         // What is given is right to about a kilometre, however well iOS knew it.
+                         accuracy: max(location.horizontalAccuracy, 1000), at: location.timestamp)
         }
     }
 

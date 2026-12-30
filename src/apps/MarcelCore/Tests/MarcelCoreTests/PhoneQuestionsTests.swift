@@ -36,6 +36,13 @@ final class PhoneQuestionsTests: XCTestCase {
 
     // MARK: The answer, as marcel-agent's model reads it
 
+    func testAPositionIsGivenToAboutAKilometre() {
+        XCTAssertEqual(PhoneAnswer.toAboutAKilometre(51.054_34), 51.05)
+        XCTAssertEqual(PhoneAnswer.toAboutAKilometre(3.717_42), 3.72)
+        XCTAssertEqual(PhoneAnswer.toAboutAKilometre(-58.381_59), -58.38)
+        XCTAssertEqual(PhoneAnswer.toAboutAKilometre(0), 0)
+    }
+
     func testWhereThePhoneIsIsRoundedToAboutAKilometre() {
         let answer = PhoneAnswer.located(place: "Gent, Belgium", latitude: 51.054_34, longitude: 3.717_42,
                                          timeZone: "Europe/Brussels")

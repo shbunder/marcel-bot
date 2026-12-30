@@ -124,9 +124,11 @@ final class DevicesSnapshotTests: XCTestCase {
         XCTAssertEqual(DeviceRow.seen(SignedInDevice(id: "d", name: "A Mac", kind: "mac"), now: now), "")
     }
 
-    /// Two lines for a device: when it was seen and whether Marcel can ask it now, and what it lends.
+    /// Two lines for a device, each short enough for a phone: whether Marcel can ask it now or when it was last
+    /// seen, and what it lends.
     func testWhatADeviceLendsAndWhetherItIsOn() {
         let folders = ["list_files", "list_folders", "read_file", "search_files"]
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
         let mac = SignedInDevice(id: "d", name: "A Mac", kind: "mac", thisOne: true, on: true, offers: folders)
         XCTAssertEqual(DeviceRow.seen(mac), "This device · on now")
         XCTAssertEqual(DeviceRow.lends(mac), "Lends folders, read only")
@@ -135,9 +137,16 @@ final class DevicesSnapshotTests: XCTestCase {
         off.on = false
         XCTAssertEqual(DeviceRow.seen(off), "This device · off now", "it lends something Marcel cannot ask for now")
 
-        let phone = SignedInDevice(id: "p", name: "A phone", kind: "iphone", offers: ["where_am_i"])
-        XCTAssertEqual(DeviceRow.seen(phone), "off now")
-        XCTAssertEqual(DeviceRow.lends(phone), "Says where it is")
+        // Another device: on now, or when it was last seen, which says it is off.
+        var other = SignedInDevice(id: "p", name: "A phone", kind: "iphone", seenAt: now.addingTimeInterval(-90_000),
+                                   on: true, offers: ["where_am_i"])
+        XCTAssertEqual(DeviceRow.seen(other, now: now), "On now")
+        XCTAssertEqual(DeviceRow.lends(other), "Says where it is")
+        other.on = false
+        XCTAssertTrue(DeviceRow.seen(other, now: now).hasPrefix("Last seen "))
+        XCTAssertFalse(DeviceRow.seen(other, now: now).contains("·"), "one short line")
+        other.seenAt = nil
+        XCTAssertEqual(DeviceRow.seen(other, now: now), "Off now")
 
         let plain = SignedInDevice(id: "p", name: "A phone", kind: "iphone", thisOne: true)
         XCTAssertEqual(DeviceRow.seen(plain), "This device", "a device that lends nothing and is off says no more")
@@ -171,9 +180,12 @@ final class HandSignIn: SignInService, @unchecked Sendable {
 
 final class HandDevices: DevicesClient, @unchecked Sendable {
     func devices() async throws -> [SignedInDevice] {
-        [SignedInDevice(id: "dev_phone1", name: "Ann's iPhone", kind: "iphone", thisOne: true),
+        // The phone says where it is and is on; the Mac lends folders and is off.
+        [SignedInDevice(id: "dev_phone1", name: "Ann's iPhone", kind: "iphone", thisOne: true, on: true,
+                        offers: ["where_am_i"]),
          SignedInDevice(id: "dev_mac1", name: "Ann's MacBook", kind: "mac",
-                        seenAt: Date(timeIntervalSince1970: 1_767_528_000))]
+                        seenAt: Date(timeIntervalSince1970: 1_767_528_000),
+                        offers: ["list_files", "list_folders", "read_file", "search_files"])]
     }
 
     func signOut(_ id: String) async throws {}

@@ -129,10 +129,28 @@ final class YourMarcelPageTests: XCTestCase {
 
     // MARK: This phone
 
-    func testThisPhoneHasNotificationsFaceIDTheWidgetAndTheHomeServer() {
+    func testThisPhoneHasNotificationsFaceIDItsPlaceTheWidgetAndTheHomeServer() {
         let rows = ThisPhoneRow.rows(notifications: .on, phone: phone)
-        XCTAssertEqual(rows.map(\.title), ["Notifications", "Face ID", "Home Screen widget", "Home server"])
-        XCTAssertEqual(rows.map(\.value), ["On", "", "", "marcel.example"])
+        XCTAssertEqual(rows.map(\.title),
+                       ["Notifications", "Face ID", "Say where this phone is", "Home Screen widget", "Home server"])
+        XCTAssertEqual(rows.map(\.value), ["On", "", "", "", "marcel.example"])
+    }
+
+    /// Off until the member turns it on here. Only a change is told: the app then lets iOS ask its own question.
+    func testWhereThisPhoneIsIsOffUntilTheMemberTurnsItOn() {
+        var told: [Bool] = []
+        let settings = PhoneSettings(faceID: true, lock: { _ in }, notifications: { .on }, openNotifications: {},
+                                     share: { told.append($0) })
+        XCTAssertFalse(settings.saysWhereItIs)
+        XCTAssertFalse(PhoneSettings.standIn().saysWhereItIs)
+        settings.saysWhereItIs = true
+        settings.saysWhereItIs = true
+        settings.saysWhereItIs = false
+        XCTAssertEqual(told, [true, false])
+        let kept = PhoneSettings(faceID: true, lock: { _ in }, notifications: { .on }, openNotifications: {},
+                                 saysWhereItIs: true, share: { told.append($0) })
+        XCTAssertTrue(kept.saysWhereItIs)
+        XCTAssertEqual(told, [true, false], "what was kept is not told again")
     }
 
     func testNotificationsSayWhatIOSSays() {

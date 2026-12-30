@@ -48,6 +48,11 @@ public enum PhoneAnswer: Equatable, Sendable {
     }
 
     /// Two decimals of a degree: about a kilometre. A decimal number, so the JSON says 51.05, not 51.049999999999997.
+    /// A latitude or longitude as a phone gives it to Marcel: two decimals, about a kilometre.
+    public static func toAboutAKilometre(_ degrees: Double) -> Double {
+        (degrees * 100).rounded() / 100
+    }
+
     static func aboutAKilometre(_ degrees: Double) -> NSDecimalNumber {
         NSDecimalNumber(string: String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), degrees))
     }

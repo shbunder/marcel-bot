@@ -42,6 +42,9 @@ struct AppStart {
     /// A push address given instead of the one Apple gives, for a simulator, which gets none from Apple. Set only by a
     /// development switch.
     var pushAddress: Data?
+    /// The sign-in for the link the server asks this phone over (docs/contract.md, "The link"). Nil where there is no
+    /// server to link to: the demo.
+    var linkToken: ((PairedBackend) -> @Sendable () -> String?)?
 
     /// A normal launch: pairing and the conversation go to the real backend.
     @MainActor static var normal: AppStart {
@@ -62,7 +65,8 @@ struct AppStart {
             unsent: UserDefaultsUnsentStore(),
             sideUnsent: UserDefaultsSideUnsentStores(),
             devices: { pairing.devices(for: $0) },
-            push: { pairing.push(for: $0) })
+            push: { pairing.push(for: $0) },
+            linkToken: { pairing.token(for: $0) })
     }
 
     @MainActor static var current: AppStart {
