@@ -1,0 +1,458 @@
+import Foundation
+import LentFolders
+import MCP
+import XCTest
+
+@testable import MarcelLink
+
+/// The link of docs/contract.md, between a device and a server that the test plays: what the device answers, what it
+/// does when the link closes, and that it comes back.
+final class LinkTests: XCTestCase {
+    private var marcel: FakeMarcel!
+    private var address: URL!
+    private var top: URL!
+    private var folders: Folders!
+    private var keeping: Task<Void, Never>?
+    private var states: States!
+
+    override func setUp() async throws {
+        marcel = try FakeMarcel()
+        address = try await marcel.start()
+        top = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("marcel-link-\(UUID().uuidString)")
+        let lent = top.appendingPathComponent("Garden plans")
+        try FileManager.default.createDirectory(at: lent.appendingPathComponent("drawings"), withIntermediateDirectories: true)
+        try "Stones: 1,240 euros\nSand: 90 euros\n".write(to: lent.appendingPathComponent("quote.txt"),
+                                                         atomically: true, encoding: .utf8)
+        try "TOKEN=hunter2\n".write(to: lent.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+        folders = Folders([LentFolder(id: "fld_garden", name: "Garden plans", url: lent)])
+        states = States()
+    }
+
+    override func tearDown() async throws {
+        keeping?.cancel()
+        await keeping?.value
+        marcel.stop()
+        try? FileManager.default.removeItem(at: top)
+    }
+
+    /// A Mac that keeps the link open, with the folders of the test.
+    @discardableResult
+    private func mac(token: String? = "the-app-token", waits: Waits = Waits()) -> DeviceLink {
+        let folders = folders!, states = states!
+        let reader = FolderReader(folders: { folders.now })
+        let link = DeviceLink(server: address, token: { token }, makeServer: { await DeviceTools.mac(reader) },
+                              pause: { waits.pause($0) }, changed: { states.add($0) })
+        keeping = Task { await link.keepOpen() }
+        return link
+    }
+
+    /// The start the contract gives: `initialize`, then `tools/list`.
+    @discardableResult
+    private func begin(_ link: FakeMarcel.Link) async -> [String] {
+        link.say(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"marcel-server","version":"1"}}}"#)
+        _ = await link.answer(to: 1)
+        link.say(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+        link.say(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
+        let listed = await link.answer(to: 2)
+        let tools = (listed["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []
+        return tools.compactMap { $0["name"] as? String }
+    }
+
+    private func call(_ link: FakeMarcel.Link, _ id: Int, _ tool: String, _ arguments: String = "{}") {
+        link.say(#"{"jsonrpc":"2.0","id":\#(id),"method":"tools/call","params":{"name":"\#(tool)","arguments":\#(arguments)}}"#)
+    }
+
+    private func result(_ message: [String: Any]) -> [String: Any] { message["result"] as? [String: Any] ?? [:] }
+
+    private func structured(_ message: [String: Any]) -> [String: Any] {
+        result(message)["structuredContent"] as? [String: Any] ?? [:]
+    }
+
+    // MARK: The start
+
+    func testTheLinkIsAWebSocketAtDevicesLinkWithTheDevicesSignIn() async {
+        mac()
+        // After the first words: the WebSocket is asked for only once the connection stands.
+        await begin(await marcel.link())
+        XCTAssertEqual(marcel.authorizations, ["Bearer the-app-token"])
+        XCTAssertEqual(LinkRules.address(for: URL(string: "https://marcel.example.org")!)?.absoluteString,
+                       "wss://marcel.example.org/devices/link")
+        XCTAssertEqual(LinkRules.address(for: URL(string: "http://127.0.0.1:7521")!)?.absoluteString,
+                       "ws://127.0.0.1:7521/devices/link")
+        XCTAssertNil(LinkRules.address(for: URL(string: "ftp://example.org")!))
+    }
+
+    func testAMacOffersTheFourToolsOfTheContractAndNoOther() async {
+        mac()
+        let tools = await begin(await marcel.link())
+        XCTAssertEqual(tools.sorted(), ["list_files", "list_folders", "read_file", "search_files"])
+        await until("the link is on") { self.states.all.last == .on }
+    }
+
+    func testTheVersionOfMCPIsTheOneTheServerAsksFor() async {
+        mac()
+        let link = await marcel.link()
+        link.say(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"s","version":"1"}}}"#)
+        let answer = await link.answer(to: 1)
+        XCTAssertEqual(result(answer)["protocolVersion"] as? String, "2025-06-18")
+    }
+
+    func testTheSystemsWebSocketAnswersAPingByItself() async {
+        mac()
+        let link = await marcel.link()
+        let answered = await link.ping()
+        XCTAssertTrue(answered, "the pong came back, and nothing in the app had to send it")
+    }
+
+    // MARK: The answers, in the contract's form
+
+    func testTheFourToolsAnswerInTheFormOfTheContract() async throws {
+        mac()
+        let link = await marcel.link()
+        await begin(link)
+
+        call(link, 10, "list_folders")
+        let lent = structured(await link.answer(to: 10))
+        XCTAssertEqual(try json(lent), #"{"folders":[{"id":"fld_garden","name":"Garden plans"}]}"#)
+
+        call(link, 11, "list_files", #"{"folder":"fld_garden"}"#)
+        let listed = structured(await link.answer(to: 11))
+        let entries = try XCTUnwrap(listed["entries"] as? [[String: Any]])
+        XCTAssertEqual(entries.map { $0["name"] as? String }, [".env", "drawings", "quote.txt"])
+        XCTAssertEqual(entries.map { $0["kind"] as? String }, ["file", "folder", "file"])
+        XCTAssertTrue(entries[1]["size"] is NSNull, "a folder's size is null, and it is there")
+        XCTAssertEqual(entries[2]["size"] as? Int, 35)
+        let changed = try XCTUnwrap(entries[2]["changed_at"] as? String)
+        XCTAssertNotNil(changed.range(of: #"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$"#, options: .regularExpression), changed)
+        XCTAssertEqual(listed["more"] as? Bool, false)
+        XCTAssertEqual(Set(entries[0].keys), Set(example("list_files", "entries").keys))
+
+        call(link, 12, "read_file", #"{"folder":"fld_garden","path":"quote.txt"}"#)
+        let read = structured(await link.answer(to: 12))
+        XCTAssertEqual(try json(read), Contract.compact("read_file"))
+
+        call(link, 13, "search_files", #"{"folder":"fld_garden","words":"stones"}"#)
+        let found = structured(await link.answer(to: 13))
+        XCTAssertEqual(try json(found), Contract.compact("search_files"))
+    }
+
+    func testARefusalIsAnErrorWithOnePlainSentence() async {
+        mac()
+        let link = await marcel.link()
+        await begin(link)
+        let asked: [(String, String, String)] = [
+            ("read_file", #"{"folder":"fld_garden","path":".env"}"#, "That file holds secrets."),
+            ("read_file", #"{"folder":"fld_garden","path":"../outside.txt"}"#, "That path leaves the lent folder."),
+            ("read_file", #"{"folder":"fld_other","path":"quote.txt"}"#, "That folder is not lent."),
+            ("list_files", #"{"folder":"fld_garden","path":"quote.txt"}"#, "That is not a folder."),
+            ("read_file", #"{}"#, "That folder is not lent."),
+        ]
+        for (number, (tool, arguments, sentence)) in asked.enumerated() {
+            call(link, 20 + number, tool, arguments)
+            let answer = result(await link.answer(to: 20 + number))
+            XCTAssertEqual(answer["isError"] as? Bool, true, tool)
+            XCTAssertNil(answer["structuredContent"], "a refusal gives nothing of the file")
+            let said = (answer["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String } ?? []
+            XCTAssertEqual(said, [sentence])
+        }
+    }
+
+    func testWhenTheLentFoldersChangeTheDeviceSaysSo() async {
+        let device = mac()
+        let link = await marcel.link()
+        await begin(link)
+        await until("the link is on") { self.states.all.last == .on }
+        _ = await link.heard(within: 0.1)
+
+        await device.toolsChanged()
+
+        let said = await link.hear()
+        XCTAssertTrue(said.contains(#""method":"notifications\/tools\/list_changed""#)
+            || said.contains(#""method":"notifications/tools/list_changed""#), said)
+    }
+
+    // MARK: Calls that take long
+
+    func testACallThatWasCancelledStopsAndSendsNoResult() async {
+        folders.slow = 1.5
+        mac()
+        let link = await marcel.link()
+        await begin(link)
+
+        call(link, 30, "search_files", #"{"folder":"fld_garden","words":"stones"}"#)
+        try? await Task.sleep(for: .milliseconds(300))
+        link.say(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":30,"reason":"took too long"}}"#)
+        let after = await link.heard(within: 2.5)
+
+        XCTAssertFalse(after.contains { $0.contains(#""id":30"#) }, "no result for a call that was stopped: \(after)")
+        // And the link is as good as before.
+        folders.slow = 0
+        call(link, 31, "list_folders")
+        let next = await link.answer(to: 31)
+        XCTAssertNotNil(next["result"])
+    }
+
+    func testFourCallsAreAnsweredAtTheSameTime() async {
+        folders.slow = 0.6
+        mac()
+        let link = await marcel.link()
+        await begin(link)
+        let started = Date()
+
+        for id in 40..<44 { call(link, id, "list_files", #"{"folder":"fld_garden"}"#) }
+        var answered: Set<Int> = []
+        while answered.count < 4 {
+            let text = await link.hear()
+            if let message = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+               let id = message["id"] as? Int, message["result"] != nil { answered.insert(id) }
+        }
+
+        XCTAssertEqual(answered, [40, 41, 42, 43])
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.8, "one after the other would take 2.4 seconds")
+        XCTAssertEqual(folders.mostAtOnce, 4)
+    }
+
+    // MARK: A link that ends
+
+    func testALinkThatClosesInTheMiddleOfACallLeavesNothingHangingAndTheNextLinkWorks() async {
+        folders.slow = 1.0
+        mac()
+        let first = await marcel.link(1)
+        await begin(first)
+        await until("the link is on") { self.states.all.last == .on }
+        call(first, 50, "search_files", #"{"folder":"fld_garden","words":"stones"}"#)
+        try? await Task.sleep(for: .milliseconds(200))
+
+        first.drop()
+
+        // It opens again by itself, and answers as before.
+        let second = await marcel.link(2)
+        folders.slow = 0
+        let tools = await begin(second)
+        XCTAssertEqual(tools.count, 4)
+        call(second, 51, "read_file", #"{"folder":"fld_garden","path":"quote.txt"}"#)
+        let answer = await second.answer(to: 51)
+        XCTAssertEqual(structured(answer)["lines"] as? Int, 2)
+        // The call of the first link is not answered on the second, and its work is over.
+        let stray = await second.heard(within: 1.5)
+        XCTAssertFalse(stray.contains { $0.contains(#""id":50"#) }, "\(stray)")
+        await until("no call is still at work") { self.folders.atWork == 0 }
+        XCTAssertEqual(states.all.filter { $0 == .on }.count, 2)
+        XCTAssertTrue(states.all.contains(.off))
+    }
+
+    func testSignedOutByTheServerItStopsForGoodAndTheAppIsTold() async {
+        for (code, expected) in [(4401, DeviceLink.State.signedOut), (4409, .takenOver)] {
+            let marcel = try! FakeMarcel()
+            let address = try! await marcel.start()
+            let states = States()
+            let link = DeviceLink(server: address, token: { "t" },
+                                  makeServer: { await DeviceTools.iphone { throw PlaceRefused("no") } },
+                                  pause: { _ in }, changed: { states.add($0) })
+            let keeping = Task { await link.keepOpen() }
+            let opened = await marcel.link()
+            await begin(opened)
+
+            opened.close(code)
+            await keeping.value
+
+            let state = await link.state
+            XCTAssertEqual(state, expected, "\(code)")
+            XCTAssertEqual(states.all.last, expected)
+            try? await Task.sleep(for: .milliseconds(300))
+            XCTAssertEqual(marcel.linksOpened, 1, "it is not opened again after \(code)")
+            marcel.stop()
+        }
+    }
+
+    func testAServerThatDoesNotKnowTheSignInIsNotAskedAgain() async {
+        let refusing = try! Refusing(status: 401)
+        let address = await refusing.start()
+        let link = DeviceLink(server: address, token: { "an-old-token" },
+                              makeServer: { await DeviceTools.iphone { throw PlaceRefused("no") } }, pause: { _ in })
+        await link.keepOpen()
+        let state = await link.state
+        XCTAssertEqual(state, .signedOut)
+        XCTAssertEqual(refusing.asked, 1)
+        refusing.stop()
+    }
+
+    func testADeviceWithoutASignInOpensNoLink() async {
+        let link = mac(token: nil)
+        await keeping?.value
+        let state = await link.state
+        XCTAssertEqual(state, .signedOut)
+        XCTAssertEqual(marcel.linksOpened, 0)
+    }
+
+    func testAfterAnyOtherEndItOpensAgainAfterOneTwoFourAndAtMostThirtySeconds() async {
+        // A server that refuses in another way than "signed out": every try fails before the link is open.
+        let refusing = try! Refusing(status: 503)
+        let address = await refusing.start()
+        let waits = Waits(stopAfter: 8)
+        let link = DeviceLink(server: address, token: { "t" },
+                              makeServer: { await DeviceTools.iphone { throw PlaceRefused("no") } },
+                              pause: { waits.pause($0) })
+        let keeping = Task { await link.keepOpen() }
+        await until("eight waits") { waits.all.count >= 8 }
+        keeping.cancel()
+        waits.release()
+        await keeping.value
+        XCTAssertEqual(Array(waits.all.prefix(8)), [2, 4, 8, 16, 30, 30, 30, 30].map(Double.init))
+        refusing.stop()
+        XCTAssertEqual((0...7).map { LinkRules.wait(afterFailures: $0) },
+                       [1, 2, 4, 8, 16, 30, 30, 30].map { Duration.seconds($0) })
+    }
+
+    func testAfterALinkThatWasOpenTheWaitStartsAtOneSecondAgain() async {
+        let waits = Waits()
+        mac(waits: waits)
+        for number in 1...3 {
+            let link = await marcel.link(number)
+            await begin(link)
+            await until("the link is on") { self.states.all.filter { $0 == .on }.count == number }
+            link.close(1011)
+        }
+        _ = await marcel.link(4)
+        XCTAssertEqual(waits.all, [1, 1, 1], "each of these links was open: the next one comes after a second")
+    }
+
+    func testWhatTheDeviceDoesAfterEachEnd() {
+        XCTAssertEqual(LinkRules.after(LinkEnded(status: 401)), .signedOut)
+        XCTAssertEqual(LinkRules.after(LinkEnded(closeCode: 4401)), .signedOut)
+        XCTAssertEqual(LinkRules.after(LinkEnded(closeCode: 4409)), .takenOver)
+        for code in [1000, 1001, 1002, 1006, 1009, 1011] {
+            XCTAssertEqual(LinkRules.after(LinkEnded(closeCode: code)), .openAgain, "\(code)")
+        }
+        XCTAssertEqual(LinkRules.after(LinkEnded()), .openAgain)
+        XCTAssertEqual(LinkRules.after(LinkEnded(status: 503)), .openAgain)
+    }
+
+    // MARK: An iPhone
+
+    func testAnIPhoneOffersItsPlaceInTheFormOfTheContract() async throws {
+        let at = Date(timeIntervalSince1970: 1_799_051_400)
+        let states = states!
+        let link = DeviceLink(server: address, token: { "t" }, makeServer: {
+            await DeviceTools.iphone { Place(latitude: 50.85, longitude: 4.35, accuracy: 20, at: at) }
+        }, pause: { _ in }, changed: { states.add($0) })
+        keeping = Task { await link.keepOpen() }
+        let opened = await marcel.link()
+        let tools = await begin(opened)
+        XCTAssertEqual(tools, ["where_am_i"])
+
+        call(opened, 60, "where_am_i")
+        let place = structured(await opened.answer(to: 60))
+        XCTAssertEqual(Set(place.keys), Set(Contract.object("where_am_i").keys))
+        XCTAssertEqual(place["latitude"] as? Double, 50.85)
+        XCTAssertEqual(place["accuracy_m"] as? Double, 20)
+        XCTAssertEqual(place["at"] as? String, "2027-01-04T08:30:00+00:00")
+    }
+
+    func testAnIPhoneThatMayNotSayWhereItIsSaysWhyInOneSentence() async {
+        let link = DeviceLink(server: address, token: { "t" }, makeServer: {
+            await DeviceTools.iphone { throw PlaceRefused("The member has not allowed Marcel to see where this phone is.") }
+        }, pause: { _ in })
+        keeping = Task { await link.keepOpen() }
+        let opened = await marcel.link()
+        await begin(opened)
+        call(opened, 61, "where_am_i")
+        let answer = result(await opened.answer(to: 61))
+        XCTAssertEqual(answer["isError"] as? Bool, true)
+        let said = (answer["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String } ?? []
+        XCTAssertEqual(said, ["The member has not allowed Marcel to see where this phone is."])
+    }
+
+    // MARK: Helpers
+
+    private func until(_ what: String, _ condition: @escaping () -> Bool) async {
+        for _ in 0..<1000 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(condition(), what)
+    }
+
+    private func json(_ object: [String: Any]) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+    }
+
+    private func example(_ name: String, _ list: String) -> [String: Any] {
+        (Contract.object(name)[list] as? [[String: Any]])?.first ?? [:]
+    }
+}
+
+/// The example messages of `src/contract/`.
+enum Contract {
+    static let folder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("contract")
+
+    static func object(_ name: String) -> [String: Any] {
+        let data = try! Data(contentsOf: folder.appendingPathComponent(name + ".json"))
+        return try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+    }
+
+    /// The example on one line with its keys in order, to compare with what a device said.
+    static func compact(_ name: String) -> String {
+        String(decoding: try! JSONSerialization.data(withJSONObject: object(name), options: [.sortedKeys]), as: UTF8.self)
+    }
+}
+
+/// The lent folders of a test: they can be slow to say, to make a call take long, and count how many ask at once.
+final class Folders: @unchecked Sendable {
+    private let lock = NSLock()
+    private var folders: [LentFolder]
+    private var busy = 0
+    private var most = 0
+    private var seconds = 0.0
+
+    init(_ folders: [LentFolder]) { self.folders = folders }
+
+    var slow: Double {
+        get { lock.withLock { seconds } }
+        set { lock.withLock { seconds = newValue } }
+    }
+    var mostAtOnce: Int { lock.withLock { most } }
+    var atWork: Int { lock.withLock { busy } }
+
+    var now: [LentFolder] {
+        let wait = lock.withLock { () -> Double in
+            busy += 1
+            most = max(most, busy)
+            return seconds
+        }
+        if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        return lock.withLock {
+            busy -= 1
+            return folders
+        }
+    }
+}
+
+final class States: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [DeviceLink.State] = []
+
+    func add(_ state: DeviceLink.State) { lock.withLock { seen.append(state) } }
+    var all: [DeviceLink.State] { lock.withLock { seen } }
+}
+
+/// The waits before a link is opened again: noted, and over at once. After `stopAfter` of them the next one holds
+/// until it is released, so a test can look at them.
+final class Waits: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waited: [Double] = []
+    private let stopAfter: Int?
+    private var released = false
+
+    init(stopAfter: Int? = nil) { self.stopAfter = stopAfter }
+
+    var all: [Double] { lock.withLock { waited } }
+    func release() { lock.withLock { released = true } }
+
+    func pause(_ duration: Duration) {
+        let hold = lock.withLock { () -> Bool in
+            waited.append(Double(duration.components.seconds))
+            return stopAfter.map { waited.count >= $0 } ?? false
+        }
+        while hold, !lock.withLock({ released }) { Thread.sleep(forTimeInterval: 0.01) }
+    }
+}
