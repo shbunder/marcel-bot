@@ -18,7 +18,7 @@ import mcp.types as mcp_types
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
 from mcp import ClientSession, MCPError
 from mcp.shared.message import SessionMessage
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from starlette.websockets import WebSocket
 
 from marcel_server.devices import keep_closed
@@ -55,17 +55,65 @@ START_WITHIN = 30.0
 AT_ONE_TIME = 4
 """How many calls a device gets at one time. A fifth waits for one of them."""
 
+LONGEST_REFUSAL = 300
+"""The most characters of a device's own words about why it refused."""
+
+_TEXT, _NUMBER, _WHOLE, _YES_NO = (str,), (int, float), (int,), (bool,)
+FORMS: dict[str, dict[str, Any]] = {
+    'list_folders': {'folders': [{'id': _TEXT, 'name': _TEXT}]},
+    'list_files': {
+        'entries': [{'name': _TEXT, 'kind': _TEXT, 'size': (int, type(None)), 'changed_at': _TEXT}],
+        'more': _YES_NO,
+    },
+    'read_file': {'text': _TEXT, 'from_line': _WHOLE, 'lines': _WHOLE, 'more': _YES_NO},
+    'search_files': {'found': [{'path': _TEXT, 'line': _WHOLE, 'text': _TEXT}], 'more': _YES_NO},
+    'where_am_i': {'latitude': _NUMBER, 'longitude': _NUMBER, 'accuracy_m': _NUMBER, 'at': _TEXT},
+}
+"""The form of each tool's result, as the contract gives it: the fields, and what kind of value each holds. The
+server checks a result against these itself. What a device says of its own tools, their schemas too, is never
+used: a device could put anything there."""
+
+MOST_IN_A_LIST = 500
+"""The most entries a result's list may have: the contract's largest."""
+
+
+def in_the_form(value: object, form: object) -> Any:
+    """This value with only what the form names, or NotTheFormError when it does not fit."""
+    if isinstance(form, dict):
+        return _fields(value, form)
+    if isinstance(form, list):
+        return _each(value, form[0])
+    # True and False are whole numbers to Python, and not to the contract.
+    if not isinstance(value, form) or (isinstance(value, bool) and form != _YES_NO):  # type: ignore[arg-type]
+        raise NotTheFormError
+    return value
+
+
+def _fields(value: object, form: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(value, dict) or not form.keys() <= value.keys():
+        raise NotTheFormError
+    return {name: in_the_form(value[name], inner) for name, inner in form.items()}
+
+
+def _each(value: object, form: object) -> list[Any]:
+    if not isinstance(value, list) or len(value) > MOST_IN_A_LIST:
+        raise NotTheFormError
+    return [in_the_form(one, form) for one in value]
+
+
 LOOK_EVERY = 5.0
 """How often the server looks whether a device with an open link is still signed in: the owner's command, another
 program, can sign it out."""
 
 
 class LinkError(Exception):
-    """A device could not be asked, or did not answer. `said`: one plain sentence, for the model to go on from."""
+    """A device could not be asked, or did not answer. `said`: one plain sentence, for the model to go on from.
+    `from_outside`: the sentence holds words of the device itself, which are text from outside, never an order."""
 
-    def __init__(self, said: Said) -> None:
+    def __init__(self, said: Said, *, from_outside: bool = False) -> None:
         super().__init__(said.en)
         self.said = said
+        self.from_outside = from_outside
 
 
 class DeviceOffError(LinkError):
@@ -89,6 +137,26 @@ class NotOfferedError(LinkError):
         )
 
 
+class RefusedError(LinkError):
+    """The device refused, in its own words: one line of them, cut to `LONGEST_REFUSAL` characters."""
+
+    def __init__(self, words: str) -> None:
+        line = ' '.join(words.split())[:LONGEST_REFUSAL]
+        super().__init__(Said(f'The device refused: {line}', f'Het apparaat weigerde: {line}'), from_outside=True)
+
+
+class NotTheFormError(LinkError):
+    """The device answered, but not in the form the contract gives for this tool."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            Said(
+                'The device answered in a form Marcel does not know, so its answer was not used.',
+                'Het apparaat antwoordde in een vorm die Marcel niet kent, dus het antwoord is niet gebruikt.',
+            )
+        )
+
+
 class NoAnswerError(LinkError):
     """The device did not answer in time, or answered with an error of the link itself."""
 
@@ -101,6 +169,16 @@ class NoAnswerError(LinkError):
                 'Vraag minder in één keer.',
             )
         )
+
+
+class _Named(BaseModel):
+    name: str
+
+
+class _Listed(BaseModel):
+    """A device's list of tools, of which the server reads the names and nothing else."""
+
+    tools: list[_Named]
 
 
 @dataclass(frozen=True)
@@ -203,9 +281,10 @@ class Links:
             link.end(SIGNED_OUT)
             raise DeviceOffError
         if result.is_error or result.structured_content is None:
-            said = ' '.join(part.text for part in result.content if isinstance(part, mcp_types.TextContent))
-            raise LinkError(Said(f'The device refused: {said}', f'Het apparaat weigerde: {said}'))
-        return result.structured_content
+            raise RefusedError(
+                ' '.join(part.text for part in result.content if isinstance(part, mcp_types.TextContent))
+            )
+        return in_the_form(result.structured_content, FORMS[tool])
 
     async def _ask(
         self, link: _Link, session: ClientSession, tool: str, arguments: dict[str, Any]
@@ -222,14 +301,17 @@ class Links:
                 tasks.cancel_scope.cancel()
 
             tasks.start_soon(until_closed)
+            asked = mcp_types.CallToolRequest(params=mcp_types.CallToolRequestParams(name=tool, arguments=arguments))
             try:
-                answer = await session.call_tool(tool, arguments, read_timeout_seconds=self.timing.answer_within)
+                # Not the library's `call_tool`: that checks the result against the schema the device itself
+                # sent, and such a schema can keep the whole server busy.
+                came.append(await session.send_request(asked, mcp_types.CallToolResult, self.timing.answer_within))
             except MCPError as wrong:
-                _log.warning('The device %s did not answer %s: %s', link.device.id, tool, wrong)
+                _log.warning('The device %s did not answer %s: %s', link.device.id, tool, str(wrong)[:200])
                 came.append(NoAnswerError())
-            else:
-                # Anything but a result is not asked for, so it is no answer.
-                came.append(answer if isinstance(answer, mcp_types.CallToolResult) else NoAnswerError())
+            except Exception as wrong:  # whatever a device sends ends as a sentence
+                _log.warning('The device %s answered %s with what is not MCP: %s', link.device.id, tool, type(wrong))
+                came.append(NotTheFormError())
             tasks.cancel_scope.cancel()
         if not came:
             raise DeviceOffError
@@ -274,14 +356,16 @@ class Links:
                 await session.initialize()
                 while True:
                     link.tools_changed = anyio.Event()
-                    self._offered(link.device, await session.list_tools())
+                    # Only the names: not the library's `list_tools`, which keeps the device's schemas to check
+                    # results against.
+                    self._offered(link.device, await session.send_request(mcp_types.ListToolsRequest(), _Listed))
                     link.session = session
                     await link.tools_changed.wait()
-            except (MCPError, ValidationError) as wrong:
+            except Exception as wrong:  # whatever a device sends closes its link
                 _log.warning('The device %s does not speak MCP: %s', link.device.id, str(wrong)[:200])
                 link.end(_NOT_MCP)
 
-    def _offered(self, device: Device, listed: mcp_types.ListToolsResult) -> None:
+    def _offered(self, device: Device, listed: '_Listed') -> None:
         offers = sorted({tool.name for tool in listed.tools} & TOOLS_OF[device.kind])
         if self._offers.get(device.id) != offers:
             self._offers[device.id] = offers
