@@ -277,8 +277,15 @@ struct Room: Equatable {
 
 private extension View {
     /// A row with nothing of the look of a list: no lines, no background, only the room around it.
+    ///
+    /// On a Mac the room is put inside the row: a Mac's list does not keep the room above and under a row that the
+    /// iPhone's does, so the day, a message and its answer stood against each other there.
     func feedRow(_ room: EdgeInsets) -> some View {
+        #if os(macOS)
+        padding(room).listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
+        #else
         listRowInsets(room).listRowSeparator(.hidden).listRowBackground(Color.clear)
+        #endif
     }
 }
 
