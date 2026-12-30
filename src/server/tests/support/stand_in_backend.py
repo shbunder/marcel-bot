@@ -35,6 +35,11 @@ A second phone or simulator pairs as Tess too, with the owner's own command on i
     MARCEL_DATA_DIR=<its folder> MARCEL_PUBLIC_URL=http://127.0.0.1:7466 \\
       uv run python -m marcel_server.members another-phone tess
 
+With --made-up-family it also has a connection that asks first (MAR-10): the made-up family's mail, a small service
+of its own (tests/support/made_up_family.py), reached the way a real family's service is. "Mail Ann about <subject>"
+loads its mail and has it send Ann a mail, which it asks the member's yes for. Each mail the connection sent is added
+to the file `sent` in its folder.
+
 Prints the pairing link, then serves until stopped. It refuses a folder that already holds a family, so it never
 runs on a real family's data.
 """
@@ -70,11 +75,11 @@ from marcel_server.proofs import Proofs
 from marcel_server.push import Outcome, PushAddress
 from marcel_server.summaries import writes_its_own
 from tests.support.app_driver import MAIN_MODEL, SIDE_CHAT_MODEL, ScriptedModel
+from tests.support.made_up_family import NAME as MADE_UP_FAMILY
+from tests.support.made_up_family import made_up_family
 from tests.support.own_folder import own_folder
 
 HOST = '127.0.0.1'
-MADE_UP_FAMILY = 'made-up-family'
-"""The name of the connection service `start` is given, when it is given one."""
 PORT = 7466
 MODEL = 'test'
 HELD = 'held'
@@ -303,6 +308,9 @@ def main(argv: Sequence[str] | None = None, *, serve: Callable[..., object] = uv
     )
     parser.add_argument('--add-note', metavar='TEXT', help='add this note to the conversation in --folder, and stop')
     parser.add_argument(
+        '--made-up-family', action='store_true', help="with the made-up family's mail as a connection that asks first"
+    )
+    parser.add_argument(
         '--seconds-per-message', type=float, default=900, help='how long one message may take (MAR-226)'
     )
     args = parser.parse_args(argv)
@@ -311,8 +319,16 @@ def main(argv: Sequence[str] | None = None, *, serve: Callable[..., object] = uv
             parser.error('--add-note needs --folder, the folder of the backend')
         asyncio.run(add_note(Path(args.folder), args.add_note))
         return
-    with nullcontext(Path(args.folder)) if args.folder else own_folder('marcel-stand-in-') as folder:
-        app, link = start(folder, port=args.port, seconds_per_message=args.seconds_per_message)
+    with (
+        nullcontext(Path(args.folder)) if args.folder else own_folder('marcel-stand-in-') as folder,
+        made_up_family() if args.made_up_family else nullcontext() as family,
+    ):
+        app, link = start(
+            folder,
+            port=args.port,
+            connection=None if family is None else family.address,
+            seconds_per_message=args.seconds_per_message,
+        )
         sys.stdout.write(f'Pair the app with: {link}\nIts data is in {folder}\n')
         sys.stdout.flush()
         serve(app, host=HOST, port=args.port)
