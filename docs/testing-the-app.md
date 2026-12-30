@@ -72,7 +72,7 @@ xcrun simctl launch <the simulator's id> <the test app's id> -MarcelNoLock -Marc
 ```
 
 The test app's id is `MARCEL_APP_ID` in `src/editions/test.env`. The stand-in has no key from Apple: each notification it would send is a line in `<its folder>/pushed`, with the
-address of the phone it is for. Hand it to that simulator with `xcrun simctl push` to see it arrive.
+address of the phone it is for and whether it comes with sound. Hand it to that simulator with `xcrun simctl push` to see it arrive.
 
 To see the app while Marcel is still answering, hold the answers back: 0 lets nothing of an answer come, 1 only its first
 words ("Heard 1."). Remove the file to let them go on.

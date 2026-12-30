@@ -248,9 +248,11 @@ class Recorded:
     def __init__(self, folder: Path) -> None:
         self._file = folder / PUSHED
 
-    async def send(self, to: PushAddress, *, title: str, body: str) -> Outcome:
+    async def send(self, to: PushAddress, *, title: str, body: str, sound: bool = True) -> Outcome:
         with self._file.open('a') as pushed:
-            pushed.write(json.dumps({'address': to.address, 'sandbox': to.sandbox, 'title': title, 'body': body}))
+            pushed.write(
+                json.dumps({'address': to.address, 'sandbox': to.sandbox, 'title': title, 'body': body, 'sound': sound})
+            )
             pushed.write('\n')
         return Outcome.SENT
 

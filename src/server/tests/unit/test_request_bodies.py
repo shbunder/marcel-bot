@@ -110,6 +110,7 @@ def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
         'user_code': 'WDJB-MJHT',
         'project_id': a_project(marcel),
         'drawing_id': a_drawing(marcel),
+        'file': 'mine',
     }
     found = [
         (str(method).upper(), str(path).format(**names))
@@ -118,7 +119,7 @@ def addresses(marcel: AppDriver) -> list[tuple[str, str]]:
         if method in {'post', 'put', 'patch'} and path not in TAKES_NO_BODY
     ]
     known = {'/pair', '/agent', '/assistant', '/push', '/connections/vault/sign-in', '/token', '/device_authorization'}
-    known |= {'/projects', '/avatar-drawings'}
+    known |= {'/projects', '/avatar-drawings', '/settings/mine'}
     assert known <= {path for _, path in found}
     return found
 

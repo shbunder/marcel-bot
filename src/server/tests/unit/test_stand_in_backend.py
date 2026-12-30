@@ -59,7 +59,7 @@ def test_a_notification_is_written_down_for_the_phone_that_did_not_show_the_repl
             assert time.monotonic() < deadline, 'nothing was written down'
             time.sleep(0.1)
     assert [json.loads(line) for line in (tmp_path / PUSHED).read_text().splitlines()] == [
-        {'address': 'b2' * 32, 'sandbox': True, 'title': 'Marcel', 'body': 'Answered your message.'}
+        {'address': 'b2' * 32, 'sandbox': True, 'title': 'Marcel', 'body': 'Answered your message.', 'sound': True}
     ]
 
 

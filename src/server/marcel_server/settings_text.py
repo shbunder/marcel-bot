@@ -47,9 +47,11 @@ class Mistake:
 
     line: int
     says: Said
+    # The setting it is about, so an app can show the sentence beside it. None: about the text itself.
+    key: str | None = None
 
     def shown(self, language: Language = ENGLISH) -> dict[str, object]:
-        return {'line': self.line, 'says': self.says.in_(language)}
+        return {'line': self.line, 'key': self.key, 'says': self.says.in_(language)}
 
 
 class MistakesError(Exception):

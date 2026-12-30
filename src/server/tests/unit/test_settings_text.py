@@ -8,7 +8,10 @@ from tests.support.contract import example
 
 MINE = [
     ('look', 'Light, dark, or the same as your device', 'dark'),
-    ('quiet_hours', 'No sound between these times', '22:00-07:00'),
+    ('language', 'The language Marcel writes in: en, nl, or the same as your device', 'device'),
+    ('quiet_hours', 'No sound between these times, or off', '22:00-07:00'),
+    ('marcel.name', 'What your assistant is called', 'Marcel'),
+    ('marcel.tone', 'How your assistant talks to you: plain, warm or playful', 'warm'),
     ('marcel.model', 'Which AI Marcel uses: auto, quick, normal, deep, or an exact model', 'auto'),
 ]
 
@@ -26,8 +29,11 @@ def test_the_text_is_every_setting_with_its_sentence_above_it_as_in_the_contract
 def test_what_was_written_reads_back_as_the_same_values_each_with_its_line() -> None:
     assert read(written(MINE), groups=('marcel',)) == {
         'look': ('dark', 3),
-        'quiet_hours': ('22:00-07:00', 6),
-        'marcel.model': ('auto', 10),
+        'language': ('device', 6),
+        'quiet_hours': ('22:00-07:00', 9),
+        'marcel.name': ('Marcel', 13),
+        'marcel.tone': ('warm', 16),
+        'marcel.model': ('auto', 19),
     }
 
 
@@ -119,8 +125,9 @@ def test_a_mistake_is_shown_as_the_contract_has_it_in_the_members_language() -> 
     [mistake] = refused.value.mistakes
 
     assert sorted(mistake.shown()) == sorted(shown)
-    assert mistake.shown() == {'line': 2, 'says': 'A colon is missing here.'}
-    assert mistake.shown(DUTCH) == {'line': 2, 'says': 'Hier ontbreekt een dubbelepunt.'}
+    assert mistake.shown() == {'line': 2, 'key': None, 'says': 'A colon is missing here.'}
+    assert mistake.shown(DUTCH) == {'line': 2, 'key': None, 'says': 'Hier ontbreekt een dubbelepunt.'}
+    assert Mistake(0, Said('One.', 'Een.'), 'look').shown() == {'line': 0, 'key': 'look', 'says': 'One.'}
     assert str(MistakesError([Mistake(1, Said('One.', 'Een.')), Mistake(2, Said('Two.', 'Twee.'))])) == 'One.; Two.'
 
 

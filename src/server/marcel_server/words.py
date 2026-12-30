@@ -2,7 +2,8 @@
 
 The app says its language with every request, in the standard `Accept-Language` header; a browser does the same
 for the pairing page. Dutch when Dutch is asked for before English, English otherwise. A notification is sent
-later, outside any request: the language the phone gave with its push address is used then (push.py).
+later, outside any request: the language the phone gave with its push address is used then (push.py). A language
+the member chose in their settings wins over both (own_settings.py).
 
 Only what the member reads: the model's instructions stay fixed (agent.py), and log lines stay English.
 """
