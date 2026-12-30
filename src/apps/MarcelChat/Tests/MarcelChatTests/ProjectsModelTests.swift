@@ -10,6 +10,9 @@ final class FakeProjects: ProjectsClient, @unchecked Sendable {
     private var asked: [String] = []
     private var taken: [String] = []
     private var failure: ProjectsError?
+    private var raw: (any Error)?
+    private var cancelFailure: ProjectsError?
+    private var oneFailure: ProjectsError?
 
     var projects_: [Project] {
         get { lock.withLock { all } }
@@ -19,6 +22,21 @@ final class FakeProjects: ProjectsClient, @unchecked Sendable {
         get { lock.withLock { failure } }
         set { lock.withLock { failure = newValue } }
     }
+    /// An error as it comes from underneath, not one of the client's own: a request that was stopped.
+    var failsWith: (any Error)? {
+        get { lock.withLock { raw } }
+        set { lock.withLock { raw = newValue } }
+    }
+    /// Only taking away what waits fails.
+    var cancelFails: ProjectsError? {
+        get { lock.withLock { cancelFailure } }
+        set { lock.withLock { cancelFailure = newValue } }
+    }
+    /// Only asking for one project fails.
+    var projectFails: ProjectsError? {
+        get { lock.withLock { oneFailure } }
+        set { lock.withLock { oneFailure = newValue } }
+    }
     var listed: Int { lock.withLock { listings } }
     var askedFor: [String] { lock.withLock { asked } }
     var takenAway: [String] { lock.withLock { taken } }
@@ -26,6 +44,7 @@ final class FakeProjects: ProjectsClient, @unchecked Sendable {
     func projects() async throws -> [Project] {
         try lock.withLock {
             listings += 1
+            if let raw { throw raw }
             if let failure { throw failure }
             return all
         }
@@ -34,14 +53,16 @@ final class FakeProjects: ProjectsClient, @unchecked Sendable {
     func project(_ id: String) async throws -> Project? {
         try lock.withLock {
             asked.append(id)
-            if let failure { throw failure }
+            if let raw { throw raw }
+            if let failure = failure ?? oneFailure { throw failure }
             return all.first { $0.id == id }
         }
     }
 
     func takeAway(_ waiting: String, in project: String) async throws {
+        try? await Task.sleep(for: takes)
         try lock.withLock {
-            if let failure { throw failure }
+            if let failure = failure ?? cancelFailure { throw failure }
             taken.append(project + "/" + waiting)
             if let at = all.firstIndex(where: { $0.id == project }) { all[at].waiting.removeAll { $0.id == waiting } }
         }
@@ -249,15 +270,85 @@ final class ProjectsModelTests: XCTestCase {
         XCTAssertNil(model.problem)
     }
 
-    func testWhatCouldNotBeTakenAwayStaysAndSaysWhy() async {
-        client.projects_ = [garden]
+    /// The server is gone: the line comes back, and the reason stands by it, not over the whole list.
+    func testWhatCouldNotBeCancelledComesBackAndSaysWhyByItsProject() async {
+        client.projects_ = [garden, taxes]
         await model.reload()
-        client.fails = .said("Nothing waits under that name.")
+        client.fails = .outOfReach
 
         await model.takeAway(garden.waiting[0], in: garden)
 
         XCTAssertEqual(model.projects.first?.waiting.count, 1)
-        XCTAssertEqual(model.problem, "Nothing waits under that name.")
+        XCTAssertEqual(model.cancelProblem("prj_garden"), ProjectsError.outOfReach.sentence)
+        XCTAssertNil(model.cancelProblem("prj_taxes"))
+        XCTAssertNil(model.problem, "the list itself has no fault")
+
+        // The next one that works takes the sentence away.
+        client.fails = nil
+        await model.takeAway(garden.waiting[0], in: garden)
+        XCTAssertNil(model.cancelProblem("prj_garden"))
+        XCTAssertEqual(model.projects.first?.waiting, [])
+    }
+
+    /// The cancel was lost on its way, but the work was done meanwhile: the server has nothing waiting. The project
+    /// is asked for again, and nothing that no longer waits is put back.
+    func testACancelThatFailsAsksForTheProjectAgainAndPutsNothingBackThatNoLongerWaits() async {
+        client.projects_ = [garden]
+        await model.reload()
+        var done = garden
+        done.waiting = []
+        client.projects_ = [done]
+        client.cancelFails = .outOfReach
+
+        await model.takeAway(garden.waiting[0], in: garden)
+
+        XCTAssertEqual(client.askedFor, ["prj_garden"], "after a cancel that failed, the project is asked for again")
+        XCTAssertEqual(model.projects.first?.waiting, [], "the server has nothing waiting, so neither has the screen")
+        XCTAssertNil(model.cancelProblem("prj_garden"), "nothing went wrong that the member has to know of")
+    }
+
+    /// While the cancel is on its way the project changes: its newer version is not written over with an old line.
+    func testANewerVersionOfTheProjectIsNotWrittenOverByAnOldLine() async {
+        client.projects_ = [garden]
+        await model.reload()
+        client.takes = .milliseconds(150)
+        client.cancelFails = .outOfReach
+        let cancelling = Task { await model.takeAway(garden.waiting[0], in: garden) }
+        try? await Task.sleep(for: .milliseconds(40))
+        // The work was done meanwhile, and the stream told.
+        var done = garden
+        done.waiting = []
+        done.folders[0].on = true
+        client.projects_ = [done]
+        await model.changed("prj_garden")
+        // Then the server goes, also for asking again.
+        client.projectFails = .outOfReach
+
+        await cancelling.value
+
+        XCTAssertEqual(model.projects.first?.waiting, [], "what came in meanwhile is newer than the line that was taken out")
+        XCTAssertEqual(model.projects.first?.folders.first?.on, true)
+    }
+
+    // MARK: A request that was stopped
+
+    /// A sheet closed early or a pull let go stops the request under way. That is no fault of the server: nothing is
+    /// said, and what was there stays.
+    func testAStoppedLoadSaysNothingAndKeepsWhatWasThere() async {
+        client.projects_ = [garden]
+        await model.reload()
+        for stopped in [URLError(.cancelled) as any Error, CancellationError()] {
+            client.failsWith = stopped
+            await model.reload()
+            await model.changed("prj_garden")
+            XCTAssertNil(model.problem, "\(stopped)")
+            XCTAssertEqual(model.projects.map(\.name), ["Garden"])
+            XCTAssertFalse(model.signedOut)
+        }
+        // A server that is really gone still says so.
+        client.failsWith = URLError(.notConnectedToInternet)
+        await model.reload()
+        XCTAssertNotNil(model.problem)
     }
 
     func testASidekickIsAnAssistantWithItsOwnNameToneAndAvatar() {

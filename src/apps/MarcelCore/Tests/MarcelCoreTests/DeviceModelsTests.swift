@@ -180,6 +180,24 @@ final class DevicesModelTests: XCTestCase {
         XCTAssertEqual(model.typed, "")
         XCTAssertNil(model.codeProblem)
     }
+
+    /// A request that was stopped is no fault of the server: nothing is said, and the list stays.
+    func testAStoppedLoadOfTheDevicesSaysNothingAndKeepsTheList() async {
+        let client = FakeDevices()
+        let model = DevicesModel(client: client)
+        await model.load()
+        XCTAssertEqual(model.devices?.count, 2)
+        client.failsWith = URLError(.cancelled)
+
+        await model.load()
+
+        XCTAssertNil(model.problem)
+        XCTAssertEqual(model.devices?.count, 2)
+        client.failsWith = URLError(.timedOut)
+        await model.load()
+        XCTAssertNotNil(model.problem, "a server that does not answer still says so")
+    }
+
 }
 
 final class FakeDevices: DevicesClient, @unchecked Sendable {
@@ -187,12 +205,15 @@ final class FakeDevices: DevicesClient, @unchecked Sendable {
     var listed = [SignedInDevice(id: "dev_mac1", name: "Ann's MacBook", kind: "mac"),
                   SignedInDevice(id: "dev_phone1", name: "Ann's iPhone", kind: "iphone", thisOne: true)]
     var fails: DevicesError?
+    /// An error as it comes from underneath: a request that was stopped.
+    var failsWith: (any Error)?
     private(set) var signedOut: [String] = []
     private(set) var lookedUp: [String] = []
     private(set) var answered: [(code: String, letIn: Bool)] = []
 
     func devices() async throws -> [SignedInDevice] {
         try lock.withLock {
+            if let failsWith { throw failsWith }
             if let fails { throw fails }
             return listed
         }

@@ -3,7 +3,8 @@
 One window, from left to right:
 
 1. **The strip**: one avatar for each place. Marcel first, with the look you gave it, then each of your projects
-   with its sidekick's animal.
+   with its sidekick's animal, then a plus that starts a new project. With more projects than fit, the places
+   scroll and the plus stays in sight.
 2. **The list** of the place you chose. For Marcel: "This Mac", and "Lent folders" and "Devices" once this Mac is
    signed in. For a project: "About".
 3. **The middle**: what the chosen line opens.
@@ -60,8 +61,8 @@ conversation in the same folder (`…/Application Support/Conversation/conversat
 and its folder, and it is left out of backups. It goes when this Mac is signed out.
 
 **What does not work yet.** "Your Marcel" (look and name, behaviour, connections) is not behind the avatar on a Mac,
-and the side chats have no place in the window. The strip has no button for a new project and none for settings,
-because neither does anything yet. The middle of the bar on top is kept free for the field that finds things (⌘K).
+and the side chats have no place in the window. The strip has no button for settings, because it would do nothing
+yet. A project cannot be changed or deleted in the app yet. The middle of the bar on top is kept free for the field that finds things (⌘K).
 A short conversation stands at the top of the talk, not at the bottom as on the iPhone.
 
 It is written in Swift 6 and SwiftUI for macOS 15 or later. To build it you need a Mac with Xcode.
@@ -80,6 +81,24 @@ A project is one thing you work on, with a sidekick of its own that reads the fo
   given it as one that showed it, and sends that device no notification.
 
 This Mac is "this Mac" on these pages; another Mac has its name.
+
+### Making a project
+
+The plus in the strip opens one form, with no list beside it:
+
+- **Name**, and **what it is for**, which may stay empty.
+- **Its sidekick**, ready before you choose anything: an animal that neither your Marcel nor another of your
+  sidekicks has, with a name of its own. "Another animal" opens the fifteen. The name follows the animal until you
+  type one. The sidekick talks the way your Marcel does.
+- **Folders from this Mac**: the ones you lent, to tick. "Choose another folder…" opens macOS's folder window; the
+  folder you choose there is lent by that, and ticked. The sidekick reads only the folders you tick, and cannot
+  change anything in them. A project can also have none.
+- **Make the project** is the one button with a colour. It needs a name. Return goes to the name while there is
+  none.
+
+What you typed stays until the project is made: also when the server refuses the name or cannot be reached, and
+when you go to another place and come back. Pressing twice makes one project. Made, the project is in the strip
+and chosen, and the talk with its sidekick is open.
 
 ## Lent folders
 

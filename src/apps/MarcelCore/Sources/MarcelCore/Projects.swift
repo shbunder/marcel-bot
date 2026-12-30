@@ -316,3 +316,12 @@ struct LiveEvents {
         }
     }
 }
+
+/// A request that was stopped by the app itself: a sheet closed early, a pull let go, a task cancelled. It says so in
+/// its own way, as a cancelled task or as a connection that was cancelled. That is no fault of the server: whoever
+/// asked says nothing about it, and keeps what was there.
+public enum Stopped {
+    public static func was(_ error: any Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
+}

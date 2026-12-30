@@ -53,6 +53,13 @@ final class ProjectsScreensTests: XCTestCase {
                         named: "ProjectNotesNoFolder", variants: [.light], padding: 0)
     }
 
+    /// A "Cancel" that did not work says so by the line that came back.
+    func testACancelThatDidNotWorkSaysSoByTheLine() {
+        Snapshot.assert(Ground {
+            ProjectNotes(project: Self.garden, devices: Self.devices, problem: ProjectsError.outOfReach.sentence) { _ in }
+        }, named: "ProjectNotesCouldNotCancel", variants: [.light, .dark], padding: 0)
+    }
+
     /// Two lines at most, so the talk keeps its room; the rest is behind "And 3 more".
     func testAProjectWithManyLinesShowsTwoAndOpensTheRest() {
         var busy = Self.garden

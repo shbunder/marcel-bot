@@ -35,7 +35,7 @@ public struct ProjectTalk: View {
                 VStack(spacing: 0) {
                     ChatAvatarButton(name: chat.assistantName, avatar: chat.avatar, word: chat.statusWord)
                     if showsNotes {
-                        ProjectNotes(project: project, devices: devices) { waiting in
+                        ProjectNotes(project: project, devices: devices, problem: projects.cancelProblem(project.id)) { waiting in
                             Task { await projects.takeAway(waiting, in: project) }
                         }
                         // A project that opens starts with its lines folded again.
@@ -60,6 +60,8 @@ public struct ProjectTalk: View {
 public struct ProjectNotes: View {
     var project: Project
     var devices: [SignedInDevice]?
+    /// Why the last "Cancel" did not work; said under the lines, where the line came back.
+    var problem: String?
     var cancel: (Waiting) -> Void
     /// Whether every line shows. The tests draw it open.
     @State var showsAll = false
@@ -110,6 +112,13 @@ public struct ProjectNotes: View {
                 fold(String(localized: "And \(shown.more) more", bundle: .module)) { showsAll = true }
             } else if showsAll, Self.lines(of: project).count > Self.most {
                 fold(String(localized: "Show fewer", bundle: .module)) { showsAll = false }
+            }
+            if let problem {
+                Text(problem)
+                    .font(.footnote)
+                    .foregroundStyle(Neutral.text(scheme).color)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, sign + 6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

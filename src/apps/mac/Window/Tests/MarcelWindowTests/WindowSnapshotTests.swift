@@ -169,6 +169,30 @@ final class WindowSnapshotTests: XCTestCase {
                        "a folder that cannot be found now is not offered")
     }
 
+    /// More projects than the strip holds: the places scroll, and the plus stays in sight under them.
+    func testWithManyProjectsThePlacesScrollAndThePlusStaysInSight() async {
+        let animals = ["frog", "owl", "duck", "lion", "tiger", "bat", "rhino", "raccoon", "narwhal", "unicorn",
+                       "hedgehog", "crocodile"]
+        let many = animals.enumerated().map {
+            Project(id: "prj_\($0.offset)", name: "Project \($0.offset)",
+                    sidekick: Sidekick(name: "Sidekick \($0.offset)", avatar: $0.element, tone: "plain", model: "auto"))
+        }
+        let phone = WindowStart.demo(asked: Self.asked, with: many).phone
+        await phone.member?.chat.reload()
+        await phone.member?.projects.reload()
+        let places = many.map { Place(id: $0.id, name: $0.name, avatar: $0.sidekick.assistant.look) }
+        let window = model()
+        Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "ManyProjects",
+                        size: MarcelWindow.smallest, variants: [.light], before: {
+                            window.signedIn = true
+                            window.show(places)
+                        })
+        // Thirteen places want far more than the smallest window is tall.
+        XCTAssertGreaterThan(Strip.height(places: 13), MarcelWindow.smallest.height)
+        XCTAssertEqual(Strip.height(places: 1), 52)
+        XCTAssertEqual(Strip.height(places: 0), 0)
+    }
+
     func testAProjectsPageSaysWhichMacAFolderIsOnAndWhatWaits() {
         let folder = ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: false)
         let devices = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac")]

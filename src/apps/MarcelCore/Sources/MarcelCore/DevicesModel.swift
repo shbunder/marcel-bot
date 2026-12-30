@@ -98,6 +98,8 @@ public final class DevicesModel {
     }
 
     private func took(_ error: any Error, say: (String) -> Void) {
+        // A request the app itself stopped: nothing is said, and what was there stays.
+        if Stopped.was(error) { return }
         let error = error as? DevicesError ?? .outOfReach
         if error == .signedOut { signedOut = true }
         say(error.sentence)

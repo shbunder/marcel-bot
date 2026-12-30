@@ -137,6 +137,18 @@ final class BackendProjectsTests: XCTestCase {
     }
 }
 
+/// A request that was stopped is told apart from a server that did not answer.
+final class StoppedTests: XCTestCase {
+    func testAStoppedRequestIsACancelledTaskOrACancelledConnection() {
+        XCTAssertTrue(Stopped.was(CancellationError()))
+        XCTAssertTrue(Stopped.was(URLError(.cancelled)))
+        XCTAssertFalse(Stopped.was(URLError(.timedOut)))
+        XCTAssertFalse(Stopped.was(URLError(.notConnectedToInternet)))
+        XCTAssertFalse(Stopped.was(ProjectsError.outOfReach))
+        XCTAssertFalse(Stopped.was(DevicesError.signedOut))
+    }
+}
+
 /// What the one stream a device keeps open says (docs/contract.md, "Hearing of changes").
 final class LiveEventsTests: XCTestCase {
     func testEachEventIsReadWithItsOwnName() {

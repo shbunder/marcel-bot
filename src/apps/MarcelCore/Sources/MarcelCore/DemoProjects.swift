@@ -24,6 +24,9 @@ public actor DemoProjects: ProjectsClient {
         ]
     }
 
+    /// These projects, for a picture of something the two of the demo do not show.
+    public init(projects: [Project]) { all = projects }
+
     public func projects() async throws -> [Project] { all }
     public func project(_ id: String) async throws -> Project? { all.first { $0.id == id } }
 
