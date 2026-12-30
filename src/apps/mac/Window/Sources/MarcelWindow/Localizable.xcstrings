@@ -201,6 +201,16 @@
         }
       }
     },
+    "New project": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuw project"
+          }
+        }
+      }
+    },
     "No folder is lent to this project.": {
       "localizations": {
         "nl": {
@@ -377,6 +387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Terugnemen"
+          }
+        }
+      }
+    },
+    "The talk with %@ starts once the project is made.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het gesprek met %@ begint zodra het project gemaakt is."
           }
         }
       }

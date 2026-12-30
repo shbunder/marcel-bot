@@ -12,7 +12,8 @@ struct ProjectPage: View {
 
     var body: some View {
         ScrollView {
-            ProjectPageContent(project: project, devices: devices, problem: projects.problem) { waiting in
+            ProjectPageContent(project: project, devices: devices,
+                               problem: projects.cancelProblem(project.id) ?? projects.problem) { waiting in
                 Task { await projects.takeAway(waiting, in: project) }
             }
             .padding(28)

@@ -1,4 +1,5 @@
 import LentFolders
+import MarcelChat
 import MarcelCore
 import MarcelLink
 import XCTest
@@ -91,6 +92,70 @@ final class LentFoldersModelTests: XCTestCase {
         let all: [WholePlace] = [.home, .everyHome, .disk, .everyDisk, .otherDisk("Backup")]
         XCTAssertEqual(Set(all.map(LentFoldersContent.asks)).count, all.count)
         XCTAssertTrue(LentFoldersContent.asks(.otherDisk("Backup")).contains("Backup"))
+    }
+
+    // MARK: Lending from the form that makes a project
+
+    private func form() -> NewProjectModel {
+        let projects = ProjectsModel(client: NoProjects()) { _ in ChatModel(transport: CannedTransport()) }
+        return NewProjectModel(projects: projects, mac: "dev_mac1", tone: "plain")
+    }
+
+    func testLendingSaysWhatCameOfIt() throws {
+        let keys = top.appendingPathComponent(".ssh")
+        try FileManager.default.createDirectory(at: keys, withIntermediateDirectories: true)
+        let model = LentFoldersModel(store: store)
+
+        guard case .lent(let id) = model.lend(garden) else { return XCTFail("the garden was not lent") }
+        XCTAssertEqual(model.lent.map(\.id), [id])
+        XCTAssertEqual(model.lend(keys), .refused(LendRefused.holdsSecrets.sentence))
+        XCTAssertEqual(model.couldNotChoose(), .refused(LendRefused.notAllowed.sentence))
+
+        let whole = LentFoldersModel(store: MadeUpFolders([]))
+        XCTAssertEqual(whole.lend(URL(fileURLWithPath: "/Users/sam")), .asks)
+        let asking = try XCTUnwrap(whole.asking)
+        guard case .lent = whole.lendAll(asking) else { return XCTFail("a whole home was not lent after the yes") }
+    }
+
+    /// "The sidekick reads only the folders you tick": a folder lent on the page "Lent folders" is offered in the
+    /// form, and not ticked. Only one chosen from the form itself is.
+    func testOnlyAFolderChosenFromTheFormIsTicked() throws {
+        let other = top.appendingPathComponent("Taxes")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let model = LentFoldersModel(store: store)
+        // On the page "Lent folders", some time before.
+        model.lend(garden)
+
+        let form = form()
+        XCTAssertNil(NewProjectPage.take(nil, form: form, lent: model.lent))
+        XCTAssertEqual(form.folders.map(\.name), ["Garden plans"])
+        XCTAssertEqual(form.chosen, [], "nobody ticked it")
+
+        // From the form: lent, and ticked.
+        let outcome = model.lend(other)
+        XCTAssertNil(NewProjectPage.take(outcome, form: form, lent: model.lent))
+        XCTAssertEqual(form.folders.map(\.name), ["Garden plans", "Taxes"])
+        XCTAssertEqual(form.chosen.count, 1)
+        XCTAssertEqual(form.folders.first { form.chosen.contains($0.id) }?.name, "Taxes")
+
+        // What the model lends later, elsewhere, is offered and not ticked.
+        XCTAssertNil(NewProjectPage.take(nil, form: form, lent: model.lent))
+        XCTAssertEqual(form.chosen.count, 1)
+    }
+
+    /// A folder that is refused in the form says why there, under its folders.
+    func testAFolderRefusedInTheFormSaysWhyInTheForm() throws {
+        let keys = top.appendingPathComponent(".ssh")
+        try FileManager.default.createDirectory(at: keys, withIntermediateDirectories: true)
+        let model = LentFoldersModel(store: store)
+        let form = form()
+
+        let said = NewProjectPage.take(model.lend(keys), form: form, lent: model.lent)
+
+        XCTAssertEqual(said, LendRefused.holdsSecrets.sentence)
+        XCTAssertEqual(form.folders, [])
+        // The next folder that is lent takes the sentence away.
+        XCTAssertNil(NewProjectPage.take(model.lend(garden), form: form, lent: model.lent))
     }
 
     func testAMacThatIsSignedOutTakesEveryFolderBack() {

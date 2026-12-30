@@ -132,6 +132,67 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.page, .thisMac)
     }
 
+    // MARK: Making a project
+
+    func testThePlusStartsAProjectAndChoosingAPlaceLeavesIt() {
+        let window = model()
+        window.startProject()
+        XCTAssertFalse(window.making, "a Mac that is not signed in makes no project")
+
+        window.signedIn = true
+        window.show([garden])
+        window.startProject()
+        XCTAssertTrue(window.making)
+        XCTAssertEqual(window.pages, [.newProject])
+        XCTAssertEqual(window.page, .newProject)
+        XCTAssertFalse(window.showsAProject)
+
+        window.choose("prj_garden")
+        XCTAssertFalse(window.making)
+        XCTAssertEqual(window.page, .about)
+
+        window.startProject()
+        window.choose("marcel")
+        XCTAssertFalse(window.making)
+        XCTAssertEqual(window.page, .thisMac)
+    }
+
+    func testAProjectThatWasMadeIsInTheStripAndChosen() {
+        let window = model()
+        window.signedIn = true
+        window.show([garden])
+        window.startProject()
+
+        window.made(taxes, among: [garden])
+
+        XCTAssertFalse(window.making)
+        XCTAssertEqual(window.places.map(\.id), ["marcel", "prj_garden", "prj_taxes"])
+        XCTAssertEqual(window.place.id, "prj_taxes")
+        XCTAssertEqual(window.page, .about)
+    }
+
+    func testAProjectThatGoesAwayElsewhereDoesNotEndTheOneBeingMade() {
+        let window = model()
+        window.signedIn = true
+        window.show([garden, taxes])
+        window.choose("prj_taxes")
+        window.startProject()
+
+        window.show([garden])
+
+        XCTAssertTrue(window.making)
+        XCTAssertEqual(window.page, .newProject)
+    }
+
+    func testSignedOutNoProjectIsBeingMade() {
+        let window = model()
+        window.signedIn = true
+        window.startProject()
+        window.signedIn = false
+        XCTAssertFalse(window.making)
+        XCTAssertEqual(window.page, .thisMac)
+    }
+
     func testAPageThatIsNotInTheListCannotBeOpened() {
         let window = model()
         window.open(.devices)

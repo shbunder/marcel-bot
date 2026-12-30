@@ -47,7 +47,8 @@ public struct WindowStart {
 
     /// Signed in to nothing real: a short conversation kept in memory, answered by a stand-in, a made-up list of
     /// devices and, unless `projects` is false, two made-up projects. No server, nothing stored.
-    static func demo(asked: Date = Date(timeIntervalSinceNow: -600), projects: Bool = true) -> WindowStart {
+    static func demo(asked: Date = Date(timeIntervalSinceNow: -600), projects: Bool = true,
+                     with other: [Project]? = nil) -> WindowStart {
         let backend = PairedBackend(address: URL(string: "https://demo.invalid")!, pairedAt: asked,
                                     assistant: .marcel, device: "dev_mac1") // not shown: the demo
         // not shown: the demo, a debug build's switch, here and below
@@ -67,7 +68,10 @@ public struct WindowStart {
             assistant: { _ in DemoAssistant() },
             disconnecting: { _ in NobodyToTell() },
             devices: { _ in DemoDevices(asked: asked, projects: projects) },
-            projects: { _ in projects ? DemoProjects(asked: asked) as any ProjectsClient : NoProjects() },
+            projects: { _ in
+                if let other { return DemoProjects(projects: other) }
+                return projects ? DemoProjects(asked: asked) as any ProjectsClient : NoProjects()
+            },
             projectTransport: { _, id in CannedTransport(history: DemoProjects.talk(of: id, asked: asked)) }),
             lending: LentFoldersModel(store: MadeUpFolders(), pretending: .on))
     }

@@ -85,6 +85,6 @@ public final class NewDeviceModel {
 
     /// A request that was stopped says so in its own way: as a cancelled task, or as a connection that was cancelled.
     static func wasStopped(_ error: any Error) -> Bool {
-        error is CancellationError || (error as? URLError)?.code == .cancelled
+        Stopped.was(error)
     }
 }

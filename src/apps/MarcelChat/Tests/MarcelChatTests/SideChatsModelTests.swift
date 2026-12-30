@@ -12,9 +12,12 @@ final class SideChatsModelTests: XCTestCase {
     final class FakeSideChats: SideChatsClient, @unchecked Sendable {
         var chats: [SideChat] = []
         var failure: TransportError?
+        /// An error as it comes from underneath: a request that was stopped.
+        var failsWith: (any Error)?
         private var made = 0
 
         func list() async throws -> [SideChat] {
+            if let failsWith { throw failsWith }
             if let failure { throw failure }
             return chats
         }
@@ -96,6 +99,18 @@ final class SideChatsModelTests: XCTestCase {
 
         XCTAssertEqual(started, SideChat(id: "new-1", title: nil))
         XCTAssertEqual(sides.chats.map(\.id), ["new-1", "a"])
+    }
+
+    /// A sheet closed early stops the load under way: nothing is said, and the list stays.
+    func testAStoppedLoadOfTheSideChatsSaysNothingAndKeepsTheList() async {
+        client.chats = [SideChat(id: "a", title: "Trip to Ghent")]
+        await sides.reload()
+        client.failsWith = URLError(.cancelled)
+
+        await sides.reload()
+
+        XCTAssertNil(sides.problem)
+        XCTAssertEqual(sides.chats.map(\.id), ["a"])
     }
 
     func testStartingAChatThatFailsGivesNothingAndSaysWhy() async {

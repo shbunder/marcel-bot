@@ -275,6 +275,16 @@
         }
       }
     },
+    "Another animal": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een ander dier"
+          }
+        }
+      }
+    },
     "Ask %@ without opening the app first.": {
       "localizations": {
         "nl": {
@@ -461,6 +471,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kijk na wat je invulde en probeer opnieuw."
+          }
+        }
+      }
+    },
+    "Choose a folder…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een map kiezen…"
+          }
+        }
+      }
+    },
+    "Choose another folder…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog een map kiezen…"
           }
         }
       }
@@ -658,6 +688,36 @@
     "Face ID": {
       "shouldTranslate": false
     },
+    "Folders from this Mac": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappen van deze Mac"
+          }
+        }
+      }
+    },
+    "For example: Garden": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bijvoorbeeld: Tuin"
+          }
+        }
+      }
+    },
+    "For example: a new terrace before summer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bijvoorbeeld: een nieuw terras voor de zomer"
+          }
+        }
+      }
+    },
     "For the adults in the family": {
       "localizations": {
         "nl": {
@@ -828,6 +888,16 @@
         }
       }
     },
+    "Its sidekick": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De sidekick"
+          }
+        }
+      }
+    },
     "Just for you": {
       "localizations": {
         "nl": {
@@ -938,6 +1008,16 @@
         }
       }
     },
+    "Make the project": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het project maken"
+          }
+        }
+      }
+    },
     "Message %@…": {
       "localizations": {
         "nl": {
@@ -988,6 +1068,16 @@
         }
       }
     },
+    "Name of the sidekick": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naam van de sidekick"
+          }
+        }
+      }
+    },
     "Name of your Marcel": {
       "localizations": {
         "nl": {
@@ -1014,6 +1104,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wacht op je ja"
+          }
+        }
+      }
+    },
+    "New project": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuw project"
           }
         }
       }
@@ -1220,6 +1320,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eén keer, voor het hele gezin"
+          }
+        }
+      }
+    },
+    "One thing you work on, with a sidekick of its own.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eén ding waar je aan werkt, met een eigen sidekick."
           }
         }
       }
@@ -1992,6 +2102,16 @@
         }
       }
     },
+    "The sidekick reads only the folders you tick. It cannot change anything in them. A project can also have none.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De sidekick leest alleen de mappen die je aanvinkt. Hij kan er niets in wijzigen. Een project kan ook zonder map."
+          }
+        }
+      }
+    },
     "There is nothing for you to fill in.": {
       "localizations": {
         "nl": {
@@ -2198,6 +2318,16 @@
         }
       }
     },
+    "What it is for": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waarvoor het is"
+          }
+        }
+      }
+    },
     "What you add goes straight to your family's Marcel at home. The AI never sees it.": {
       "localizations": {
         "nl": {
@@ -2334,6 +2464,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je kunt dit altijd wijzigen."
+          }
+        }
+      }
+    },
+    "You can leave this empty.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je mag dit leeg laten."
           }
         }
       }

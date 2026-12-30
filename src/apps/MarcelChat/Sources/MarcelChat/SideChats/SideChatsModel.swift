@@ -83,7 +83,8 @@ public final class SideChatsModel {
             open[chat.id] = nil
         } catch {
             chats.insert(chat, at: min(pendingIndex, chats.count))
-            problem = sentence(error)
+            // A request the app itself stopped says nothing.
+            if !Stopped.was(error) { problem = sentence(error) }
         }
     }
 
@@ -125,7 +126,8 @@ public final class SideChatsModel {
             chats = try await client.list().filter { $0.id != pendingDeletion?.id }
             problem = nil
         } catch {
-            problem = sentence(error)
+            // A request the app itself stopped says nothing.
+            if !Stopped.was(error) { problem = sentence(error) }
         }
     }
 
@@ -137,7 +139,8 @@ public final class SideChatsModel {
             problem = nil
             return chat
         } catch {
-            problem = sentence(error)
+            // A request the app itself stopped says nothing.
+            if !Stopped.was(error) { problem = sentence(error) }
             return nil
         }
     }

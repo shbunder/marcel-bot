@@ -75,6 +75,36 @@ public struct Project: Equatable, Sendable, Identifiable {
     }
 }
 
+/// A project as the member makes it (docs/contract.md, `POST /projects`).
+public struct NewProject: Equatable, Sendable {
+    /// A folder a Mac of the member lends to it: the Mac, the folder's id on that Mac, and its name.
+    public struct Folder: Equatable, Sendable {
+        public var device: String
+        public var folder: String
+        public var name: String
+
+        public init(device: String, folder: String, name: String) {
+            self.device = device
+            self.folder = folder
+            self.name = name
+        }
+    }
+
+    public var name: String
+    /// What it is for; may be empty.
+    public var goal: String
+    public var sidekick: Sidekick
+    /// May be empty: a project without a folder is a talk with a sidekick that reads nothing.
+    public var folders: [Folder]
+
+    public init(name: String, goal: String = "", sidekick: Sidekick, folders: [Folder] = []) {
+        self.name = name
+        self.goal = goal
+        self.sidekick = sidekick
+        self.folders = folders
+    }
+}
+
 /// Why a question about the member's projects was not answered.
 public enum ProjectsError: Error, Equatable, Sendable {
     /// The server no longer knows this device's sign-in. The app asks to sign in again.
@@ -102,9 +132,11 @@ public protocol ProjectsClient: Sendable {
     func project(_ id: String) async throws -> Project?
     /// Takes away one thing that waits for a Mac.
     func takeAway(_ waiting: String, in project: String) async throws
+    /// Makes a project, and gives it as the server made it.
+    func create(_ new: NewProject) async throws -> Project
 }
 
-/// The real client: `GET /projects`, `GET /projects/{id}`, `DELETE /projects/{id}/waiting/{waiting}`.
+/// The real client: `GET` and `POST /projects`, `GET /projects/{id}`, `DELETE /projects/{id}/waiting/{waiting}`.
 public struct BackendProjects: ProjectsClient {
     public let address: URL
     private let tokens: any TokenSource
@@ -139,6 +171,19 @@ public struct BackendProjects: ProjectsClient {
     public func takeAway(_ waiting: String, in project: String) async throws {
         let (data, status) = try await send("DELETE", to: "projects/\(project)/waiting/\(waiting)")
         guard status == 204 else { throw Self.error(status, data) }
+    }
+
+    public func create(_ new: NewProject) async throws -> Project {
+        let body: [String: Any] = [
+            "name": new.name, "goal": new.goal,
+            "sidekick": ["name": new.sidekick.name, "avatar": new.sidekick.avatar, "tone": new.sidekick.tone,
+                         "model": new.sidekick.model],
+            "folders": new.folders.map { ["device": $0.device, "folder": $0.folder, "name": $0.name] },
+        ]
+        let (data, status) = try await send("POST", to: "projects", body: JSONSerialization.data(withJSONObject: body))
+        guard status == 201 else { throw Self.error(status, data) }
+        guard let read = try? JSONDecoder().decode(Read.self, from: data) else { throw ProjectsError.unexpected(status) }
+        return read.project
     }
 
     /// A project as the server writes it. What is missing counts as empty, and what this version does not know is
@@ -229,6 +274,7 @@ public struct NoProjects: ProjectsClient {
     public func projects() async throws -> [Project] { [] }
     public func project(_ id: String) async throws -> Project? { nil }
     public func takeAway(_ waiting: String, in project: String) async throws {}
+    public func create(_ new: NewProject) async throws -> Project { throw ProjectsError.outOfReach }
 }
 
 /// What the one stream a device keeps open tells (docs/contract.md, "Hearing of changes").
@@ -268,5 +314,14 @@ struct LiveEvents {
         case "project_changed": return told.project.map { .projectChanged($0, told.number) } // not shown: the same
         default: return nil
         }
+    }
+}
+
+/// A request that was stopped by the app itself: a sheet closed early, a pull let go, a task cancelled. It says so in
+/// its own way, as a cancelled task or as a connection that was cancelled. That is no fault of the server: whoever
+/// asked says nothing about it, and keeps what was there.
+public enum Stopped {
+    public static func was(_ error: any Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 }

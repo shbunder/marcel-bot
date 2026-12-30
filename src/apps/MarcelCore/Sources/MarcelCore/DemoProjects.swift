@@ -24,12 +24,25 @@ public actor DemoProjects: ProjectsClient {
         ]
     }
 
+    /// These projects, for a picture of something the two of the demo do not show.
+    public init(projects: [Project]) { all = projects }
+
     public func projects() async throws -> [Project] { all }
     public func project(_ id: String) async throws -> Project? { all.first { $0.id == id } }
 
     public func takeAway(_ waiting: String, in project: String) async throws {
         guard let at = all.firstIndex(where: { $0.id == project }) else { return }
         all[at].waiting.removeAll { $0.id == waiting }
+    }
+
+    public func create(_ new: NewProject) async throws -> Project {
+        let project = Project(id: "prj_" + String(all.count + 1), name: new.name, goal: new.goal, // not shown: an id
+                              sidekick: new.sidekick,
+                              folders: new.folders.map {
+                                  ProjectFolder(device: $0.device, folder: $0.folder, name: $0.name, on: true)
+                              })
+        all.append(project)
+        return project
     }
 
     /// What was said in a made-up project so far.

@@ -106,14 +106,14 @@ public final class ChatModel {
     /// Waits for the moment a message kept at the daily limit can be sent again, while the app is open.
     @ObservationIgnored private var limitWatch: Task<Void, Never>?
 
-    /// `assistant` is what pairing kept (nil: Marcel); `remember` keeps a new name the backend gives on a load, so it
-    /// shows at once after a restart. `pause` waits between two tries to load the conversation; `waitForTheLimit`
-    /// waits until the family's new day, when a message kept at the daily limit can be sent again.
     /// What the one stream tells besides this conversation's own changes: that it opened, and which project changed
     /// (docs/contract.md, "Hearing of changes"). The stream is this conversation's; whoever shows the projects hears
     /// of them here.
     @ObservationIgnored public var heard: (LiveEvent) -> Void = { _ in }
 
+    /// `assistant` is what pairing kept (nil: Marcel); `remember` keeps a new name the backend gives on a load, so it
+    /// shows at once after a restart. `pause` waits between two tries to load the conversation; `waitForTheLimit`
+    /// waits until the family's new day, when a message kept at the daily limit can be sent again.
     public init(transport: any ChatTransport, unsent: any UnsentStore = MemoryUnsentStore(),
                 assistant: Assistant? = nil, remember: @escaping (Assistant) -> Void = { _ in },
                 now: @escaping () -> Date = Date.init, messages: [ChatMessage] = [],

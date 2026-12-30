@@ -134,6 +134,83 @@ final class WindowSnapshotTests: XCTestCase {
                         })
     }
 
+    /// Making a project: the form in the middle, with its sidekick ready and this Mac's lent folders to tick.
+    func testMakingAProject() async throws {
+        let phone = await signedIn(projects: true)
+        let member = try XCTUnwrap(phone.member)
+        await member.projects.reload()
+        let places = member.projects.projects.map { Place(id: $0.id, name: $0.name, avatar: $0.sidekick.assistant.look) }
+        let window = model()
+        let making = {
+            window.signedIn = true
+            window.show(places)
+            window.startProject()
+        }
+        Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "NewProject",
+                        size: Self.size, before: making)
+        // In the smallest window the form still reaches its folders.
+        Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "NewProjectSmallest",
+                        size: MarcelWindow.smallest, variants: [.light], before: making)
+    }
+
+    /// A folder chosen in the form was refused: the form says why, under its folders.
+    func testMakingAProjectWithAFolderThatWasRefused() async throws {
+        let phone = await signedIn(projects: true)
+        let form = try XCTUnwrap(MarcelWindow.newProject(for: phone.member))
+        let lent: [LentFolderStore.Lent] = [
+            .init(id: "fld_garden", name: "Garden plans", path: "/Users/sam/Documents/Garden plans", isThere: true),
+        ]
+        let said = NewProjectPage.take(.refused(LendRefused.holdsSecrets.sentence), form: form, lent: lent,
+                                       home: "/Users/sam")
+        let page = OnASheet {
+            NewProjectForm(model: form, folderProblem: said, chooseFolder: {}, made: { _ in })
+                .padding(28)
+                .frame(width: 520, alignment: .leading)
+        }
+        Snapshot.assert(page.environment(\.avatarsDrawnStill, true), named: "NewProjectFolderRefused",
+                        size: CGSize(width: 576, height: 640))
+    }
+
+    func testANewProjectStartsWithAnAnimalNoOtherBotOfTheMemberHasAndThisMacsFolders() async throws {
+        let phone = await signedIn(projects: true)
+        let member = try XCTUnwrap(phone.member)
+        await member.projects.reload()
+        let form = try XCTUnwrap(MarcelWindow.newProject(for: member))
+        XCTAssertFalse(["frog", "owl"].contains(form.avatar.code), "the garden has the frog and the taxes the owl")
+        XCTAssertFalse(form.sidekickName.isEmpty)
+        XCTAssertNil(MarcelWindow.newProject(for: nil))
+
+        let lent = [LentFolderStore.Lent(id: "fld_a", name: "Garden plans", path: "/Users/sam/Documents/Garden plans", isThere: true),
+                    LentFolderStore.Lent(id: "fld_b", name: "Photos 2025", path: "/Volumes/Backup/Photos 2025", isThere: false)]
+        XCTAssertEqual(NewProjectPage.folders(lent, home: "/Users/sam"),
+                       [NewProjectModel.Folder(id: "fld_a", name: "Garden plans", place: "~/Documents/Garden plans")],
+                       "a folder that cannot be found now is not offered")
+    }
+
+    /// More projects than the strip holds: the places scroll, and the plus stays in sight under them.
+    func testWithManyProjectsThePlacesScrollAndThePlusStaysInSight() async {
+        let animals = ["frog", "owl", "duck", "lion", "tiger", "bat", "rhino", "raccoon", "narwhal", "unicorn",
+                       "hedgehog", "crocodile"]
+        let many = animals.enumerated().map {
+            Project(id: "prj_\($0.offset)", name: "Project \($0.offset)",
+                    sidekick: Sidekick(name: "Sidekick \($0.offset)", avatar: $0.element, tone: "plain", model: "auto"))
+        }
+        let phone = WindowStart.demo(asked: Self.asked, with: many).phone
+        await phone.member?.chat.reload()
+        await phone.member?.projects.reload()
+        let places = many.map { Place(id: $0.id, name: $0.name, avatar: $0.sidekick.assistant.look) }
+        let window = model()
+        Snapshot.assert(self.window(window, phone).environment(\.avatarsDrawnStill, true), named: "ManyProjects",
+                        size: MarcelWindow.smallest, variants: [.light], before: {
+                            window.signedIn = true
+                            window.show(places)
+                        })
+        // Thirteen places want far more than the smallest window is tall.
+        XCTAssertGreaterThan(Strip.height(places: 13), MarcelWindow.smallest.height)
+        XCTAssertEqual(Strip.height(places: 1), 52)
+        XCTAssertEqual(Strip.height(places: 0), 0)
+    }
+
     func testAProjectsPageSaysWhichMacAFolderIsOnAndWhatWaits() {
         let folder = ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: false)
         let devices = [SignedInDevice(id: "dev_mac1", name: "MacBook", kind: "mac")]
@@ -194,4 +271,14 @@ struct NeverAnswers: SignInService {
 
     func ask(at server: URL, device: ThisDevice) async throws -> SignInCode { Self.code }
     func collect(_ code: SignInCode, at server: URL) async throws -> SignInWait { .pending }
+}
+
+/// A page alone, on the window's own background, in light and in dark.
+private struct OnASheet<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        content.background(WindowLook.sheet(scheme))
+    }
 }
