@@ -22,7 +22,13 @@ public struct LinkEnded: Equatable, Sendable {
 ///
 /// The server's ping frames are answered by the system's WebSocket itself; nothing here has to.
 public actor LinkTransport: Transport {
-    public nonisolated let logger = Logger(label: "marcel.link")
+    /// Where the SDK writes. Only what went wrong: at every link it also warns that the tools are listed by this
+    /// package itself (`DeviceTools`), which is meant.
+    public nonisolated let logger: Logger = {
+        var logger = Logger(label: "marcel.link") // not shown: a name in a log
+        logger.logLevel = .error
+        return logger
+    }()
     private let task: URLSessionWebSocketTask
     private let incoming: AsyncThrowingStream<Data, any Swift.Error>
     private let incomingContinuation: AsyncThrowingStream<Data, any Swift.Error>.Continuation

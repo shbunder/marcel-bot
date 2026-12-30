@@ -4,7 +4,7 @@ One window, from left to right:
 
 1. **The strip**: one avatar for each place. Today that is Marcel, with the look you gave it. A project will add its
    sidekick's animal here.
-2. **The list** of the place you chose: "This Mac", and "Devices" once this Mac is signed in.
+2. **The list** of the place you chose: "This Mac", and "Lent folders" and "Devices" once this Mac is signed in.
 3. **The middle**: what the chosen line opens.
 4. **The talk**: the conversation, with the animal on top. It is the iPhone's own conversation screen, from the same
    code (`../MarcelChat`).
@@ -65,6 +65,29 @@ A short conversation stands at the top of the talk, not at the bottom as on the 
 
 It is written in Swift 6 and SwiftUI for macOS 15 or later. To build it you need a Mac with Xcode.
 
+## Lent folders
+
+A Mac that is signed in can lend folders to its member's Marcel. "Lent folders" in the list shows them.
+
+- **Lend a folder…** opens macOS's own folder window. The folder you choose there is lent.
+- **Read only.** Marcel can list, read and search what is in a lent folder. It cannot change, add or delete
+  anything: the app has no permission to write there.
+- **Take back** stops it at once, also for a request that is under way.
+- **What is skipped.** The usual places for keys, such as `.env` files and SSH keys, by their name and place
+  ([../MarcelLink/README.md](../MarcelLink/README.md) has the list). Everything else in the folder can be read,
+  also a password you wrote in a document.
+- **A whole home folder or a whole disk** is lent only after one more question.
+- **A folder in iCloud Drive or Dropbox** can be lent. A file that is only in the cloud, and not on this Mac, is
+  not fetched: Marcel is told it is not on this Mac.
+- **Only while the app is open.** Marcel reaches the Mac over a link the app keeps open. The page says whether
+  Marcel can reach this Mac now. When the app is closed, a project keeps what it wanted to read as work that
+  waits.
+- **Signing out takes every folder back.** After signing in again, lend them again.
+- A folder that was moved or renamed stays lent. One that was deleted, or whose disk is not connected, says so in
+  the list.
+
+"Devices" says of each device what it lends and whether it is on now.
+
 ## What is here
 
 ```
@@ -100,8 +123,13 @@ Without `EDITION=test` it is the real Marcel. What is installed is the branch yo
 
 ## What the app may do on this Mac
 
-macOS keeps the app inside a folder of its own (the App Sandbox): it cannot read your files. It may reach the server
-over the network, and nothing else. Plain `http` works for a server on this same Mac without any exception; the app
+macOS keeps the app inside a folder of its own (the App Sandbox). It may do two things outside it:
+
+- reach the server over the network;
+- read a folder you chose in the folder window under "Lent folders", and find it again after the app opens again.
+  Never write to it. macOS writes this as two lines in `Config/Mac.entitlements`.
+
+It cannot read any other file of yours. Plain `http` works for a server on this same Mac without any exception; the app
 itself refuses plain `http` to another computer. Each further permission is added when the part that needs it is built;
 `scripts/test_project.py` fails when one is added by the way.
 
@@ -114,7 +142,7 @@ Run them from the top folder.
 | `make -C src/apps/mac app EDITION=test` | Builds the app |
 | `make -C src/apps/mac run EDITION=test` | Builds and opens it from where it was built, without installing |
 | `make -C src/apps/mac run EDITION=test ARGS="-MarcelDemo YES"` | The same, with a made-up conversation and made-up devices, and no server |
-| `make -C src/apps/mac test` | The window's tests, on this Mac. No simulator |
+| `make -C src/apps/mac test` | The window's tests and the link's (`../MarcelLink`), on this Mac. No simulator |
 | `make -C src/apps/mac record` | Records the window's pictures again after a change to how it looks, then checks them |
 | `make -C src/apps/mac strings` | Fails for any text of the window without Dutch |
 | `make -C src/apps/mac test-scripts` | The tests of the install script and of the project's settings |
@@ -129,9 +157,10 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs 25 tests: what the window shows and remembers, what it reads about itself, and
-seventeen pictures of the window in light and dark (not signed in, waiting with its code, a conversation, the
-devices, letting a device in, a part folded away, the smallest size).
+`make -C src/apps/mac test` runs the window's 40 tests: what the window shows and remembers, what it lends, what
+it reads about itself, and twenty-one pictures of the window in light and dark (not signed in, waiting with its
+code, a conversation, the lent folders, the devices, letting a device in, a part folded away, the smallest size).
+Then it runs the 73 tests of `../MarcelLink`: what a lent folder gives and refuses, and the link itself.
 
 The pictures are in `Window/Tests/MarcelWindowTests/__Snapshots__` and match one macOS version, the one in
 `runtime.txt` there. On another version the picture tests stop and say so: record them again and look at them.
@@ -147,6 +176,8 @@ Start it with `open -n -W "<the app>" --args <switches>`, or run the program ins
 | `-MarcelPictureAfter <seconds>` | How long to wait before that picture. Two seconds when left out |
 | `-MarcelServerAddress <address>` | The address field starts with this server, not the edition's |
 | `-MarcelShowCode YES` | A Mac that is not signed in asks for its code at once, and prints `code: <the code>` |
+| `-MarcelLend <folder>` | Once signed in, lends this folder as if it was chosen in the folder window, and prints `lent: <its id> <its name>`, then `link: on` when Marcel can reach the Mac. Only a folder the app may read already: one in `~/Library/Containers/<the app's id>/Data/tmp/` |
+| `-MarcelPage <page>` | Once signed in, opens a page: `thisMac`, `lentFolders` or `devices` |
 | `-MarcelDemo YES` | A made-up conversation and made-up devices, with no server. Nothing is stored |
 | `-AppleInterfaceStyle Dark` | macOS's own switch: the window in dark |
 

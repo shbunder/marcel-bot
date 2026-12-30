@@ -89,6 +89,35 @@ enum TryOut {
         fflush(stdout)
     }
 
+    static let lendArgument = "-MarcelLend" // not shown: a launch argument
+    static let pageArgument = "-MarcelPage" // not shown: a launch argument
+
+    private static func value(of argument: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let at = arguments.firstIndex(of: argument), arguments.indices.contains(at + 1) else { return nil }
+        return arguments[at + 1]
+    }
+
+    /// Once this Mac is signed in. `-MarcelLend <folder>` lends a folder as if it was chosen in the folder window, and
+    /// says what came of it. macOS only lets the app do that with a folder it may read already: one in its own
+    /// temporary folder. `-MarcelPage <page>` opens a page: `thisMac`, `lentFolders` or `devices`.
+    static func signedIn(_ lending: LentFoldersModel, _ window: WindowModel) {
+        if let folder = value(of: lendArgument) {
+            lending.lend(URL(fileURLWithPath: folder))
+            for lent in lending.lent { print("lent: \(lent.id) \(lent.name)") } // not shown: a debug build's output
+            if let problem = lending.problem { print("not lent: \(problem)") } // not shown: a debug build's output
+            fflush(stdout)
+        }
+        if let page = value(of: pageArgument).flatMap(Page.init(rawValue:)) { window.open(page) }
+    }
+
+    /// Says on the output whether Marcel can reach this Mac, at every change.
+    static func say(link state: String) {
+        guard value(of: lendArgument) != nil else { return }
+        print("link: \(state)") // not shown: a debug build's output
+        fflush(stdout)
+    }
+
     /// `-MarcelServerAddress <address>`: the field for the server's address starts with this one.
     static func server(_ app: ThisApp, arguments: [String] = ProcessInfo.processInfo.arguments) -> ThisApp {
         guard let at = arguments.firstIndex(of: serverArgument), arguments.indices.contains(at + 1),

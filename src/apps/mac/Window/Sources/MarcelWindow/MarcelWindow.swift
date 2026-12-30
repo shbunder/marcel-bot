@@ -74,10 +74,14 @@ public struct MarcelWindow: View {
         .onChange(of: phone.member == nil, initial: true) { _, out in
             model.signedIn = !out
             // A Mac that is signed out again gets a new way in, with nothing of the last one left on it.
-            newDevice = out ? (newDevice ?? Self.newDevice(phone, app, signIn)) : nil
+            let way = out ? (newDevice ?? Self.newDevice(phone, app, signIn)) : nil
+            newDevice = way
+            #if DEBUG
+            // Also for a Mac that was signed out while the app was open: it asks for a new code at once.
+            if out { TryOut.begin(way) } else { TryOut.signedIn(lending, model) }
+            #endif
         }
         #if DEBUG
-        .task { TryOut.begin(newDevice) }
         .onChange(of: newDevice?.step) { _, step in TryOut.say(step) }
         #endif
         // The link is open while this Mac is signed in. A Mac that is signed out lends nothing any more.
@@ -85,7 +89,12 @@ public struct MarcelWindow: View {
         // The server no longer knows this Mac: the sign-in is taken away and the member is asked to sign in again.
         .onChange(of: phone.signedOut) { _, out in if out { phone.refused() } }
         // The same, heard over the link.
-        .onChange(of: lending.link.state) { _, state in if state == .signedOut { phone.refused() } }
+        .onChange(of: lending.link.state) { _, state in
+            if state == .signedOut { phone.refused() }
+            #if DEBUG
+            TryOut.say(link: "\(state)")
+            #endif
+        }
         .onChange(of: scenePhase) { _, now in phone.scene(now) }
     }
 
