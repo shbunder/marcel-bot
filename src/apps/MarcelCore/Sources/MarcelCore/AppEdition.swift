@@ -41,6 +41,14 @@ public struct AppEdition: Equatable, Sendable {
                   urlScheme: name(scheme, Self.unnamed.urlScheme))
     }
 
+    /// The server the app was built to look for first (`MARCEL_SERVER_ADDRESS` of its edition), as the one field of a
+    /// new device starts. Empty when the build gave none.
+    public static func serverAddress(info: [String: Any]? = Bundle.main.infoDictionary) -> String {
+        let key = "MarcelServerAddress" // not shown: an Info.plist key
+        guard let value = info?[key] as? String, !value.contains("$(") else { return "" }
+        return value
+    }
+
     /// A link that opens this Marcel, and never the other: `<scheme>://<place>`.
     public func link(_ place: String) -> URL {
         URL(string: "\(urlScheme)://\(place)")!

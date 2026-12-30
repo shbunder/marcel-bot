@@ -62,6 +62,36 @@ public struct WindowStart {
     #endif
 }
 
+#if DEBUG
+/// For trying the real app from a terminal, which cannot press a button in it (README.md, "Looking at the real app").
+/// `-MarcelShowCode`: a Mac that is not signed in asks for its code at once, and says the code on its output.
+@MainActor
+enum TryOut {
+    static let showCodeArgument = "-MarcelShowCode" // not shown: a launch argument
+    static let serverArgument = "-MarcelServerAddress" // not shown: a launch argument
+
+    static func begin(_ newDevice: NewDeviceModel?) {
+        guard ProcessInfo.processInfo.arguments.contains(showCodeArgument) else { return }
+        newDevice?.ask()
+    }
+
+    static func say(_ step: NewDeviceModel.Step?) {
+        guard ProcessInfo.processInfo.arguments.contains(showCodeArgument), case .waiting(let code) = step else { return }
+        print("code: \(code.userCode)") // not shown: a debug build's output
+        fflush(stdout)
+    }
+
+    /// `-MarcelServerAddress <address>`: the field for the server's address starts with this one.
+    static func server(_ app: ThisApp, arguments: [String] = ProcessInfo.processInfo.arguments) -> ThisApp {
+        guard let at = arguments.firstIndex(of: serverArgument), arguments.indices.contains(at + 1),
+              let address = URL(string: arguments[at + 1]) else { return app }
+        var app = app
+        app.server = address
+        return app
+    }
+}
+#endif
+
 /// A sign-in kept in memory only: where the app's own folder cannot be used, and in the demo.
 final class OnlyUntilTheAppCloses: TokenStore, @unchecked Sendable {
     private let lock = NSLock()

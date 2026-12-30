@@ -20,7 +20,13 @@ struct AppStart {
     /// The unsent messages of each side chat, kept on the phone (ADR-025).
     var sideUnsent: any SideUnsentStores = MemorySideUnsentStores()
     /// Tells the backend this phone was paired with that it disconnected (MAR-261).
-    var disconnecting: (PairedBackend) -> any DisconnectTelling = { BackendDisconnect(address: $0.address) }
+    var disconnecting: (PairedBackend) -> any DisconnectTelling = {
+        BackendDisconnect(address: $0.address, device: $0.device)
+    }
+    /// The member's devices, and letting a new one in. Nothing to ask where no real backend is: the demo.
+    var devices: (PairedBackend) -> any DevicesClient = { _ in NoDevices() }
+    /// Asked by a phone that signs in with a code another device lets in.
+    var signIn: any SignInService = BackendSignInService()
     /// Face ID (or the passcode) before the app opens. Off only in the demo, where nobody is there to unlock it.
     var locks = true
     /// A message the app sends by itself once the conversation has loaded.
@@ -38,10 +44,11 @@ struct AppStart {
     var pushAddress: Data?
 
     /// A normal launch: pairing and the conversation go to the real backend.
-    static var normal: AppStart {
+    @MainActor static var normal: AppStart {
         // The widget reads the assistant's name and avatar from the App Group; it draws again when they change.
         let widget = UserDefaultsWidgetShelf(changed: { WidgetCenter.shared.reloadAllTimelines() })
-        let pairing = Pairing(service: BackendPairingService(), widget: widget)
+        // The phone says its own name when it signs in, for the member's list of devices.
+        let pairing = Pairing(service: BackendPairingService(), widget: widget, device: .current)
         pairing.shareWithWidget()
         return AppStart(
             pairing: pairing,
@@ -54,10 +61,11 @@ struct AppStart {
             sideTransport: { backend, id in pairing.transport(for: backend, phone: ThePhone()).sideChat(id) },
             unsent: UserDefaultsUnsentStore(),
             sideUnsent: UserDefaultsSideUnsentStores(),
+            devices: { pairing.devices(for: $0) },
             push: { pairing.push(for: $0) })
     }
 
-    static var current: AppStart {
+    @MainActor static var current: AppStart {
         #if DEBUG
         return development(ProcessInfo.processInfo.arguments)
         #else
@@ -87,7 +95,7 @@ extension AppStart {
 
     /// Read from the launch arguments only, never from a stored setting, and compiled out of release builds: a normal
     /// launch cannot turn any of this on.
-    static func development(_ arguments: [String]) -> AppStart {
+    @MainActor static func development(_ arguments: [String]) -> AppStart {
         func value(after flag: String) -> String? {
             guard let at = arguments.firstIndex(of: flag), arguments.indices.contains(at + 1) else { return nil }
             return arguments[at + 1]

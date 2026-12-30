@@ -18,6 +18,8 @@ struct RootView: View {
     /// Face ID and notifications, for "This phone" (PROFILE-1).
     @State private var settings: PhoneSettings
     @State private var saidFirst = false
+    /// A sign-in with a code that is under way, from the welcome screen.
+    @State private var newDevice: NewDeviceModel?
     @Environment(\.scenePhase) private var scenePhase
 
     init(start: AppStart, notifications: Notifications? = nil) {
@@ -33,7 +35,7 @@ struct RootView: View {
                                                 transport: start.transport, connections: start.connections,
                                                 assistant: start.assistant, sideChats: start.sideChats,
                                                 sideTransport: start.sideTransport, sideUnsent: start.sideUnsent,
-                                                disconnecting: start.disconnecting))
+                                                disconnecting: start.disconnecting, devices: start.devices))
     }
 
     var body: some View {
@@ -44,6 +46,12 @@ struct RootView: View {
             .memberAvatar(phone.avatar)
             // Whichever screen shows and whichever request found out.
             .onChange(of: phone.signedOut) { _, out in if out { phone.refused() } }
+            // Signed in with a code: its screen goes, and there is no lock straight after signing in.
+            .onChange(of: phone.member != nil) { _, signedIn in
+                guard signedIn, newDevice != nil else { return }
+                newDevice = nil
+                lock.signedIn()
+            }
             .onChange(of: scenePhase) { _, now in
                 if now == .active { notifications?.cleared() }
                 phone.scene(now)
@@ -58,16 +66,26 @@ struct RootView: View {
             } else {
                 ChatScreen(model: member.chat, phone: member.backend, connections: member.connections,
                            yours: member.yours, settings: settings, showsYourMarcel: start.showsYourMarcel,
-                           sides: member.sides,
+                           sides: member.sides, devices: member.devices,
                            disconnect: { Task { await phone.disconnect() } })
+                    // The camera that reads a new device's code, for "Devices" behind the avatar.
+                    .environment(\.codeScanner, CodeScanner { read in AnyView(CodeCamera { read($0) }) })
                     .task { takeShared() }
                     .task { await begin(member) }
             }
         } else {
-            WelcomeView(note: note, pair: pair)
+            WelcomeView(note: note, another: { newDevice = newDevice ?? phone.newDevice(
+                address: AppEdition.serverAddress(), service: start.signIn) }, pair: pair)
                 .task {
                     guard let link = start.pairingLink else { return }
                     try? await pair(link)
+                }
+                // Signing in with a code that a device of the member lets in: over the welcome screen until it is
+                // done or the member goes back.
+                .fullScreenCover(isPresented: Binding(get: { newDevice != nil }, set: { if !$0 { newDevice = nil } })) {
+                    if let newDevice {
+                        NewDeviceScreen(model: newDevice) { self.newDevice = nil }
+                    }
                 }
         }
     }

@@ -280,4 +280,41 @@ final class InDutchTests: LargeTextTests {
             assertDutch(texts, "switching \(id) off")
         }
     }
+
+    /// Signing in with a code, the devices and letting a new one in (docs/contract.md, "Signing in" and "Devices").
+    func testSigningInAndTheDevicesAreDutch() async {
+        let pairing = Pairing(service: BackendPairingService(), tokens: HandTokens(), backends: HandBackends())
+        let newDevice = NewDeviceModel(address: "https://marcel.example.org",
+                                       signIn: NewDeviceSignIn(service: HandSignIn(), pairing: pairing)) { _ in }
+        var texts = read(NewDeviceContent(model: newDevice, back: {}).environment(\.fieldsDrawnStill, true))
+        newDevice.ask()
+        while newDevice.step == .asking { await Task.yield() }
+        texts += read(NewDeviceContent(model: newDevice))
+        newDevice.stop()
+        newDevice.address = "http://marcel.example.org"
+        await newDevice.ask().value
+        texts.append(newDevice.problem ?? "")
+        texts += [SignInError.notLetIn, .tooLate, .busy, .unreachable, .refused(500)].map(\.localizedDescription)
+        texts.append(ServerAddressError.notAnAddress.localizedDescription)
+
+        let devices = DevicesModel(client: HandDevices())
+        await devices.load()
+        texts += read(DevicesContent(model: devices, back: {}) {})
+        let scanner = CodeScanner { _ in AnyView(Color.clear) }
+        texts += read(LetInContent(model: devices, back: {}).environment(\.codeScanner, scanner)
+            .environment(\.fieldsDrawnStill, true))
+        await devices.look(up: "WDJB")
+        texts.append(devices.codeProblem ?? "")
+        await devices.look(up: "WDJB-MJHT")
+        texts += read(LetInContent(model: devices, back: {}))
+        await devices.answer(letIn: true)
+        texts += read(LetInContent(model: devices, back: {}))
+
+        let names = ["https://marcel.example.org", "W D J B - M J H T", "WDJB-MJHT", "Ann's iPhone", "Ann's MacBook"]
+        assertDutch(texts.filter { text in !names.contains { text.contains($0) } || text.contains(" ") && !names.contains(text) }
+            .filter { !names.contains($0) }, "signing in and the devices")
+        XCTAssertTrue(texts.contains("Aanmelden met een ander apparaat"), "\(texts)")
+        XCTAssertTrue(texts.contains("Zeg alleen ja voor een apparaat dat voor je ligt."), "\(texts)")
+        XCTAssertTrue(texts.contains { $0.contains("Een code heeft acht letters.") }, "\(texts)")
+    }
 }

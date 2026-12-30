@@ -33,7 +33,7 @@ struct TalkPanel: View {
             LivingAvatarView(look: place.avatar, state: .idle, box: 96, name: place.name)
                 .padding(.top, 12)
             Spacer(minLength: 0)
-            Text("This Mac is not signed in yet.", bundle: .module)
+            Text("This Mac is not signed in.", bundle: .module)
                 .font(.body)
                 .foregroundStyle(WindowLook.quiet(scheme))
                 .multilineTextAlignment(.center)

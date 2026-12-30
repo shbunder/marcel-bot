@@ -171,12 +171,12 @@
         }
       }
     },
-    "This Mac is not signed in yet.": {
+    "This Mac is not signed in.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deze Mac is nog niet aangemeld."
+            "value": "Deze Mac is niet aangemeld."
           }
         }
       }

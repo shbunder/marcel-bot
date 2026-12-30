@@ -22,7 +22,11 @@ public struct MarcelWindow: View {
 
     public init(model: WindowModel, phone: PhoneModel, app: ThisApp = .current,
                 signIn: any SignInService = BackendSignInService()) {
+        #if DEBUG
+        self.init(model: model, phone: phone, app: TryOut.server(app), signIn: signIn, newDevice: nil)
+        #else
         self.init(model: model, phone: phone, app: app, signIn: signIn, newDevice: nil)
+        #endif
     }
 
     /// `newDevice`: a sign-in that is under way already (the tests draw one that waits with its code).
@@ -69,6 +73,10 @@ public struct MarcelWindow: View {
             // A Mac that is signed out again gets a new way in, with nothing of the last one left on it.
             newDevice = out ? (newDevice ?? Self.newDevice(phone, app, signIn)) : nil
         }
+        #if DEBUG
+        .task { TryOut.begin(newDevice) }
+        .onChange(of: newDevice?.step) { _, step in TryOut.say(step) }
+        #endif
         // The server no longer knows this Mac: the sign-in is taken away and the member is asked to sign in again.
         .onChange(of: phone.signedOut) { _, out in if out { phone.refused() } }
         .onChange(of: scenePhase) { _, now in phone.scene(now) }

@@ -11,7 +11,8 @@ import XCTest
 final class WindowSnapshotTests: XCTestCase {
     static let size = CGSize(width: 1180, height: 720)
     static let app = ThisApp(name: "Marcel Sample", version: "1.0 (a1b2c3d)", server: URL(string: "http://127.0.0.1:1"))
-    static let asked = Date(timeIntervalSince1970: 1_800_000_000)
+    /// A day that is past: on the day itself the window would say "Today", and the pictures would differ.
+    static let asked = Date(timeIntervalSince1970: 1_768_478_400)
 
     private func model(list: Bool = true, talk: Bool = true) -> WindowModel {
         let window = WindowModel(marcel: .marcel(name: "Marcel"), memory: Remembered())
