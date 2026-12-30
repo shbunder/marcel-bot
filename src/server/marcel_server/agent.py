@@ -70,6 +70,7 @@ from marcel_server.conversations import MemberConversations
 from marcel_server.family import Assistant, Member, Role, Tone
 from marcel_server.files import MEMBERS, MemberFiles, MemberLongResults
 from marcel_server.jobs import FAMILY, JobRefusedError, Jobs, job_line
+from marcel_server.no_key import say_which_key_is_missing
 from marcel_server.outside import OUTSIDE_CONTENT, read_outside_this_turn
 from marcel_server.replaced_notes import ShowWhatWasTakenOut
 from marcel_server.summaries import own_summaries, window_of, writes_its_own
@@ -999,6 +1000,8 @@ def build_agent(
     if settings.fallback_model:
         capabilities.append(_fallback(settings))
     capabilities.extend(connections)
+    # Last, so a model given by name another way is that one. Without its key a model answers nothing (no_key.py).
+    capabilities.append(say_which_key_is_missing(settings.secrets_file))
     return Agent(
         settings.model,
         deps_type=MemberDeps,

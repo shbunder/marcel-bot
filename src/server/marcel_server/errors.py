@@ -35,6 +35,7 @@ from pydantic_ai.ui.ag_ui._interrupt import (
 from pydantic_ai_harness.spend_limits import SpendLimitExceeded
 
 from marcel_server.agent import spent_its_own_limit
+from marcel_server.no_key import KeyMissingError
 from marcel_server.questions import own_card
 from marcel_server.words import ENGLISH, Language, Said
 
@@ -126,6 +127,8 @@ def _plainly(error: Exception) -> tuple[str, Said]:
     """The code and the sentence the member is shown for this error, in both languages."""
     if isinstance(error, TookTooLongError):
         return 'took_too_long', error.said
+    if isinstance(error, KeyMissingError):
+        return 'no_key', error.said
     # The per-turn cap raises the same error as the daily budget. A turn that needed too much is not today's
     # limit, and the member can try again.
     if spent_its_own_limit(error):

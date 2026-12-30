@@ -1,0 +1,49 @@
+# Installing the server
+
+The server runs on one computer, Linux or Mac, as a service of your own user. It needs `git` and
+[uv](https://docs.astral.sh/uv/); nothing else, and no Docker.
+
+```
+make install-server                         the real Marcel
+make install-server EDITION=test            the test Marcel, beside it
+make install-server EDITION=test OWNER="Ann"   when nobody can type the name of the first member
+```
+
+Every value comes from the edition's file in `src/editions/`: the name of the service, the port, and where the data,
+the copies and the secrets are.
+
+## What it does
+
+1. It copies the last commit of the branch you are on to `~/.local/share/<service>/versions/` and installs its
+   libraries there. What runs never reads the checkout: switching branches later changes nothing.
+2. The first time it makes the data folder, the folder for the copies and an empty secrets file that only you can read.
+3. The first time it asks your name and adds you as the owner.
+4. It starts the service: a systemd user service on Linux, a launchd agent on a Mac. It starts again with the computer.
+   Every night at 03:30 it makes a copy of the data.
+5. Last, it shows the link that pairs your first device, in a terminal also as a code to scan.
+
+Installing again puts the new version in place and keeps the data. When the new version does not answer within 90
+seconds, the version before runs again and the command ends with an error that says where the log is.
+
+The real edition is careful: from another branch than `main` it asks first, it makes a copy of the data before a new
+version starts, and it asks again when the way the data is kept has changed (the number in `src/server/data-form`).
+
+## After installing
+
+- **The key of the AI** goes in the secrets file the command named, one `NAME=value` on a line, such as
+  `ANTHROPIC_API_KEY=...`. Then run `make install-server` again. Without a key Marcel runs, and answers each message
+  with one sentence that says the key is missing.
+- **Other devices** reach the server at the address they are given. On another computer than the server that address
+  must be https: put what gives you https in front of the port. To listen on more than this computer, set
+  `MARCEL_HOST=0.0.0.0` in the secrets file; to make pairing links with your own address, `MARCEL_PUBLIC_URL=https://...`.
+- **Members**: `<service> members list`, `<service> members add "Ben"`, `<service> members another-phone ben`. The
+  command is in `~/.local/bin`.
+- **A copy now**: `<service> backup`.
+- **The log**: `journalctl --user -u <service>` on Linux, `~/.local/share/<service>/server.log` on a Mac.
+- **On Linux** a user's services stop when they log out, unless lingering is on. The command says so when it is
+  off, with the one line that turns it on.
+
+## Taking it away
+
+`make uninstall-server` (or with `EDITION=test`) stops the service and removes the program. The data, the copies and the
+secrets file stay.

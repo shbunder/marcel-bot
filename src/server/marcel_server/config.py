@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     # Where the nightly copies of the data folder go, one folder per day, and how many days are kept.
     backup_dir: Path = Path('backups')
     backups_to_keep: PositiveInt = 14
+    # The file this computer keeps its own secrets in, such as the key of the AI (src/editions/). Only named to
+    # the member when a key is missing: Marcel does not read it, the service that starts Marcel does.
+    secrets_file: str = ''
     # The address phones reach this backend at, for example https://marcel.example.org.
     # Needed to make a pairing link when a member is added.
     public_url: str = ''
@@ -114,7 +117,7 @@ class Settings(BaseSettings):
         ):
             if dollars <= 0:
                 raise NoSpendingAllowedError(
-                    f'{setting} is {dollars}, but it must be more than 0 dollars: change it in .env.local and '
+                    f'{setting} is {dollars}, but it must be more than 0 dollars: change it in the secrets file and '
                     'start Marcel again.'
                 )
         return self

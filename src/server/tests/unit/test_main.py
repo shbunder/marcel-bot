@@ -200,31 +200,46 @@ MODEL_SETTINGS = [
 
 
 @pytest.mark.parametrize('key', [None, ''])
-@pytest.mark.parametrize('setting', MODEL_SETTINGS)
-def test_starting_without_an_anthropic_key_fails_with_one_sentence(
-    data_dir: Path, monkeypatch: pytest.MonkeyPatch, key: str | None, setting: str
+def test_without_the_ais_key_marcel_starts_and_a_message_gets_one_sentence_that_says_where_to_put_it(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, key: str | None
 ) -> None:
+    """A fresh install has no key yet: everything else works, and nothing is asked of a model."""
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
-    monkeypatch.setenv('MARCEL_MODEL', 'test')
-    monkeypatch.setenv('MARCEL_FALLBACK_MODEL', 'none')
-    monkeypatch.setenv('MARCEL_SIDE_CHAT_MODEL', 'test')
-    monkeypatch.setenv(setting, 'anthropic:claude-sonnet-5-5')
+    monkeypatch.setenv('MARCEL_SECRETS_FILE', '/home/ann/.config/marcel/secrets.env')
+    for setting in MODEL_SETTINGS:
+        monkeypatch.delenv(setting, raising=False)
     if key is None:
         monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
     else:
         monkeypatch.setenv('ANTHROPIC_API_KEY', key)
 
-    with pytest.raises(RuntimeError) as stopped:
-        build()
+    with caplog.at_level(logging.WARNING, logger='marcel_server.main'), TestClient(build()) as client:
+        health = client.get('/health').json()
+        conversation = client.get('/conversation', headers=ANN)
+        reply = client.post('/agent', json=turn_body('Hello'), headers=ANN)
+        dutch = client.post('/agent', json=turn_body('Hallo'), headers={**ANN, 'Accept-Language': 'nl'})
 
-    assert str(stopped.value) == (
-        f"ANTHROPIC_API_KEY is empty, and {setting} ('anthropic:claude-sonnet-5-5') needs it. On the home "
-        'server put it in .env.local beside docker-compose.yml; elsewhere export it in your shell. '
-        'Then start Marcel again.'
+    assert health == {'status': 'ok'}
+    assert conversation.status_code == 200
+    [error] = [event for event in events_in(reply.text) if event['type'] == 'RUN_ERROR']
+    assert error['code'] == 'no_key'
+    assert error['message'] == (
+        'Marcel has no key for its AI yet, so it cannot answer. On the server, put ANTHROPIC_API_KEY in the file '
+        '/home/ann/.config/marcel/secrets.env and start Marcel again.'
     )
+    [fout] = [event for event in events_in(dutch.text) if event['type'] == 'RUN_ERROR']
+    assert fout['message'] == (
+        'Marcel heeft nog geen sleutel voor zijn AI en kan dus niet antwoorden. Zet op de server ANTHROPIC_API_KEY '
+        'in het bestand /home/ann/.config/marcel/secrets.env en start Marcel opnieuw.'
+    )
+    assert caplog.messages[0] == (
+        "ANTHROPIC_API_KEY is empty, and MARCEL_MODEL ('anthropic:claude-opus-5-5') needs it: no message is "
+        'answered until it is set'
+    )
+    # Not a fault of Marcel's: no traceback for each message.
+    assert 'A turn ended with an error' not in caplog.text
 
 
-@pytest.mark.parametrize('empty', [False, True])
 @pytest.mark.parametrize(
     ('model', 'key'),
     [
@@ -234,27 +249,24 @@ def test_starting_without_an_anthropic_key_fails_with_one_sentence(
     ],
 )
 def test_a_family_on_another_provider_is_told_that_providers_key_is_missing(
-    data_dir: Path, monkeypatch: pytest.MonkeyPatch, model: str, key: str, empty: bool
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, model: str, key: str
 ) -> None:
-    # MODEL-1: the family chooses the provider (ADR-020); the start check knows every one the library knows.
-    # A key left empty, as a blank line in .env.local leaves it, is as missing as one left out.
+    # MODEL-1: the family chooses the provider (ADR-020); the model library knows which key each one needs.
     monkeypatch.setenv('MARCEL_DATA_DIR', str(data_dir))
     monkeypatch.setenv('MARCEL_MODEL', model)
     monkeypatch.setenv('MARCEL_FALLBACK_MODEL', '')
     monkeypatch.setenv('MARCEL_SIDE_CHAT_MODEL', '')
-    for other_way_in in ('GEMINI_API_KEY', 'OPENAI_BASE_URL'):
+    monkeypatch.setenv('MARCEL_JOB_MODEL', '')
+    for other_way_in in ('GEMINI_API_KEY', 'OPENAI_BASE_URL', key):
         monkeypatch.delenv(other_way_in, raising=False)
-    if empty:
-        monkeypatch.setenv(key, '')
-    else:
-        monkeypatch.delenv(key, raising=False)
 
-    with pytest.raises(RuntimeError) as stopped:
-        build()
+    with TestClient(build()) as client:
+        reply = client.post('/agent', json=turn_body('Hello'), headers=ANN)
 
-    assert str(stopped.value) == (
-        f'{key} is empty, and MARCEL_MODEL ({model!r}) needs it. On the home server put it in '
-        '.env.local beside docker-compose.yml; elsewhere export it in your shell. Then start Marcel again.'
+    [error] = [event for event in events_in(reply.text) if event['type'] == 'RUN_ERROR']
+    assert error['message'] == (
+        f'Marcel has no key for its AI yet, so it cannot answer. On the server, put {key} in its settings '
+        'and start Marcel again.'
     )
 
 
@@ -459,9 +471,9 @@ def test_the_assembled_backend_ends_a_turn_that_takes_longer_than_the_setting_al
 
 
 def test_side_chats_are_answered_by_the_configured_side_chat_model(
-    data_dir: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Without a key, the real model fails at once with the provider's own error.
+    # Without a key, the real model answers nothing: Marcel says that its key is missing.
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
     # The main model is a real one, which tests may not call. The side chat model is the model
     # library's stand-in "test", which calls every tool it is given: the side chat's reply holds
@@ -472,11 +484,10 @@ def test_side_chats_are_answered_by_the_configured_side_chat_model(
     side = client.post('/side-chats', headers=ANN).json()['id']
 
     side_reply = client.post(f'/side-chats/{side}/agent', json=turn_body('Hello'), headers=ANN).text
-    client.post('/agent', json=turn_body('Hello'), headers=ANN)
+    main_reply = client.post('/agent', json=turn_body('Hello'), headers=ANN).text
 
     assert '"toolCallName":"read_file"' in side_reply
-    [main_error] = [str(record.exc_info[1]) for record in caplog.records if record.exc_info]
-    assert 'Anthropic provider' in main_error
+    assert [event['code'] for event in events_in(main_reply) if event['type'] == 'RUN_ERROR'] == ['no_key']
 
 
 def test_jobs_run_on_the_configured_job_model(data_dir: Path) -> None:
@@ -556,7 +567,7 @@ def test_a_dollar_cap_of_0_stops_the_start_with_its_sentence_alone(
         build()
 
     assert stopped.value.code == (
-        f'{setting} is 0, but it must be more than 0 dollars: change it in .env.local and start Marcel again.'
+        f'{setting} is 0, but it must be more than 0 dollars: change it in the secrets file and start Marcel again.'
     )
 
 
