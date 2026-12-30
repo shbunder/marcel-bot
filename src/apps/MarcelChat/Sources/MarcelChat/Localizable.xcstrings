@@ -57,6 +57,16 @@
         }
       }
     },
+    "%@ is not saved.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is niet bewaard."
+          }
+        }
+      }
+    },
     "%@ is not set up for your family yet. The owner does that once, for everyone. After that you can switch it on here.": {
       "localizations": {
         "nl": {
@@ -385,6 +395,16 @@
         }
       }
     },
+    "Auto": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        }
+      }
+    },
     "Available": {
       "localizations": {
         "nl": {
@@ -665,6 +685,26 @@
         }
       }
     },
+    "Dark": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donker"
+          }
+        }
+      }
+    },
+    "Deep": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diep"
+          }
+        }
+      }
+    },
     "Delete side chat": {
       "localizations": {
         "nl": {
@@ -741,6 +781,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klaar"
+          }
+        }
+      }
+    },
+    "Empty means no limit.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leeg betekent: geen limiet."
+          }
+        }
+      }
+    },
+    "English": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English"
           }
         }
       }
@@ -1048,6 +1108,16 @@
         }
       }
     },
+    "Light": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licht"
+          }
+        }
+      }
+    },
     "Light, with a wink.": {
       "localizations": {
         "nl": {
@@ -1158,6 +1228,16 @@
         }
       }
     },
+    "Nederlands": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nederlands"
+          }
+        }
+      }
+    },
     "Needs you": {
       "localizations": {
         "nl": {
@@ -1254,6 +1334,16 @@
         }
       }
     },
+    "No limit": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen limiet"
+          }
+        }
+      }
+    },
     "No side chats yet. Start one, and it stays here until you delete it.": {
       "localizations": {
         "nl": {
@@ -1280,6 +1370,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog geen"
+          }
+        }
+      }
+    },
+    "Normal": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normaal"
           }
         }
       }
@@ -1554,6 +1654,16 @@
         }
       }
     },
+    "Quick": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snel"
+          }
+        }
+      }
+    },
     "Rain from three. Take an umbrella.": {
       "localizations": {
         "nl": {
@@ -1626,6 +1736,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verwijderen"
+          }
+        }
+      }
+    },
+    "Same as this device": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoals dit toestel"
           }
         }
       }

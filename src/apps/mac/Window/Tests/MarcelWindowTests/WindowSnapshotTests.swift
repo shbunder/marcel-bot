@@ -291,13 +291,16 @@ final class WindowSnapshotTests: XCTestCase {
         await demo.refuseNext(.mistakes([SettingsMistake(
             line: 0, key: "accounts.home.normal", says: "\"claude-sonet\" is not a model the price list knows.")]))
         await settings.change("accounts.home.normal", to: .text("claude-sonet"), in: "family")
+        // A switch whose save did not arrive: it shows what the server has, and says beside it what was not saved.
+        await demo.refuseNext(.outOfReach)
+        await settings.change("people.ben.web", to: .yesNo(false), in: "family")
 
         let page = OnASheet {
             SettingsFileContent(name: "family", model: settings)
                 .padding(28)
                 .frame(width: 520, alignment: .leading)
         }
-        Snapshot.assert(page, named: "SettingsUnderASetting", size: CGSize(width: 576, height: 990))
+        Snapshot.assert(page, named: "SettingsUnderASetting", size: CGSize(width: 576, height: 1130))
     }
 
     func testAProjectsPageSaysWhichMacAFolderIsOnAndWhatWaits() {

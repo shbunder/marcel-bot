@@ -114,13 +114,16 @@ did not work leaves the project and says why, above the button.
 
 Under Marcel's place, "Settings" shows your own settings (docs/contract.md, "Settings": the file `mine`). A
 project's settings stand on its own page, under what waits: its name, what it is for, and its sidekick's name,
-tone and AI. Changing a project is done there.
+tone and AI. Changing a project is done there, and what it is for stands there only.
 
 Each setting has the server's own line above it, as in the file it comes from, and is changed right there:
 
-- **A choice** (the look, the language, the tone, which AI): the choices side by side, the chosen one dark. A value
-  that is none of the choices, such as an exact model, stands first as it is.
-- **Words, a number or times**: a field. "Save" appears once it differs from what is saved; Return saves too.
+- **A choice** (the look, the language, the tone, which AI): the choices side by side, the chosen one dark. The
+  choices the app knows have its own words ("Same as this device", "Nederlands", "Playful", "Quick"); a value it
+  does not know, such as an exact model, stands first as the server gives it.
+- **Words, a number or times**: a field. "Save" appears once it differs from what is saved; Return saves too. A
+  number is digits with at most one comma or point and two digits behind it; anything else is sent as typed, and
+  the server says what is wrong. An empty number is "No limit", and says so before it is saved.
 - **Yes or no**: a switch. **Some of a list**: the choices, each on or off.
 - **One that only shows how things are** has no control. One whose value this version of the app cannot read says
   so, and stays in the list.
@@ -129,9 +132,14 @@ What was changed stands first, under "Changed", each with "Back to normal". Unde
 saying about it: a mistake, in the server's words; and what a wrong value can do (cost money, show something to
 somebody else, send something), when the server says it can.
 
-**Saved by somebody else meanwhile.** Then nothing is sent again by itself. What you gave stays in the field, what
+**Not saved.** A switch or a choice whose save did not arrive goes back to what the server has, and says beside it
+what was not saved and why, with "Try again". A field keeps your words, with the reason beside it.
+
+**Saved by somebody else meanwhile.** Only when somebody else changed this very setting. What you gave stays, what
 is there now stands beside it, and two buttons each say what becomes of both values: save yours over theirs, or
-leave theirs and drop yours.
+leave theirs and drop yours. Nothing is sent until you choose. The same when a setting changes elsewhere while you
+are typing in it. When somebody saved another setting of the file, yours is sent again by itself; and settings
+you change one right after the other are saved one after the other.
 
 **The look** (`look`: `device`, `light` or `dark`) is the one setting the app itself follows. It is remembered on
 the device, so the app starts in it, and forgotten when the device signs out.

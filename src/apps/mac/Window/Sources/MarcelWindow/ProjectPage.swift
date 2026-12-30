@@ -50,7 +50,8 @@ struct ProjectPageContent: View {
         VStack(alignment: .leading, spacing: 24) {
             ScreenHeader(title: project.name, subtitle: Self.with(project.sidekick))
             if let problem { WarningBox(text: problem) }
-            if !project.goal.isEmpty {
+            // One value, one place: with the project's settings on the page, the goal stands there, to change.
+            if !project.goal.isEmpty, !showsSettings {
                 part(String(localized: "What it is for", bundle: .module)) {
                     Text(project.goal)
                         .foregroundStyle(WindowLook.text(scheme))
@@ -84,7 +85,7 @@ struct ProjectPageContent: View {
                     }
                 }
             }
-            if let settings, settings.file(SettingsModel.file(ofProject: project.id)) != nil {
+            if let settings, showsSettings {
                 part(String(localized: "Settings", bundle: .module)) {
                     SettingsFileContent(name: SettingsModel.file(ofProject: project.id), model: settings)
                 }
@@ -129,6 +130,9 @@ struct ProjectPageContent: View {
         guard !project.folders.isEmpty else { return goes }
         return goes + " " + String(localized: "The folders stay on the Mac as they are, and stay lent.", bundle: .module)
     }
+
+    /// Whether the project's own settings are on the page: its file was read.
+    private var showsSettings: Bool { settings?.file(SettingsModel.file(ofProject: project.id)) != nil }
 
     private func part(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {

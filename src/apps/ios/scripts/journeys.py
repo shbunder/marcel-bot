@@ -2218,16 +2218,16 @@ def settings_tone(t: Tester) -> None:
     # The member's own file, read from the server: each setting under the server's own line.
     t.see(TONE_SAYS)
     t.not_see("Back to normal")  # nothing was changed yet
-    t.tap(f"{TONE_SAYS}: playful")
+    t.tap(f"{TONE_SAYS}: Playful")  # the choice in the app's own word, under the server's line
     # Saved: it now stands with what was changed, with its way back.
-    t.see("Back to normal: “plain”")
+    t.see("Back to normal: “Plain”")
     t.tap("Back")
     # A tone has one value, whichever door changed it.
     t.see("Behaviour, Playful")
     # And back to normal, from the settings.
     t.tap("Settings")
-    t.tap("Back to normal: “plain”")
-    t.gone("Back to normal: “plain”")
+    t.tap("Back to normal: “Plain”")
+    t.gone("Back to normal: “Plain”")
     t.tap("Back")
     t.see("Behaviour, Plain")
 
@@ -2458,9 +2458,9 @@ JOURNEYS = [
     Journey(
         "settings-tone", "A setting is changed under Settings, and shows where the same value is shown elsewhere",
         "Paired, in the conversation",
-        'Avatar, Settings, tap "playful" under the line about how the assistant talks, Back; Settings, '
+        'Avatar, Settings, tap "Playful" under the line about how the assistant talks, Back; Settings, '
         '"Back to normal", Back',
-        'The server\'s own line above the setting; after the tap "Back to normal: “plain”" under it, and "Your '
+        'The server\'s own line above the setting; after the tap "Back to normal: “Plain”" under it, and "Your '
         'Marcel" says "Behaviour, Playful"; after "Back to normal" it says "Behaviour, Plain" again', settings_tone,
     ),
 ]

@@ -51,8 +51,8 @@ final class SettingsSnapshotTests: XCTestCase {
     }
 
     /// What can stand under a setting: the value somebody else saved meanwhile beside what the member gave, a
-    /// mistake in the server's words, a risk, one that only shows how things are, a model that is none of the
-    /// choices, and a value this version cannot show.
+    /// mistake in the server's words, a switch that was not saved, a risk, one that only shows how things are, a
+    /// model that is none of the choices, and a value this version cannot show.
     func testWhatCanStandUnderASetting() async {
         let client = DemoSettings(files: [SettingsFile(name: "family", version: 3, text: "", settings: [
             Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; null is no limit",
@@ -79,10 +79,15 @@ final class SettingsSnapshotTests: XCTestCase {
         await client.refuseNext(.mistakes([SettingsMistake(
             line: 0, key: "accounts.home.normal", says: "\"claude-sonet\" is not a model the price list knows.")]))
         await model.change("accounts.home.normal", to: .text("claude-sonet"), in: "family")
+        // A switch whose save did not arrive: it shows what the server has, and says beside it what was not saved.
+        await client.refuseNext(.outOfReach)
+        await model.change("people.ben.web", to: .yesNo(false), in: "family")
+        XCTAssertEqual(model.chosen("people.ben.web", in: "family"), .yesNo(true))
 
         // Nothing was sent after the refusal: the member has not chosen yet.
-        XCTAssertEqual(model.kept("people.ben.dollars_a_day", in: "family"),
-                       SettingsModel.Kept(mine: .number(10), theirs: .number(5)))
+        XCTAssertEqual(model.kept("people.ben.dollars_a_day", in: "family"), SettingsModel.Kept(
+            mine: .number(10), becomes: .number(10), theirs: .number(5),
+            reason: "Somebody saved these settings in between. Read them again."))
         Snapshot.assert(Screen { SettingsFileContent(name: "family", model: model) }, named: "SettingsUnderASetting",
                         variants: [.light, .dark], padding: 0)
     }
@@ -101,26 +106,66 @@ final class SettingsSnapshotTests: XCTestCase {
     // MARK: The app's own words
 
     func testAValueIsWrittenAsTheMemberReadsIt() {
-        XCTAssertEqual(SettingWords.words(.text("warm")), "warm")
+        XCTAssertEqual(SettingWords.words(.text("Juno")), "Juno")
         XCTAssertEqual(SettingWords.words(.number(Decimal(string: "2.35")!)), "2.35")
         XCTAssertEqual(SettingWords.words(.number(2)), "2")
-        XCTAssertEqual(SettingWords.words(.list(["quick", "normal"])), "quick, normal")
         XCTAssertEqual(SettingWords.words(.yesNo(true)), "Yes")
         XCTAssertEqual(SettingWords.words(.yesNo(false)), "No")
         XCTAssertEqual(SettingWords.words(.none), "")
     }
 
-    /// What is typed becomes the value of its kind. What is no number is sent as it is: the server then says what is
-    /// wrong, in its own sentence.
-    func testWhatIsTypedBecomesAValueOfItsKind() {
+    /// The buttons say what a family says, not what the file says: the app has its own words for the choices it
+    /// knows, by the setting they are a choice of. What it does not know stands as the server gives it.
+    func testAKnownChoiceHasTheAppsOwnWordAndAnUnknownOneStandsAsItIs() {
+        XCTAssertEqual(["device", "light", "dark"].map { SettingWords.choice($0, key: "look") },
+                       ["Same as this device", "Light", "Dark"])
+        XCTAssertEqual(["device", "en", "nl"].map { SettingWords.choice($0, key: "language") },
+                       ["Same as this device", "English", "Nederlands"])
+        XCTAssertEqual(["plain", "warm", "playful"].map { SettingWords.choice($0, key: "marcel.tone") },
+                       ["Plain", "Warm", "Playful"], "the words Behaviour uses")
+        XCTAssertEqual(SettingWords.choice("warm", key: "sidekick.tone"), "Warm")
+        XCTAssertEqual(["auto", "quick", "normal", "deep"].map { SettingWords.choice($0, key: "marcel.model") },
+                       ["Auto", "Quick", "Normal", "Deep"])
+        XCTAssertEqual(SettingWords.choice("auto", key: "sidekick.model"), "Auto")
+        XCTAssertEqual(SettingWords.words(.list(["quick", "normal"]), key: "people.ben.levels"), "Quick, Normal")
+        // An exact model, a provider, a tone a newer server has: as they come.
+        XCTAssertEqual(SettingWords.choice("anthropic:claude-opus-5-6", key: "marcel.model"), "anthropic:claude-opus-5-6")
+        XCTAssertEqual(SettingWords.choice("anthropic", key: "accounts.home.provider"), "anthropic")
+        XCTAssertEqual(SettingWords.choice("gruff", key: "marcel.tone"), "gruff")
+        XCTAssertEqual(SettingWords.choice("light", key: "marcel.name"), "light", "only for the setting it is a choice of")
+        // "Back to normal" and the two buttons of a clash use the same words.
+        XCTAssertEqual(SettingWords.named(.text("plain"), key: "marcel.tone", kind: .choice), "“Plain”")
+        XCTAssertEqual(SettingWords.keepMine(.text("plain"), over: .text("playful"), key: "marcel.tone", kind: .choice),
+                       "Save “Plain”. It replaces “Playful”.")
+    }
+
+    /// For a number, no value is no limit: never "nothing", which a parent reads as nothing to spend.
+    func testNoNumberIsNoLimitEverywhere() {
+        XCTAssertEqual(SettingWords.words(.none, key: "people.ben.dollars_a_day", kind: .number), "No limit")
+        XCTAssertEqual(SettingWords.named(.none, kind: .number), "“No limit”")
+        XCTAssertEqual(SettingWords.keepMine(.none, over: .number(8), kind: .number), "Save “No limit”. It replaces “8”.")
+        XCTAssertEqual(SettingWords.letGo(.none, for: .number(8), kind: .number), "Leave it at “8”. “No limit” is not saved.")
+        XCTAssertEqual(SettingWords.letGo(.number(10), for: .none, kind: .number), "Leave it at “No limit”. “10” is not saved.")
+        XCTAssertEqual(SettingWords.typed(.none), "", "the field itself is empty, and shows the words in grey")
+        XCTAssertEqual(SettingWords.typed(.number(Decimal(string: "2.5")!)), "2.5")
+        XCTAssertEqual(SettingWords.typed(.text("plain")), "plain", "a field holds the file's own words")
+    }
+
+    /// What is typed becomes the value of its kind. A number is digits with at most one separator and one or two
+    /// digits behind it; anything else is sent as the words typed, so the server says what is wrong. Never a guess
+    /// about an amount of money.
+    func testWhatIsTypedBecomesAValueOfItsKindAndAnAmountIsNeverGuessed() {
         XCTAssertEqual(SettingWords.value(typed: "  Juno ", kind: .text), .text("Juno"))
         XCTAssertEqual(SettingWords.value(typed: "22:00-07:00", kind: .time), .text("22:00-07:00"))
+        XCTAssertEqual(SettingWords.value(typed: "", kind: .number), SettingValue.none, "empty: no limit")
+        XCTAssertEqual(SettingWords.value(typed: "8", kind: .number), .number(8))
         XCTAssertEqual(SettingWords.value(typed: "2.35", kind: .number), .number(Decimal(string: "2.35")!))
         XCTAssertEqual(SettingWords.value(typed: "2,5", kind: .number), .number(Decimal(string: "2.5")!), "a comma as in Dutch")
-        XCTAssertEqual(SettingWords.value(typed: "", kind: .number), SettingValue.none, "empty: no limit")
-        XCTAssertEqual(SettingWords.value(typed: "two", kind: .number), .text("two"))
-        XCTAssertEqual(SettingWords.value(typed: "1.2.3", kind: .number), .text("1.2.3"))
-        XCTAssertEqual(SettingWords.value(typed: "-5", kind: .number), .text("-5"))
+        for unclear in ["1,000", "1.000", "10.000", "1½", "1.2.3", "-5", "two", "5 ", "1e3", "٣", ".5", "5."] {
+            let trimmed = unclear.trimmingCharacters(in: .whitespaces)
+            if trimmed == "5" { continue }
+            XCTAssertEqual(SettingWords.value(typed: unclear, kind: .number), .text(trimmed), unclear)
+        }
     }
 
     /// One line for each thing a wrong value can do. In the family's file "yours" would not be right; and a word this
@@ -141,7 +186,5 @@ final class SettingsSnapshotTests: XCTestCase {
     func testKeepingAndLettingGoEachSayWhatBecomesOfBothValues() {
         XCTAssertEqual(SettingWords.keepMine(.text("Juno"), over: .text("Otto")), "Save “Juno”. It replaces “Otto”.")
         XCTAssertEqual(SettingWords.letGo(.text("Juno"), for: .text("Otto")), "Leave it at “Otto”. “Juno” is not saved.")
-        XCTAssertEqual(SettingWords.keepMine(.number(10), over: .none), "Save “10”. It replaces nothing.")
-        XCTAssertEqual(SettingWords.letGo(.none, for: .number(5)), "Leave it at “5”. nothing is not saved.")
     }
 }
