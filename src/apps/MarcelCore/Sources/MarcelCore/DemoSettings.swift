@@ -138,7 +138,7 @@ public actor DemoSettings: SettingsClient {
     private static let mine = #"""
     {"version": 4, "text": "", "settings": [
       {"key": "look", "says": "Light, dark, or the same as your device", "value": "dark", "normal": "device", "changed": true, "kind": "choice", "choices": ["device", "light", "dark"], "risks": [], "fixed": false},
-      {"key": "language", "says": "The language Marcel writes in: en, nl, or the same as your device", "value": "device", "normal": "device", "changed": false, "kind": "choice", "choices": ["device", "en", "nl"], "risks": [], "fixed": false},
+      {"key": "language", "says": "The language Marcel writes in: English (en), Dutch (nl), or the same as your device", "value": "device", "normal": "device", "changed": false, "kind": "choice", "choices": ["device", "en", "nl"], "risks": [], "fixed": false},
       {"key": "quiet_hours", "says": "No sound between these times, or off", "value": "22:00-07:00", "normal": "22:00-07:00", "changed": false, "kind": "time", "choices": null, "risks": [], "fixed": false},
       {"key": "marcel.name", "says": "What your assistant is called", "value": "Marcel", "normal": "Marcel", "changed": false, "kind": "text", "choices": null, "risks": [], "fixed": false},
       {"key": "marcel.tone", "says": "How your assistant talks to you: plain, warm or playful", "value": "warm", "normal": "plain", "changed": true, "kind": "choice", "choices": ["plain", "warm", "playful"], "risks": [], "fixed": false},
@@ -179,11 +179,11 @@ public actor DemoSettings: SettingsClient {
       {"key": "accounts.home.has_key", "says": "Whether the server has the key of \"home\"", "value": true, "normal": true, "changed": false, "kind": "yes_no", "choices": null, "risks": [], "fixed": true},
       {"key": "people.ann.account", "says": "Which AI account Ann uses", "value": "home", "normal": "home", "changed": false, "kind": "choice", "choices": ["home"], "risks": ["money"], "fixed": false},
       {"key": "people.ann.levels", "says": "Which levels Ann may use: quick, normal, deep", "value": ["quick", "normal", "deep"], "normal": ["quick", "normal", "deep"], "changed": false, "kind": "choices", "choices": ["quick", "normal", "deep"], "risks": ["money"], "fixed": false},
-      {"key": "people.ann.dollars_a_day", "says": "How many dollars Ann may spend in a day; null is no limit", "value": null, "normal": null, "changed": false, "kind": "number", "choices": null, "risks": ["money"], "fixed": false},
+      {"key": "people.ann.dollars_a_day", "says": "How many dollars Ann may spend in a day; empty (null) is no limit", "value": null, "normal": null, "changed": false, "kind": "number", "choices": null, "risks": ["money"], "fixed": false},
       {"key": "people.ann.web", "says": "Whether Marcel may search the web and read pages for Ann", "value": true, "normal": true, "changed": false, "kind": "yes_no", "choices": null, "risks": ["share"], "fixed": false},
       {"key": "people.ben.account", "says": "Which AI account Ben uses", "value": "home", "normal": "home", "changed": false, "kind": "choice", "choices": ["home"], "risks": ["money"], "fixed": false},
       {"key": "people.ben.levels", "says": "Which levels Ben may use: quick, normal, deep", "value": ["quick", "normal"], "normal": ["quick", "normal", "deep"], "changed": true, "kind": "choices", "choices": ["quick", "normal", "deep"], "risks": ["money"], "fixed": false},
-      {"key": "people.ben.dollars_a_day", "says": "How many dollars Ben may spend in a day; null is no limit", "value": 2, "normal": null, "changed": true, "kind": "number", "choices": null, "risks": ["money"], "fixed": false},
+      {"key": "people.ben.dollars_a_day", "says": "How many dollars Ben may spend in a day; empty (null) is no limit", "value": 2, "normal": null, "changed": true, "kind": "number", "choices": null, "risks": ["money"], "fixed": false},
       {"key": "people.ben.web", "says": "Whether Marcel may search the web and read pages for Ben", "value": true, "normal": true, "changed": false, "kind": "yes_no", "choices": null, "risks": ["share"], "fixed": false}
     ]}
     """#

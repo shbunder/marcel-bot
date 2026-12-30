@@ -71,7 +71,7 @@ final class SettingsSnapshotTests: XCTestCase {
     /// model that is none of the choices, and a value this version cannot show.
     func testWhatCanStandUnderASetting() async {
         let client = DemoSettings(files: [SettingsFile(name: "family", version: 3, text: "", settings: [
-            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; null is no limit",
+            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; empty (null) is no limit",
                     value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]),
             Setting(key: "accounts.home.normal", says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
                     value: .text("claude-sonnet-5-6"), normal: .text("claude-sonnet-5-6"), changed: false, kind: .text,
