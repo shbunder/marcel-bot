@@ -747,6 +747,168 @@ class ABackendWithOptions(unittest.TestCase):
             self.assertEqual(backend.sent(), ["to ann", "to bob"])
 
 
+class AServerForADevice:
+    """Answers as the stand-in does to a device that signs in (docs/contract.md, "Signing in" and "Devices")."""
+
+    def __init__(self):
+        import http.server
+
+        asked = self.asked = []
+        answers = self.answers = {}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def answer(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+                asked.append((self.command, self.path, self.headers.get("Authorization"),
+                              self.headers.get("Content-Type"), body))
+                status, said = answers.get((self.command, self.path), (404, {"detail": "not here"}))
+                data = b"" if said is None else json.dumps(said).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            do_GET = do_POST = do_DELETE = answer
+
+            def log_message(self, *_):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def stop(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class ADeviceTheRunnerPlays(unittest.TestCase):
+    """The journeys of signing in with a code need a second device. The runner is that device: it asks the stand-in
+    what an app would ask."""
+
+    def setUp(self):
+        self.server = AServerForADevice()
+        self.addCleanup(self.server.stop)
+        self.backend = journeys.Backend.__new__(journeys.Backend)
+        self.backend.port = self.server.port
+        self.backend.link = f"http://127.0.0.1:{self.server.port}/pair#the-code"
+
+    def test_a_new_device_asks_for_a_code_with_its_name_and_kind(self):
+        self.server.answers[("POST", "/device_authorization")] = (200, {
+            "device_code": "secret", "user_code": "WDJB-MJHT", "verification_uri_complete": "x", "interval": 3})
+        new = self.backend.new_device("Sam's Mac", "mac")
+        self.assertEqual(new.user_code, "WDJB-MJHT")
+        self.assertEqual(new.spoken, "W D J B - M J H T", "as the app says a code, letter by letter")
+        method, path, _, kind, body = self.server.asked[0]
+        self.assertEqual((method, path, kind), ("POST", "/device_authorization", "application/x-www-form-urlencoded"))
+        self.assertEqual(body, "client_id=marcel-app&device_name=Sam%27s+Mac&device_kind=mac")
+
+    def test_it_is_not_signed_in_until_the_member_said_yes(self):
+        self.server.answers[("POST", "/device_authorization")] = (200, {"device_code": "secret", "user_code": "WDJB-MJHT"})
+        new = self.backend.new_device("Sam's Mac", "mac")
+        new.interval = 0  # the wait between two questions has a test of its own
+        self.server.answers[("POST", "/token")] = (400, {"error": "authorization_pending"})
+        self.assertIsNone(new.signed_in())
+        self.assertEqual(self.server.asked[-1][4], "client_id=marcel-app&device_code=secret"
+                         "&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code")
+        self.server.answers[("POST", "/token")] = (200, {"access_token": "its-token", "device": {"id": "dev_2"}})
+        device = new.signed_in()
+        self.assertEqual((device.token, device.id), ("its-token", "dev_2"))
+
+    def test_it_asks_no_sooner_than_the_server_allows_and_slower_when_told_to(self):
+        self.server.answers[("POST", "/device_authorization")] = (200, {
+            "device_code": "secret", "user_code": "WDJB-MJHT", "interval": 3})
+        new = self.backend.new_device("Sam's Mac", "mac")
+        self.assertEqual(new.interval, 3)
+        self.server.answers[("POST", "/token")] = (400, {"error": "slow_down"})
+        slept = []
+        with mock.patch.object(journeys.time, "sleep", slept.append), \
+                mock.patch.object(journeys.time, "monotonic", side_effect=[100.0, 100.5, 100.5, 101.0, 101.0]):
+            self.assertIsNone(new.signed_in(), "told to slow down is not a no")
+            self.assertEqual(slept, [], "the first question waits for nothing")
+            self.assertEqual(new.interval, 8)
+            new.signed_in()
+        self.assertEqual(slept, [7.5], "the next one waits out what is left of eight seconds")
+
+    def test_a_no_or_a_code_that_ran_out_stops_the_journey_with_the_servers_word(self):
+        self.server.answers[("POST", "/device_authorization")] = (200, {"device_code": "secret", "user_code": "WDJB-MJHT"})
+        new = self.backend.new_device("Sam's Mac", "mac")
+        self.server.answers[("POST", "/token")] = (400, {"error": "access_denied"})
+        with self.assertRaisesRegex(journeys.Failed, "access_denied"):
+            new.signed_in()
+
+    def test_the_first_device_signs_in_with_the_pairing_link(self):
+        self.server.answers[("POST", "/pair")] = (200, {"token": "first-token", "device": {"id": "dev_1"}})
+        device = self.backend.first_device("Sam's Mac", "mac")
+        self.assertEqual((device.token, device.id), ("first-token", "dev_1"))
+        self.assertEqual(json.loads(self.server.asked[0][4]),
+                         {"code": "the-code", "device": {"name": "Sam's Mac", "kind": "mac"}})
+
+    def test_a_signed_in_device_lists_the_devices_and_knows_when_it_is_signed_out(self):
+        device = journeys.Device(self.backend, "its-token", "dev_2")
+        self.server.answers[("GET", "/devices")] = (200, {"devices": [{"id": "dev_1", "name": "iPhone", "kind": "iphone"},
+                                                                    {"id": "dev_2", "name": "Sam's Mac", "kind": "mac"}]})
+        self.assertEqual(device.names(), ["iPhone", "Sam's Mac"])
+        self.assertEqual(self.server.asked[-1][2], "Bearer its-token")
+        self.server.answers[("GET", "/devices")] = (401, {"detail": "unknown or missing app token"})
+        self.assertIsNone(device.names(), "signed out: the server no longer knows its token")
+
+    def test_a_signed_in_device_reads_who_asks_and_says_yes(self):
+        device = journeys.Device(self.backend, "its-token", "dev_1")
+        self.server.answers[("GET", "/sign-in-requests/WDJB-MJHT")] = (200, {"device": {"name": "iPhone", "kind": "iphone"}})
+        self.assertEqual(device.who_asks("WDJB-MJHT"), ("iPhone", "iphone"))
+        self.server.answers[("POST", "/sign-in-requests/WDJB-MJHT")] = (204, None)
+        device.lets_in("WDJB-MJHT")
+        self.assertEqual(self.server.asked[-1][:3], ("POST", "/sign-in-requests/WDJB-MJHT", "Bearer its-token"))
+        self.assertEqual(json.loads(self.server.asked[-1][4]), {"approve": True})
+
+    def test_a_backend_that_does_not_listen_yet_is_asked_again_and_one_that_never_does_stops_the_journey(self):
+        with socket.socket() as taken:
+            taken.bind(("127.0.0.1", 0))
+            free = taken.getsockname()[1]
+        self.backend.port = free
+        later = AServerForADevice.__new__(AServerForADevice)
+
+        def start():
+            time.sleep(0.6)
+            import http.server
+
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    self.send_response(200)
+                    self.send_header("Content-Length", "15")
+                    self.end_headers()
+                    self.wfile.write(b'{"devices": []}')
+
+                def log_message(self, *_):
+                    pass
+
+            later.server = http.server.ThreadingHTTPServer(("127.0.0.1", free), Handler)
+            later.server.serve_forever()
+
+        threading.Thread(target=start, daemon=True).start()
+        self.assertEqual(journeys.Device(self.backend, "its-token", "dev_1").names(), [])
+        later.stop()
+        with mock.patch.object(journeys, "BACKEND_LISTENS", 0.5):
+            with self.assertRaisesRegex(journeys.Failed, "did not answer GET /devices"):
+                journeys.Device(self.backend, "its-token", "dev_1").names()
+
+    def test_what_the_server_refuses_stops_the_journey_and_says_what_was_asked(self):
+        device = journeys.Device(self.backend, "its-token", "dev_1")
+        with self.assertRaisesRegex(journeys.Failed, r"GET /sign-in-requests/NOPE-NOPE.*404"):
+            device.who_asks("NOPE-NOPE")
+
+
+class TheCodeOnScreen(unittest.TestCase):
+    def test_is_read_from_how_the_app_says_it_letter_by_letter(self):
+        self.assertEqual(journeys.code_on(["Let this device in", "The code to scan", "W D J B - M J H T",
+                                           "Waiting for your yes…"]), "WDJB-MJHT")
+
+    def test_is_not_there_while_the_app_still_asks_for_it(self):
+        self.assertIsNone(journeys.code_on(["Sign in with another device", "Show the code"]))
+        self.assertIsNone(journeys.code_on(["W D J B", "A B C D - E F G"]))
+
+
 class PairedWithOptions(Steps):
     def test_hands_them_to_the_new_backend(self):
         _, tester = self.phone_and_tester(WELCOME)
@@ -947,10 +1109,10 @@ class EnglishOnScreen(unittest.TestCase):
         self.assertEqual(found, ["Try again"])
 
 
-class TheTwentyThree(unittest.TestCase):
-    def test_are_twenty_three_with_different_names_and_each_says_what_it_checks(self):
-        self.assertEqual(len(journeys.JOURNEYS), 23)
-        self.assertEqual(len({journey.name for journey in journeys.JOURNEYS}), 23)
+class TheTwentyFive(unittest.TestCase):
+    def test_are_twenty_five_with_different_names_and_each_says_what_it_checks(self):
+        self.assertEqual(len(journeys.JOURNEYS), 25)
+        self.assertEqual(len({journey.name for journey in journeys.JOURNEYS}), 25)
         for journey in journeys.JOURNEYS:
             self.assertTrue(journey.starts and journey.does and journey.must_see, journey.name)
 
@@ -980,14 +1142,14 @@ class TheGuide(unittest.TestCase):
     def test_its_table_has_every_journey_under_the_runners_number_and_name(self):
         listed = [(row[0], row[1]) for row in self.rows()]
         self.assertEqual(listed, [(str(number), one.name) for number, one in enumerate(journeys.JOURNEYS, start=1)])
-        self.assertEqual(len(listed), 23)
+        self.assertEqual(len(listed), 25)
 
     def test_its_table_is_the_runners_own_word_for_word(self):
         self.assertIn(journeys.table() + "\n", self.guide, "Paste `journeys.py --table` into docs/testing-the-app.md")
 
     def test_it_says_how_many_there_are(self):
-        self.assertIn("## The twenty-three fixed journeys", self.guide)
-        self.assertEqual(len(journeys.JOURNEYS), 23)
+        self.assertIn("## The twenty-five fixed journeys", self.guide)
+        self.assertEqual(len(journeys.JOURNEYS), 25)
 
     def test_the_journeys_it_names_in_its_text_are_the_runners(self):
         names = {one.name for one in journeys.JOURNEYS}

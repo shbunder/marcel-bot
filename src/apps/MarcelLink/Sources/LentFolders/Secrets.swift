@@ -1,10 +1,5 @@
 import Foundation
 
-/// Which files and folders are the usual places for keys, by their names (docs/contract.md, "The link": `.env*`, private keys, `.ssh`,
-/// `.git/config`), and a few more places of the same kind. A lent folder never gives these, whoever asks.
-///
-/// A name is compared without capitals and with its letters brought to one form: a Mac does not tell `.ENV` from
-/// `.env`, nor a letter written in another way from the same letter.
 /// A path as bytes. Swift's own letters will not do for cutting and comparing paths: an accent at the start of a name
 /// joins the slash before it into one letter, so `a/` followed by such a name has no slash to cut at, and does not
 /// begin with `a/`. A slash is one byte and is never part of another letter's bytes.
@@ -28,6 +23,12 @@ enum Paths {
     static func isDots(_ part: String) -> Bool { same(part, ".") || same(part, "..") }
 }
 
+/// Which files and folders are the usual places for keys, by their names and places (docs/contract.md, "The link":
+/// `.env` files, private keys, `.ssh`, `.git/config`, the server's own folders), and more of the same kind. A lent
+/// folder never gives these, whoever asks.
+///
+/// A name is compared without capitals and with its letters brought to one form: a Mac does not tell `.ENV` from
+/// `.env`, nor a letter written in another way from the same letter.
 public enum Secrets {
     /// The part of a path as it is compared: small letters, one form for each letter.
     static func plain(_ name: String) -> String {

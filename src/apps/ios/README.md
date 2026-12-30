@@ -29,7 +29,7 @@ Tools/SimTestRunner/  a small program that runs the tests inside the simulator
 scripts/simulator.py  finds the simulator to use, or makes it
 scripts/hands.py      taps, types and reads the screen in the simulator (docs/testing-the-app.md)
 scripts/strings.py    checks that every text the app shows has Dutch ("Languages")
-scripts/journeys.py   the twenty-three fixed journeys through the app, on top of hands.py (docs/testing-the-app.md)
+scripts/journeys.py   the twenty-five fixed journeys through the app, on top of hands.py (docs/testing-the-app.md)
 scripts/iphone.py     puts the app on an iPhone: `make install-iphone-app` (see "On an iPhone")
 ```
 
@@ -51,7 +51,7 @@ Run them from the repo root.
 | `make -C src/apps/ios test` | Builds and runs the tests of every package, inside the simulator |
 | `make -C src/apps/ios test-MarcelCore` | One package's tests. Also `test-PixelKit`, `test-AvatarKit`, `test-MarcelChat`, `test-MarcelWelcome`, `test-MarcelWidget` |
 | `make -C src/apps/ios test-scripts` | The tests of the scripts here and of `../scripts/edition.py`, no simulator needed |
-| `make -C src/apps/ios journeys` | The twenty-three fixed journeys through the app, against stand-in servers (docs/testing-the-app.md) |
+| `make -C src/apps/ios journeys` | The twenty-five fixed journeys through the app, against stand-in servers (docs/testing-the-app.md) |
 | `make -C src/apps/ios strings` | Fails for any text the app shows without Dutch (see "Languages") |
 | `make -C src/apps/ios test-dutch` | The tests that read the screens in Dutch, as on a phone set to Dutch |
 | `make -C src/apps/ios check` | Builds both editions, then `strings`, `test-scripts`, `test` and `test-dutch`. `make check-apps` from the top folder runs it |

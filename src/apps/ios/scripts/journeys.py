@@ -1,10 +1,10 @@
-"""The twenty-three fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
+"""The twenty-five fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
 
 Each journey starts the app in a simulator of its own, against a stand-in backend of its own (the real marcel-agent
 with the tests' scripted model, src/agent/tests/support/stand_in_backend.py), taps and types through hands.py, and
 checks what must be on screen. A journey that fails leaves a picture of the screen. See docs/testing-the-app.md.
 
-    python3 src/apps/ios/scripts/journeys.py                  all twenty-three
+    python3 src/apps/ios/scripts/journeys.py                  all twenty-five
     python3 src/apps/ios/scripts/journeys.py comes-back       one or more, by name or number
     python3 src/apps/ios/scripts/journeys.py --list           what each one does
 
@@ -29,6 +29,9 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import FrameType
@@ -254,6 +257,60 @@ class Backend:
     def let_answers_go(self) -> None:
         os.remove(os.path.join(self.folder, HELD))
 
+    def ask(self, method: str, path: str, *, token: Optional[str] = None, form: Optional[dict[str, str]] = None,
+            body: Optional[dict] = None) -> tuple[int, dict]:
+        """Asks the backend what a device would ask, past the gate, and gives its status and its answer."""
+        headers, data = {}, None
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
+        if form is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            data = urllib.parse.urlencode(form).encode()
+        elif body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode()
+        request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data, headers=headers, method=method)
+        waited = 0.0
+        while True:
+            try:
+                with urllib.request.urlopen(request, timeout=10) as answer:
+                    status, said = answer.status, answer.read()
+                break
+            except urllib.error.HTTPError as refused:
+                status, said = refused.code, refused.read()
+                break
+            except OSError as wrong:
+                # A backend that printed its link a moment ago may not listen yet: nothing was asked, so ask again.
+                not_yet = isinstance(getattr(wrong, "reason", wrong), ConnectionRefusedError)
+                if not not_yet or waited >= BACKEND_LISTENS:
+                    raise Failed(f"The stand-in backend did not answer {method} {path}: {wrong}")
+                time.sleep(0.25)
+                waited += 0.25
+        try:
+            return status, json.loads(said) if said else {}
+        except ValueError:
+            return status, {}
+
+    def asked(self, method: str, path: str, expected: int, **how) -> dict:
+        """The same, for an answer the journey needs: any other status stops the journey."""
+        status, said = self.ask(method, path, **how)
+        if status != expected:
+            raise Failed(f"The stand-in backend answered {method} {path} with {status}, not {expected}: {said}")
+        return said
+
+    def first_device(self, name: str, kind: str) -> "Device":
+        """A device the runner plays signs in with the pairing link, as a member's first device does. The link works
+        once: a journey that does this gives the app no link."""
+        code = self.link.split("#", 1)[1]
+        said = self.asked("POST", "/pair", 200, body={"code": code, "device": {"name": name, "kind": kind}})
+        return Device(self, said["token"], said["device"]["id"])
+
+    def new_device(self, name: str, kind: str) -> "NewDevice":
+        """A device the runner plays asks for a code to sign in with (docs/contract.md, "Signing in", step 1)."""
+        said = self.asked("POST", "/device_authorization", 200,
+                          form={"client_id": CLIENT, "device_name": name, "device_kind": kind})
+        return NewDevice(self, said["device_code"], said["user_code"], float(said.get("interval", 3)))
+
     def stop(self) -> None:
         if getattr(self, "gate", None) is not None:
             self.gate.close()
@@ -264,6 +321,84 @@ class Backend:
             except subprocess.TimeoutExpired:
                 os.killpg(self.process.pid, signal.SIGKILL)
         shutil.rmtree(self.folder, ignore_errors=True)
+
+
+BACKEND_LISTENS = 10.0
+"""Seconds after its link was printed in which the stand-in backend surely listens."""
+CLIENT = "marcel-app"
+"""What every app calls itself when it signs in with a code."""
+DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+
+
+@dataclass
+class Device:
+    """A signed-in device the runner plays: it asks the backend what an app asks."""
+
+    backend: Backend
+    token: str
+    id: str
+
+    def names(self) -> Optional[list[str]]:
+        """The names of the member's devices; None when the backend no longer knows this one."""
+        status, said = self.backend.ask("GET", "/devices", token=self.token)
+        if status == 401:
+            return None
+        if status != 200:
+            raise Failed(f"The stand-in backend answered GET /devices with {status}: {said}")
+        return [device["name"] for device in said["devices"]]
+
+    def who_asks(self, user_code: str) -> tuple[str, str]:
+        """The name and kind of the device that shows this code."""
+        said = self.backend.asked("GET", f"/sign-in-requests/{user_code}", 200, token=self.token)
+        return said["device"]["name"], said["device"]["kind"]
+
+    def lets_in(self, user_code: str) -> None:
+        self.backend.asked("POST", f"/sign-in-requests/{user_code}", 204, token=self.token, body={"approve": True})
+
+
+@dataclass
+class NewDevice:
+    """A device the runner plays that waits with a code for a yes."""
+
+    backend: Backend
+    device_code: str
+    user_code: str
+    interval: float = 3.0
+    """Seconds between two questions, as the backend asked (docs/contract.md, "Signing in", step 5)."""
+    asked_at: Optional[float] = None
+
+    @property
+    def spoken(self) -> str:
+        """The code as the app says it, letter by letter, which is how the screen is read."""
+        return " ".join(self.user_code)
+
+    def signed_in(self) -> Optional[Device]:
+        """Asks once whether the member said yes: the device, or None while they have not. Never sooner after the last
+        time than the backend allows; told to slow down, it waits five seconds longer from then on."""
+        if self.asked_at is not None:
+            time.sleep(max(0.0, self.asked_at + self.interval - time.monotonic()))
+        self.asked_at = time.monotonic()
+        status, said = self.backend.ask("POST", "/token", form={
+            "client_id": CLIENT, "device_code": self.device_code, "grant_type": DEVICE_CODE_GRANT})
+        if status == 200:
+            return Device(self.backend, said["access_token"], said["device"]["id"])
+        if said.get("error") == "authorization_pending":
+            return None
+        if said.get("error") == "slow_down":
+            self.interval += 5.0
+            return None
+        raise Failed(f"The new device was not let in: the stand-in backend said {said.get('error', status)}.")
+
+
+SPOKEN_CODE = re.compile(r"^(?:[A-Z0-9] ){4}- (?:[A-Z0-9] ){3}[A-Z0-9]$")
+
+
+def code_on(labels: list[str]) -> Optional[str]:
+    """The code a new device shows, from how the app says it letter by letter; None while it shows none."""
+    for label in labels:
+        if SPOKEN_CODE.match(label.strip()):
+            return label.replace(" ", "")
+    return None
 
 
 # --- What a journey can do ------------------------------------------------------------------------------------------
@@ -841,7 +976,7 @@ DUCK = "A yellow duck with an orange bill and a bow"
 GIRAFFE_IN_DUTCH = "Een goudgele giraf met kastanjebruine vlekken en een strik"
 
 
-# --- The twenty-three journeys ----------------------------------------------------------------------------------------
+# --- The twenty-five journeys -----------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -1683,6 +1818,120 @@ def asked_first(t: Tester) -> None:
     sent(2)
 
 
+NEW_MAC = "Sam's Mac"
+"""The device the runner plays: a made-up name, as a Mac gives itself one."""
+SIGN_IN_WAIT = 30.0
+"""Seconds in which a yes on one device surely reached the other: a new device asks every three."""
+
+
+def until(what: str, done: Callable[[], bool], timeout: float = SIGN_IN_WAIT) -> None:
+    waited = 0.0
+    while not done():
+        if waited >= timeout:
+            raise Failed(f"{what} after {timeout:g} s.")
+        time.sleep(0.5)
+        waited += 0.5
+
+
+def let_a_device_in(t: Tester) -> None:
+    t.paired()
+    assert t.backend is not None
+    new = t.backend.new_device(NEW_MAC, "mac")
+    t.open_your_marcel()
+    # A tap while "Your Marcel" still slides in is lost.
+    time.sleep(1.0)
+    t.tap("Devices")
+    t.see("Where you are signed in.")
+    t.see("This device")
+    t.not_see(NEW_MAC)
+    t.tap("Let a new device in")
+    t.see("The new device shows a code. Scan it, or type it here.")
+    t.tap("The code on the new device")
+    t.type(new.user_code)
+    t.tap("Continue")
+    t.see("Is this you?")
+    t.see(f"{NEW_MAC} wants to sign in as you, with this code:")
+    t.see(new.spoken)
+    t.see("Only say yes to a device in front of you.")
+    if new.signed_in() is not None:
+        raise Failed("The new device is signed in before the member said yes.")
+    t.tap("Yes, let it in")
+    t.see(f"{NEW_MAC} is let in.")
+    signed_in: list[Device] = []
+
+    def collected() -> bool:
+        device = new.signed_in()
+        if device is not None:
+            signed_in.append(device)
+        return bool(signed_in)
+
+    until("The new device did not get its sign-in", collected)
+    mac = signed_in[0]
+    if NEW_MAC not in (mac.names() or []):
+        raise Failed(f"The new device does not see itself among the member's devices: {mac.names()}")
+    t.tap("Done")
+    t.see(NEW_MAC)
+    t.see("Let a new device in")
+    # Signed out from the phone: the backend knows the Mac's sign-in no longer.
+    t.tap(f"Sign {NEW_MAC} out")
+    t.see(f"Sign {NEW_MAC} out?")
+    t.tap("Sign out")
+    until("The backend still lets in the device that was signed out", lambda: mac.names() is None)
+    t.gone(NEW_MAC)
+    t.see("This device")
+
+
+def sign_in_with_a_code(t: Tester) -> None:
+    backend = t.start_backend()
+    # The member's first device is a Mac the runner plays: the phone gets no link.
+    mac = backend.first_device(NEW_MAC, "mac")
+    t.fresh_install()
+    t.tap("Sign in with another device")
+    t.see("A device where you are signed in lets this one in.")
+    t.tap("Address of the server")
+    t.clear()
+    t.type(f"http://127.0.0.1:{backend.gate.port}")
+    t.tap("Show the code")
+    t.see("Let this device in")
+    t.see("Waiting for your yes…")
+    shown: list[str] = []
+
+    def a_code() -> bool:
+        elements, _ = t.phone.screen()
+        code = code_on([element.label for element in elements])
+        if code is not None:
+            shown.append(code)
+        return bool(shown)
+
+    until("The phone shows no code", a_code, timeout=10.0)
+    code = shown[0]
+    _, kind = mac.who_asks(code)
+    if kind != "iphone":
+        raise Failed(f"The backend says a device of the kind {kind} shows the phone's code.")
+    t.not_see("Message to")
+    mac.lets_in(code)
+    # Let in: the phone is this member's, who has no Marcel of their own yet.
+    t.tap(GIRAFFE, timeout=SIGN_IN_WAIT)
+    t.tap("Continue")
+    t.see("Step 2 of 3")
+    t.tap("Continue")
+    t.tap("Start talking")
+    t.see("Message to Marcel")
+    t.send("Hello from the new phone")
+    t.see("Heard 1. Last: Hello from the new phone")
+    if len(mac.names() or []) != 2:
+        raise Failed(f"The member's devices are not the Mac and the phone: {mac.names()}")
+    t.open_your_marcel()
+    time.sleep(1.0)
+    t.tap("Devices")
+    t.see("This device")
+    t.see(NEW_MAC)
+    # A code works once: the same one lets nobody else in.
+    status, _ = backend.ask("GET", f"/sign-in-requests/{code}", token=mac.token)
+    if status != 404:
+        raise Failed(f"The code the phone signed in with is still known to the backend: {status}.")
+
+
 JOURNEYS = [
     Journey(
         "first-answer", "From a fresh install to a first answer", "The app never installed",
@@ -1857,6 +2106,24 @@ JOURNEYS = [
         "Each screen in Dutch, with no English text of the app's catalogs on it; a picture of each under "
         ".build/journeys/in-dutch", in_dutch,
     ),
+    Journey(
+        "let-a-device-in", "Letting a new device in from the phone, and signing it out again",
+        "Paired, in the conversation; a Mac the runner plays shows a code",
+        'Avatar, Devices, "Let a new device in", type the Mac\'s code, Continue, "Yes, let it in", Done, '
+        '"Sign out" beside the Mac, Sign out',
+        '"Is this you?" with the Mac\'s own name and its code, letter by letter; the Mac is signed in only after the '
+        "yes; it shows in Devices; after signing it out the backend no longer knows its sign-in and it is gone from "
+        "the list", let_a_device_in,
+    ),
+    Journey(
+        "sign-in-with-a-code", "A phone signs in with a code that another device lets in",
+        "The app never installed, with no link; a Mac the runner plays is the member's first device",
+        '"Sign in with another device", type the stand-in\'s address, "Show the code"; the Mac says yes to the code '
+        'on screen; "Create your Marcel" as it is offered, say "Hello from the new phone", avatar, Devices',
+        '"Waiting for your yes…" with a code of eight letters; no conversation before the yes; then '
+        '"Heard 1. Last: Hello from the new phone"; Devices shows this device and the Mac; the code works no '
+        "second time", sign_in_with_a_code,
+    ),
 ]
 
 
@@ -1964,7 +2231,7 @@ def shut_down(phone: hands.Phone) -> None:
 
 def main(argv: list[str], run: Callable[[List[str]], str] = run_or_fail, new_backend=None) -> int:
     parser = argparse.ArgumentParser(prog="journeys.py", description=__doc__.split("\n")[0])
-    parser.add_argument("journeys", nargs="*", help="names or numbers; all twenty-three when left out")
+    parser.add_argument("journeys", nargs="*", help="names or numbers; all twenty-five when left out")
     parser.add_argument("--list", action="store_true", help="say what each journey does and stop")
     parser.add_argument("--table", action="store_true", help="print the journeys as the table of the guide and stop")
     parser.add_argument("--pictures", default=PICTURES, help=f"where pictures and logs go (default {PICTURES})")
