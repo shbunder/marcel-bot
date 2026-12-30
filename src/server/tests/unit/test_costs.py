@@ -6,6 +6,7 @@ import pytest
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.usage import RequestUsage
 
+from marcel_server import config
 from marcel_server.costs import Answer, Gaps, answers_in, day_reports, gaps_of, main, report
 
 
@@ -304,3 +305,22 @@ def test_a_helpers_tasks_have_a_line_of_their_own_and_are_no_messages() -> None:
         ['2026-12-14', 'ann', 'browse', '2'],
     ]
     assert printed[-2:] == ['ann     0     1      0', 'all     0     1      0']
+
+
+def _default_models() -> list[str]:
+    by_level = [model for levels in config.LEVEL_MODELS.values() for model in levels.values()]
+    return sorted({config.Settings().model, *config.FALLBACKS.values(), *config.JOB_MODELS.values(), *by_level})
+
+
+@pytest.mark.parametrize('model', _default_models())
+def test_every_model_marcel_uses_when_a_family_names_none_has_a_price(model: str) -> None:
+    # Without a price a model's answers count as nothing in a member's daily limit, so a default never is one.
+    provider, _, name = model.partition(':')
+    answer = Answer('2026-01-01T00:00:00', 'ann', name, provider, new=1_000_000, cache_write=0, cache_read=0, output=0)
+
+    assert answer.dollars is not None
+    assert answer.dollars > 0
+
+
+def test_the_models_of_the_levels_are_there_for_every_level() -> None:
+    assert {tuple(levels) for levels in config.LEVEL_MODELS.values()} == {('quick', 'normal', 'deep')}

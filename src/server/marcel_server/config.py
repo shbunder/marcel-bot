@@ -28,6 +28,17 @@ JOB_MODELS = {'anthropic': 'anthropic:claude-sonnet-5-5'}
 repeat and nobody watches them (JOB-4). A provider not here gets the main model."""
 
 
+LEVEL_MODELS = {
+    'anthropic': {
+        'quick': 'anthropic:claude-haiku-5-5',
+        'normal': 'anthropic:claude-sonnet-5-6',
+        'deep': 'anthropic:claude-opus-5-6',
+    }
+}
+"""The model of each level, quick, normal and deep, for an AI account that names none, by its provider. Each has a
+price in the model library's price list: a model without one cannot be counted in a member's daily limit."""
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix='MARCEL_', extra='ignore')
 
