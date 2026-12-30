@@ -32,6 +32,16 @@ public actor DemoProjects: ProjectsClient {
         all[at].waiting.removeAll { $0.id == waiting }
     }
 
+    public func create(_ new: NewProject) async throws -> Project {
+        let project = Project(id: "prj_" + String(all.count + 1), name: new.name, goal: new.goal, // not shown: an id
+                              sidekick: new.sidekick,
+                              folders: new.folders.map {
+                                  ProjectFolder(device: $0.device, folder: $0.folder, name: $0.name, on: true)
+                              })
+        all.append(project)
+        return project
+    }
+
     /// What was said in a made-up project so far.
     public static func talk(of project: String, asked: Date = Date(timeIntervalSinceNow: -600)) -> [ChatMessage] {
         guard project == "prj_garden" else { return [] } // not shown: the demo

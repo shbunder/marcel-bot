@@ -62,6 +62,55 @@ final class BackendProjectsTests: XCTestCase {
         XCTAssertEqual(listed[1].folders, [])
     }
 
+    // MARK: Making one
+
+    private let garden = NewProject(
+        name: "Garden", goal: "A new terrace before summer",
+        sidekick: Sidekick(name: "Moss", avatar: "frog", tone: "warm", model: "auto"),
+        folders: [NewProject.Folder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans")])
+
+    func testANewProjectIsSentAsTheContractHasIt() async throws {
+        server.on("POST /projects", .json(201, Contract.text("project")))
+
+        let made = try await projects.create(garden)
+
+        XCTAssertEqual(made.id, "prj_garden")
+        XCTAssertEqual(made.sidekick.name, "Moss")
+        let request = try XCTUnwrap(server.requests.first)
+        XCTAssertEqual(request.headers["Content-Type"], "application/json")
+        let sent = try XCTUnwrap(request.json as NSDictionary?)
+        let example = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Contract.text("project_new").utf8))
+            as? NSDictionary)
+        XCTAssertEqual(sent, example, "word for word the example of src/contract")
+    }
+
+    func testAProjectWithoutAFolderOrAGoalIsSentWithNone() async throws {
+        server.on("POST /projects", .json(201, #"{"id": "prj_a", "name": "Notes"}"#))
+        var plain = garden
+        plain.goal = ""
+        plain.folders = []
+
+        _ = try await projects.create(plain)
+
+        let sent = try XCTUnwrap(server.requests.first?.json)
+        XCTAssertEqual(sent["goal"] as? String, "")
+        XCTAssertEqual((sent["folders"] as? [Any])?.count, 0)
+    }
+
+    func testANameTheServerRefusesIsToldInItsOwnSentence() async {
+        server.on("POST /projects", .json(422, #"{"detail": "A project's name has at most 60 characters."}"#))
+        await XCTAssertThrowsErrorAsync(try await projects.create(garden)) {
+            XCTAssertEqual($0 as? ProjectsError, .said("A project's name has at most 60 characters."))
+        }
+    }
+
+    func testAServerThatIsGoneSaysSo() async {
+        server.on("POST /projects", .offline)
+        await XCTAssertThrowsErrorAsync(try await projects.create(garden)) {
+            XCTAssertEqual($0 as? ProjectsError, .outOfReach)
+        }
+    }
+
     func testTakingAwayWhatWaitsAsksForThatOneOnly() async throws {
         server.on("DELETE /projects/prj_garden/waiting/wait_1", .status(204))
 

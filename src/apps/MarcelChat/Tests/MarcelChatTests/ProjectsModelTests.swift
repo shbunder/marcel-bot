@@ -46,6 +46,29 @@ final class FakeProjects: ProjectsClient, @unchecked Sendable {
             if let at = all.firstIndex(where: { $0.id == project }) { all[at].waiting.removeAll { $0.id == waiting } }
         }
     }
+
+    private var creations: [NewProject] = []
+    private var slow: Duration = .zero
+    var created: [NewProject] { lock.withLock { creations } }
+    /// How long making a project takes: long enough for a second press to come meanwhile.
+    var takes: Duration {
+        get { lock.withLock { slow } }
+        set { lock.withLock { slow = newValue } }
+    }
+
+    func create(_ new: NewProject) async throws -> Project {
+        try? await Task.sleep(for: takes)
+        return try lock.withLock {
+            if let failure { throw failure }
+            creations.append(new)
+            let project = Project(id: "prj_new\(creations.count)", name: new.name, goal: new.goal, sidekick: new.sidekick,
+                                  folders: new.folders.map {
+                                      ProjectFolder(device: $0.device, folder: $0.folder, name: $0.name, on: true)
+                                  })
+            all.append(project)
+            return project
+        }
+    }
 }
 
 /// A conversation that counts how often it was asked for.

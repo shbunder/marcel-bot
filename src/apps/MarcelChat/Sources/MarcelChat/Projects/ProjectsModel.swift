@@ -109,6 +109,20 @@ public final class ProjectsModel {
         }
     }
 
+    /// Makes a project. Made, it is in the list at once, at its end; not made, the reason comes back and nothing here
+    /// changes.
+    public func create(_ new: NewProject) async -> Result<Project, ProjectsError> {
+        do {
+            let project = try await client.create(new)
+            if !projects.contains(where: { $0.id == project.id }) { projects.append(project) }
+            return .success(project)
+        } catch {
+            let known = (error as? ProjectsError) ?? .outOfReach
+            if known == .signedOut { signedOut = true }
+            return .failure(known)
+        }
+    }
+
     /// The device is signed out: the talks that are open forget what they kept unsent, as the conversation does.
     func forget() {
         for model in open.values { model.forgetEverything() }
