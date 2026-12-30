@@ -13,9 +13,9 @@ your question about the file is answered by itself once the Mac is back.
 | 2 | `make install-server`, on Linux and on a Mac, for either edition | The Mac app's window and `make install-mac-app`, for either edition | Both. The server is not installed on a Mac for real yet |
 | 3 | Devices: signing in with a code, the list, signing one out | Signing in on the iPhone and the Mac, and approving a new device. `make install-iphone-app`, to try it on a real iPhone | Both. `make install-iphone-app` is not run against a real iPhone yet |
 | 4 | The link to a device, and the tools a device offers | The Mac lends folders, read only. The iPhone gives its place | Both. Not tried by hand yet: choosing a folder on the Mac, and the iPhone's switch for its place |
-| 5 | Projects with a sidekick, and work that waits for a device | Projects and the talk with a sidekick, on both | Server |
+| 5 | Projects with a sidekick, and work that waits for a device | Projects and the talk with a sidekick, on both | Both. Making a project is in the Mac app only. Not tried by hand yet: making one there, and with a real AI |
 | 6 | An avatar of your own from a description: the AI writes the recipe | The app checks, draws and offers it, for Marcel and for a sidekick | Server. Not tried with a real AI yet: the test server has no key |
-| 7 | Settings in one home each, as a list and as a file; AI accounts and levels | Settings: changed ones first, the file, and the field on top (⌘K) that finds and changes them; the model of each bot | Server: the file `mine` and the file of each project. The model a member chooses is kept and not used yet |
+| 7 | Settings in one home each, as a list and as a file; AI accounts and levels | Settings: changed ones first, the file, and the field on top (⌘K) that finds and changes them; the model of each bot | Server: the file `mine`, the file of each project, and which AI account and model answer each piece of work. Still to come: changing the family's accounts, levels and limits from an app |
 | 8 | Nothing new: the requests are there since step 6 | "Your Marcel" on the Mac: its avatar, name and tone, as on the iPhone | |
 
 Not in the first version: changing files on a Mac, tasks, flows, workers, GitHub, routines, the family's costs page, the web.
