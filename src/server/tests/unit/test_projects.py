@@ -129,6 +129,12 @@ def look(marcel: AppDriver) -> None:
     portal.call(runs(marcel).look)
 
 
+def can_be_asked(marcel: AppDriver, mac: str) -> None:
+    """Wait until this Mac's tools were read. A project shows it as on a moment before that, and a look in between
+    passes its work by."""
+    until(lambda: runs(marcel).ready(mac))
+
+
 def waits(marcel: AppDriver, project_id: str, mac: str, what: str = 'Read the price of the stones') -> None:
     assert projects(marcel).wait('ann', project_id, mac, what)
 
@@ -1103,7 +1109,7 @@ def test_nothing_is_done_while_the_sidekick_answers_and_it_is_done_at_the_next_l
     say_and_hang_up(quick, made, 'What is the plan?')
 
     with lent(tmp_path).linked(quick.client, token):
-        until(lambda: project(quick, made)['folders'][0]['on'])
+        can_be_asked(quick, mac)
         look(quick)
         assert len(project(quick, made)['waiting']) == 1
         assert notes(quick, made) == []
@@ -1145,7 +1151,7 @@ def test_a_mac_that_comes_on_while_other_work_is_being_done_is_not_left_until_th
         # The work for the first Mac is under way, and the second project was passed by: its Mac was off.
         until(lambda: begun)
         with lent(tmp_path).linked(quick.client, others_token):
-            until(lambda: project(quick, second)['folders'][0]['on'])
+            can_be_asked(quick, other)
             quick.settle()
             portal.call(begun[0].set)
             until(lambda: len(begun) == 2)
@@ -1170,7 +1176,7 @@ def test_nothing_is_added_between_a_question_of_the_sidekick_and_the_members_ans
     portal.call(lambda: quick.conversations.of('ann').save(open_question, scope='ann'))
 
     with lent(tmp_path).linked(quick.client, token):
-        until(lambda: project(quick, made)['folders'][0]['on'])
+        can_be_asked(quick, mac)
         look(quick)
 
         assert len(project(quick, made)['waiting']) == 1
