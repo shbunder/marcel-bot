@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "text": "{\n  // Light, dark, or the same as your device\n  \"look\": \"dark\",\n\n  // No sound between these times\n  \"quiet_hours\": \"22:00-07:00\",\n\n  \"marcel\": {\n    // Which AI Marcel uses: auto, quick, normal, deep, or an exact model\n    \"model\": \"auto\"\n  }\n}\n",
+  "text": "{\n  // Light, dark, or the same as your device\n  \"look\": \"dark\",\n\n  // The language Marcel writes in: en, nl, or the same as your device\n  \"language\": \"device\",\n\n  // No sound between these times, or off\n  \"quiet_hours\": \"22:00-07:00\",\n\n  \"marcel\": {\n    // What your assistant is called\n    \"name\": \"Marcel\",\n\n    // How your assistant talks to you\n    \"tone\": \"Warm and short\",\n\n    // Which AI Marcel uses: auto, quick, normal, deep, or an exact model\n    \"model\": \"auto\"\n  }\n}\n",
   "settings": [
     {
       "key": "look",
@@ -14,17 +14,56 @@
         "light",
         "dark"
       ],
-      "risks": []
+      "risks": [],
+      "fixed": false
+    },
+    {
+      "key": "language",
+      "says": "The language Marcel writes in: en, nl, or the same as your device",
+      "value": "device",
+      "normal": "device",
+      "changed": false,
+      "kind": "choice",
+      "choices": [
+        "device",
+        "en",
+        "nl"
+      ],
+      "risks": [],
+      "fixed": false
     },
     {
       "key": "quiet_hours",
-      "says": "No sound between these times",
+      "says": "No sound between these times, or off",
       "value": "22:00-07:00",
       "normal": "22:00-07:00",
       "changed": false,
       "kind": "time",
       "choices": null,
-      "risks": []
+      "risks": [],
+      "fixed": false
+    },
+    {
+      "key": "marcel.name",
+      "says": "What your assistant is called",
+      "value": "Marcel",
+      "normal": "Marcel",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
+      "risks": [],
+      "fixed": false
+    },
+    {
+      "key": "marcel.tone",
+      "says": "How your assistant talks to you",
+      "value": "Warm and short",
+      "normal": "Warm and short",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
+      "risks": [],
+      "fixed": false
     },
     {
       "key": "marcel.model",
@@ -40,7 +79,8 @@
       ],
       "risks": [
         "money"
-      ]
+      ],
+      "fixed": false
     }
   ]
 }
