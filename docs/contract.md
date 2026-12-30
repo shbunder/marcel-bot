@@ -279,9 +279,9 @@ Its keys come and go with the accounts and the members:
 | Key | Kind | Value | Normal |
 |---|---|---|---|
 | `accounts.<name>.provider` | `choice` | `anthropic`, `openai`, `google`, `groq`, `mistral`, `cohere`, `xai` or `bedrock` | None |
-| `accounts.<name>.quick`, `.normal`, `.deep` | `text` | The model behind that level, as `"claude-sonnet-5-6"` | None |
+| `accounts.<name>.quick`, `.normal`, `.deep` | `text` | The model behind that level, as `"claude-sonnet-5-6"` | The provider's usual model, or none |
 | `accounts.<name>.free` | `yes_no` | Whether the account costs nothing | `false` |
-| `accounts.<name>.has_key` | `yes_no` | Whether the server has the account's key. `fixed` | |
+| `accounts.<name>.has_key` | `yes_no` | Whether the server has the account's key. `fixed` | `true` |
 | `people.<id>.account` | `choice` | The name of an account | The first account |
 | `people.<id>.levels` | `choices` | Some of `quick`, `normal`, `deep`, at least one | All three |
 | `people.<id>.dollars_a_day` | `number` | Above 0, at most two decimals; `null` is no limit, and `says` says so | `null` |
@@ -294,11 +294,14 @@ Its keys come and go with the accounts and the members:
   that costs or decides something goes away by being left out. Taking away an account that a member uses is a mistake
   that names them, also when they have it as the normal one; so is taking away the last one. An account in typed text
   holds its provider, its three levels and `free`: all five risk `money`.
+- **A setting without a normal value** (a provider, and a level of a provider whose usual models the server does not
+  know) shows its own value as `normal`, as a project's name does, and cannot be put back with `null`.
 - **Its key** is in the server's secrets file, as `MARCEL_KEY_<NAME>`, the name in capitals. The provider's own
   variable, such as `ANTHROPIC_API_KEY`, counts for the account `home` and for no other; `MARCEL_KEY_HOME` goes before
   it. No part of a key is ever in an answer, and neither is where the secrets file is. `has_key` is in `settings`
   only; in `text` it is a comment inside the account: `// has its key: yes`, or
-  `// has its key: no, put MARCEL_KEY_WORK in the server's secrets file`.
+  `// has its key: no, put MARCEL_KEY_WORK in the server's secrets file`. Its normal is `true`, so a key that is not
+  there stands with the changed settings, where a screen begins.
 - **A model** is written without its provider. One the price list does not know is a mistake that names it, unless the
   account is `free`: what a free account answers counts in nobody's limit.
 - **A member** has their four settings from the day they are in the family, under their id; `says` names them by their
