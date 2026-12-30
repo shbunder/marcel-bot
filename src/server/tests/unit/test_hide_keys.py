@@ -90,6 +90,18 @@ def test_a_key_of_the_server_that_holds_another_goes_whole() -> None:
     assert hidden('refused: Zq8.no/usual+and.more, sorry', keys) == f'refused: {HIDDEN}, sorry'
 
 
+def test_a_key_of_the_server_that_holds_another_in_its_middle_leaves_neither_end() -> None:
+    # The shorter one comes first in every other order: by the alphabet, and as the variables are listed.
+    keys = {'MARCEL_KEY_HOME': 'Zq8.no/usual', 'MARCEL_KEY_WORK': 'And.more+Zq8.no/usual+tail.77'}
+
+    assert hidden('refused: And.more+Zq8.no/usual+tail.77, sorry', keys) == f'refused: {HIDDEN}, sorry'
+
+
+def test_the_shortest_value_that_is_a_key_is_taken_out() -> None:
+    assert hidden('refused: Zq8.no/u, sorry', {'MARCEL_KEY_HOME': 'Zq8.no/u'}) == f'refused: {HIDDEN}, sorry'
+    assert hidden('refused: Zq8.no/, sorry', {'MARCEL_KEY_HOME': 'Zq8.no/'}) == 'refused: Zq8.no/, sorry'
+
+
 def test_a_key_of_the_server_inside_what_looks_like_a_key_leaves_neither_end() -> None:
     said = hidden('refused: sk-proj-frontQz81Lm40Xw77tail99x, sorry', {'MARCEL_KEY_WORK': 'Qz81Lm40Xw77'})
 
