@@ -129,6 +129,87 @@ def app(folder: Path, app_id: str, *extensions: str) -> Path:
     return bundle
 
 
+class MoreThanOneIPhone(unittest.TestCase):
+    """In a family more than one iPhone can be paired with one Mac and in reach over Wi-Fi."""
+
+    ann, ben = IPhone('id-ann', 'iPhone van Ann', True, True), IPhone('id-ben', 'iPhone van Ben', True, True)
+
+    def test_with_two_ready_it_installs_on_neither_and_lists_them(self):
+        with self.assertRaises(Stop) as stop:
+            iphone.choose([self.ann, self.ben])
+        said = str(stop.exception)
+        self.assertIn('iPhone van Ann, iPhone van Ben', said)
+        self.assertIn('Nothing was installed', said)
+        self.assertIn('make install-iphone-app IPHONE="iPhone van Ann"', said)
+
+    def test_the_one_that_was_named_is_used_by_its_name_or_its_id(self):
+        self.assertEqual(iphone.choose([self.ann, self.ben], 'iPhone van Ben'), self.ben)
+        self.assertEqual(iphone.choose([self.ann, self.ben], 'id-ann'), self.ann)
+
+    def test_exactly_one_ready_goes_on_without_a_name(self):
+        asleep = IPhone('id-cas', 'iPhone van Cas', False, True)
+        off = IPhone('id-dee', 'iPhone van Dee', True, False)
+        self.assertEqual(iphone.choose([asleep, self.ben, off]), self.ben)
+
+    def test_a_named_iphone_out_of_reach_stops_and_never_falls_back_to_another(self):
+        asleep = IPhone('id-cas', 'iPhone van Cas', False, True)
+        with self.assertRaises(Stop) as stop:
+            iphone.choose([self.ann, asleep], 'iPhone van Cas')
+        self.assertEqual(str(stop.exception), iphone.CANNOT_REACH.format(name='iPhone van Cas'))
+
+    def test_a_named_iphone_with_developer_mode_off_stops_too(self):
+        off = IPhone('id-dee', 'iPhone van Dee', True, False)
+        with self.assertRaises(Stop) as stop:
+            iphone.choose([self.ann, off], 'iPhone van Dee')
+        self.assertEqual(str(stop.exception), iphone.DEVELOPER_MODE.format(name='iPhone van Dee'))
+
+    def test_a_name_this_mac_does_not_know_lists_the_ones_it_knows(self):
+        with self.assertRaises(Stop) as stop:
+            iphone.choose([self.ann, self.ben], 'iPhone van Eva')
+        self.assertIn('knows no iPhone called "iPhone van Eva"', str(stop.exception))
+        self.assertIn('iPhone van Ann, iPhone van Ben', str(stop.exception))
+
+    def test_part_of_a_name_is_not_enough(self):
+        with self.assertRaises(Stop):
+            iphone.choose([self.ann, self.ben], 'iPhone van')
+
+    def test_two_with_the_same_name_ask_for_the_id(self):
+        twin = IPhone('id-twin', 'iPhone van Ann', True, True)
+        with self.assertRaises(Stop) as stop:
+            iphone.choose([self.ann, twin], 'iPhone van Ann')
+        self.assertIn('id-ann, id-twin', str(stop.exception))
+        self.assertEqual(iphone.choose([self.ann, twin], 'id-twin'), twin)
+
+    def test_only_the_named_iphone_is_woken(self):
+        asked = []
+
+        def devicectl(command):
+            asked.append(list(command))
+            if 'list' in command:
+                asleep = [device('iPhone van Ann', state='disconnected'), device('iPhone van Ben', state='disconnected')]
+                Path(command[-1]).write_text(json.dumps(listing(*asleep)))
+                return done()
+            return done(1)
+
+        with self.assertRaises(Stop) as stop:
+            iphone.find_iphone(devicectl, 'iPhone van Ben')
+        self.assertEqual(str(stop.exception), iphone.CANNOT_REACH.format(name='iPhone van Ben'))
+        woken = [command[command.index('--device') + 1] for command in asked if 'details' in command]
+        self.assertEqual(woken, ['id-iPhone van Ben'])
+
+
+class AServerOnThisMac(unittest.TestCase):
+    def test_an_edition_whose_server_is_this_mac_says_the_phone_cannot_reach_it(self):
+        for address in ('http://127.0.0.1:7521', 'http://localhost:7521', 'http://[::1]:7521', 'http://127.0.0.1'):
+            said = iphone.cannot_reach_its_server({'MARCEL_SERVER_ADDRESS': address})
+            self.assertIn('this Mac itself', said or '', address)
+            self.assertIn(address, said or '')
+
+    def test_an_edition_with_a_server_elsewhere_says_nothing(self):
+        for address in ('https://marcel.example.org', 'https://marcel.example.org:8443/x', 'https://127.0.0.1.example.org'):
+            self.assertIsNone(iphone.cannot_reach_its_server({'MARCEL_SERVER_ADDRESS': address}), address)
+
+
 TEST_ID = iphone.editions.names(iphone.editions.read('test'))['MARCEL_BUNDLE_ID']
 FAMILY_ID = iphone.editions.names(iphone.editions.read('family'))['MARCEL_BUNDLE_ID']
 
@@ -227,6 +308,7 @@ class FromStartToEnd(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.branch = 'apps/some-branch'
         self.builds = True
+        self.phones = [device('Mine')]
         self.work = Path(self.folder.name)
         self._build = iphone.build
         iphone.build = lambda edition, out=None, runner=iphone.run: self._build(edition, self.work, runner)
@@ -238,7 +320,7 @@ class FromStartToEnd(unittest.TestCase):
         if command[:2] == ['git', 'rev-parse']:
             return done(out=self.branch + '\n')
         if 'list' in command and 'devices' in command:
-            Path(command[-1]).write_text(json.dumps(listing(device('Mine'))))
+            Path(command[-1]).write_text(json.dumps(listing(*self.phones)))
             return done()
         if command[0] == 'xcodebuild':
             if not self.builds:
@@ -251,8 +333,8 @@ class FromStartToEnd(unittest.TestCase):
             return done()
         return done()
 
-    def go(self, edition='test', ask=None) -> int:
-        return iphone.main([edition], runner=self.runner, ask=ask, say=self.said.append)
+    def go(self, edition='test', ask=None, named='') -> int:
+        return iphone.main([edition], runner=self.runner, ask=ask, say=self.said.append, named=named)
 
     def installs(self) -> list[list[str]]:
         return [command for command in self.asked if 'install' in command]
@@ -261,7 +343,21 @@ class FromStartToEnd(unittest.TestCase):
         self.assertEqual(self.go('test', ask=self.fail), 0)
         self.assertEqual(len(self.installs()), 1)
         self.assertEqual(self.said[0], 'iPhone: Mine')
-        self.assertEqual(self.said[-1], 'Marcel Bot Test is on Mine.')
+        self.assertEqual(self.said[-2], 'Marcel Bot Test is on Mine.')
+        # The test edition's server is this Mac itself: the last line says the phone cannot reach it.
+        self.assertIn('which is this Mac itself', self.said[-1])
+
+    def test_with_two_iphones_in_reach_nothing_is_built_or_installed(self):
+        self.phones = [device('Mine'), device('Theirs')]
+        self.assertEqual(self.go('test'), 1)
+        self.assertEqual([command[0] for command in self.asked if command[0] == 'xcodebuild'], [])
+        self.assertEqual(self.installs(), [])
+
+    def test_the_named_one_of_two_gets_the_app(self):
+        self.phones = [device('Mine'), device('Theirs')]
+        self.assertEqual(self.go('test', named='Theirs'), 0)
+        self.assertEqual(self.installs()[0][self.installs()[0].index('--device') + 1], 'id-Theirs')
+        self.assertIn('Marcel Bot Test is on Theirs.', self.said)
 
     def test_the_real_marcel_from_another_branch_asks_first_and_before_anything_else(self):
         asked_about = []
@@ -271,7 +367,7 @@ class FromStartToEnd(unittest.TestCase):
 
     def test_a_yes_goes_on(self):
         self.assertEqual(self.go('family', ask=lambda _: 'yes'), 0)
-        self.assertEqual(self.said[-1], 'Marcel Bot is on Mine.')
+        self.assertIn('Marcel Bot is on Mine.', self.said)
 
     def test_with_nobody_to_ask_the_real_marcel_is_not_installed(self):
         self.assertEqual(self.go('family', ask=None), 1)

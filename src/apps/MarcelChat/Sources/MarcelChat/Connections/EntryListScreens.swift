@@ -278,6 +278,16 @@ public struct EntryField: View {
         }
     }
 
+    /// What an empty field shows in grey: the example, or nothing. A Mac would otherwise show the field's name there,
+    /// as if something were filled in, right under the same words as its label.
+    private var prompt: Text? {
+        #if os(macOS)
+        Text(example ?? "").foregroundStyle(Neutral.quiet(scheme).color)
+        #else
+        example.map { Text($0).foregroundStyle(Neutral.quiet(scheme).color) }
+        #endif
+    }
+
     @ViewBuilder private var input: some View {
         if still || isFixed {
             Group {
@@ -297,7 +307,7 @@ public struct EntryField: View {
                 .textFieldStyle(.plain)
                 #endif
         } else {
-            TextField(label, text: $text, prompt: example.map { Text($0).foregroundStyle(Neutral.quiet(scheme).color) })
+            TextField(label, text: $text, prompt: prompt)
                 #if os(iOS)
                 .keyboardType(isLink ? .URL : .default)
                 #else

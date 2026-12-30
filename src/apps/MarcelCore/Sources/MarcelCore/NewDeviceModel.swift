@@ -26,6 +26,9 @@ public final class NewDeviceModel {
     @ObservationIgnored private let signIn: NewDeviceSignIn
     @ObservationIgnored private let signedIn: @MainActor (PairedBackend) -> Void
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    /// Which asking the screen follows: one more with every `ask()` and every `stop()`. What an earlier one still
+    /// brings, a late error or a late code, changes nothing on the screen.
+    @ObservationIgnored private var following = 0
 
     public init(address: String, signIn: NewDeviceSignIn, signedIn: @escaping @MainActor (PairedBackend) -> Void) {
         self.address = address
@@ -37,26 +40,34 @@ public final class NewDeviceModel {
     @discardableResult
     public func ask() -> Task<Void, Never> {
         waiting?.cancel()
+        following += 1
+        let mine = following
         problem = nil
         step = .asking
         let task = Task { [weak self] in
             guard let self else { return }
             do {
                 let (code, server) = try await signIn.ask(at: address)
-                try Task.checkCancellation()
+                guard mine == following, !Task.isCancelled else { return }
                 step = .waiting(code)
                 let backend = try await signIn.wait(for: code, at: server)
-                try Task.checkCancellation()
+                // A member said yes to this device: it is signed in, also when they went back at that very moment or
+                // asked for another code meanwhile. Nothing else is waited for any more.
+                if mine != following { waiting?.cancel() }
+                following += 1
                 step = .address
+                problem = nil
                 signedIn(backend)
-            } catch is CancellationError {
-                // Stopped by the member: the screen is where they put it.
-            } catch let error as SignInError where error == .notLetIn || error == .tooLate {
-                step = .ended(error.localizedDescription)
             } catch {
-                // An address that is none, or a server that does not answer: back at the field, with why.
-                step = .address
-                problem = error.localizedDescription
+                // Stopped by the member, or asked again since: the screen is where they put it.
+                guard mine == following, !Self.wasStopped(error) else { return }
+                if let ended = error as? SignInError, ended == .notLetIn || ended == .tooLate {
+                    step = .ended(ended.localizedDescription)
+                } else {
+                    // An address that is none, or a server that does not answer: back at the field, with why.
+                    step = .address
+                    problem = error.localizedDescription
+                }
             }
         }
         waiting = task
@@ -67,6 +78,13 @@ public final class NewDeviceModel {
     public func stop() {
         waiting?.cancel()
         waiting = nil
+        following += 1
         step = .address
+        problem = nil
+    }
+
+    /// A request that was stopped says so in its own way: as a cancelled task, or as a connection that was cancelled.
+    static func wasStopped(_ error: any Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 }

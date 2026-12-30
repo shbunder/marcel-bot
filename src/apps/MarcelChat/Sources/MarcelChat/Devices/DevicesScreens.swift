@@ -46,15 +46,17 @@ public struct DevicesContent: View {
             }
             WideButton(title: String(localized: "Let a new device in", bundle: .module), isMain: true, action: letIn)
         }
+        // The device goes to the button with the question (`presenting`): the button never has to read `leaving`,
+        // which the dialog empties as it closes, on some systems before the button's own action runs.
         .confirmationDialog(
             leaving.map { String(localized: "Sign \($0.name) out?", bundle: .module) } ?? "",
-            isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible
-        ) {
+            isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible,
+            presenting: leaving
+        ) { device in
             Button(String(localized: "Sign out", bundle: .module), role: .destructive) {
-                guard let device = leaving else { return }
                 Task { await model.signOut(device) }
             }
-        } message: {
+        } message: { _ in
             Text("It can no longer talk with Marcel until it is let in again.", bundle: .module)
         }
     }

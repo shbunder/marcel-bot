@@ -156,6 +156,9 @@ make install-iphone-app EDITION=test
 It builds the edition's app from the branch you are on and installs it. Run it again to update: the app is replaced,
 its sign-in and conversation stay.
 
+- **Which iPhone.** With one iPhone in reach, that one. With more than one, as in a family, it installs on none,
+  lists their names, and you say which: `make install-iphone-app EDITION=test IPHONE="<its name>"`. A named iPhone
+  that cannot be reached stops the command; it never goes to another one instead.
 - **The iPhone.** By cable, or over the home network once it has been connected by cable and trusted. Keep it
   unlocked until the command is done. When there is no iPhone, it cannot be reached, it is locked, or Developer Mode
   is off (Settings, Privacy & Security, Developer Mode), the command stops and says what to do.
@@ -166,6 +169,9 @@ its sign-in and conversation stay.
 - **The real Marcel asks first** when you are on another branch than `main`. With nobody to answer, it installs
   nothing.
 - **The first start.** iOS may ask you to trust the developer: Settings, General, VPN & Device Management.
+- **A server on this Mac.** When the edition's `MARCEL_SERVER_ADDRESS` is this Mac itself (`127.0.0.1`), the phone
+  cannot reach it, and the command says so at the end. Sign in on the phone with a pairing link or an address it
+  can reach.
 
 The command was tried with stand-ins for the iPhone, Apple and Xcode (`scripts/test_iphone.py`), and the app builds
 for an iPhone. It has not been run against a real iPhone from this repository yet.

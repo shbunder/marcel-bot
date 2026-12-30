@@ -30,6 +30,10 @@ Signed in, "This Mac" shows the server and has "Sign this Mac out". **Devices** 
 signs another one out, and lets a new one in: type the new device's code, read which device asks and its code under
 "Is this you?", and say yes or no. A Mac has no camera for this; the code is typed.
 
+Signing another device out by pressing "Sign out" in the Mac's own window has not been tried in the real app: a
+terminal cannot press that button. The same screen was tried on the iPhone, and what it then asks the server is
+tested.
+
 When the server no longer knows this Mac, because it was signed out on another device, the Mac removes its sign-in
 and asks to sign in again.
 
@@ -49,6 +53,10 @@ In one file in the app's own folder: `~/Library/Containers/<the app's id>/Data/L
 - It is written whole or not at all, and it is never written to a log, an error or a picture.
 
 On the iPhone the sign-in is in the Keychain, as before.
+
+**The conversation is kept there too.** So that it can be read without the server, the app keeps a copy of the
+conversation in the same folder (`…/Application Support/Conversation/conversation.json`). Only your user may read it
+and its folder, and it is left out of backups. It goes when this Mac is signed out.
 
 **What does not work yet.** "Your Marcel" (look and name, behaviour, connections) is not behind the avatar on a Mac,
 and the side chats have no place in the window. The strip has no button for a new project and none for settings,

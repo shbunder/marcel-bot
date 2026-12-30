@@ -85,6 +85,7 @@ struct ThisMacPage: View {
                 .foregroundStyle(WindowLook.text(scheme))
                 .accessibilityAddTraits(.isHeader)
             EntryField(label: String(localized: "Pairing link", bundle: .module), text: $link,
+                       example: "https://…/pair#…", // not shown: the shape of a link
                        help: String(localized: "From the person who runs Marcel at home. It works once.",
                                     bundle: .module), isLink: true)
             if let linkProblem { WarningBox(text: linkProblem) }

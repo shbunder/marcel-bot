@@ -146,6 +146,9 @@ public struct BackendSignInService: SignInService {
             (data, response) = try await session.data(for: request)
         } catch let error as URLError where error.code != .cancelled {
             throw SignInError.unreachable
+        } catch is URLError {
+            // Stopped by the member while it was on its way: said as every other stop, never as an error to show.
+            throw CancellationError()
         }
         if HomeServer.outOfReach(response) { throw SignInError.unreachable }
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
@@ -181,17 +184,25 @@ public struct NewDeviceSignIn: Sendable {
     /// Waits for the yes, then keeps the sign-in as a pairing does. Ends with `SignInError.notLetIn` after a no, and
     /// with `.tooLate` once the code is too old, also when the server never says so. While the server is out of reach
     /// it keeps asking: the member may be walking to the other device.
+    ///
+    /// Stopping (the task is cancelled) takes hold between two questions, never in the middle of one. The server gives
+    /// the sign-in once: a question cut off half-way could lose it, and leave a device signed in that nobody can
+    /// use. So a question that is on its way is heard out, and a yes it brings is kept: the member gave it.
     public func wait(for code: SignInCode, at server: URL) async throws -> PairedBackend {
         let until = clock().addingTimeInterval(code.lasts)
         var interval = code.interval
         while true {
             try await pause(.seconds(interval))
+            try Task.checkCancellation()
             guard clock() < until else { throw SignInError.tooLate }
+            let service = service
+            // A task of its own: it does not stop when this one is told to.
+            let heard = await Task { try await service.collect(code, at: server) }.result
             let answer: SignInWait
-            do {
-                answer = try await service.collect(code, at: server)
-            } catch SignInError.unreachable {
-                continue
+            switch heard {
+            case .success(let said): answer = said
+            case .failure(SignInError.unreachable): continue
+            case .failure(let error): throw error
             }
             switch answer {
             case .pending: continue

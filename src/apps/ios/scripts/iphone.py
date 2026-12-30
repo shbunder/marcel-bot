@@ -8,7 +8,8 @@
     4. checks that what was built is that edition's app and nothing else, and installs it. Installing again updates
        it; the sign-in stays.
 
-    python3 iphone.py <edition>
+    python3 iphone.py <edition>          IPHONE="<its name>" in the environment says which iPhone, when more
+                                         than one is in reach
 
 It only ever installs the app of the edition it was asked for: a build with another identity is refused before it
 reaches the phone, so the two Marcels never touch each other. See src/apps/ios/README.md, "On an iPhone".
@@ -24,6 +25,7 @@ import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 IOS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(IOS.parent / 'scripts'))
@@ -58,6 +60,17 @@ CANNOT_REACH = (
 DEVELOPER_MODE = (
     'Developer Mode is off on {name}, so it takes no app from this Mac. On the iPhone: Settings, Privacy & Security, '
     'Developer Mode, turn it on, restart the iPhone and confirm with "Turn On" after it starts. ' + AGAIN
+)
+SEVERAL = (
+    'More than one iPhone is in reach of this Mac: {names}. Nothing was installed. Say which one: '
+    'make install-iphone-app IPHONE="{first}"'
+)
+NO_SUCH_IPHONE = (
+    'This Mac knows no iPhone called "{named}". It knows: {names}. Nothing was installed. Give the name as it is '
+    'written there.'
+)
+SAME_NAME = (
+    'More than one iPhone is called "{named}". Nothing was installed. Give its id instead: {ids}.'
 )
 LOCKED = 'Your iPhone is locked. Unlock it and keep it unlocked until the command is done. ' + AGAIN
 NOT_SIGNED_IN = (
@@ -99,16 +112,37 @@ def iphones(devices_json: dict) -> list[IPhone]:
     return found
 
 
-def choose(found: list[IPhone]) -> IPhone:
-    """The iPhone to install on: the one that can be reached and takes apps, or the reason none can."""
+def named_one(found: list[IPhone], named: str) -> IPhone:
+    """The iPhone the person named, by its name or its id. Never another one in its place."""
+    mine = [phone for phone in found if named in (phone.name, phone.id)]
+    if not mine:
+        raise Stop(NO_SUCH_IPHONE.format(named=named, names=', '.join(phone.name for phone in found)))
+    if len(mine) > 1:
+        raise Stop(SAME_NAME.format(named=named, ids=', '.join(phone.id for phone in mine)))
+    return mine[0]
+
+
+def choose(found: list[IPhone], named: str = '') -> IPhone:
+    """The iPhone to install on, or the reason there is none. In a family more than one iPhone can be in reach of one
+    Mac: the app goes to the one the person named, and without a name only when exactly one is ready. It never
+    lands on a phone by being the first in a list."""
     if not found:
         raise Stop(NO_IPHONE)
+    if named:
+        phone = named_one(found, named)
+        if not phone.reachable:
+            raise Stop(CANNOT_REACH.format(name=phone.name))
+        if not phone.developer_mode:
+            raise Stop(DEVELOPER_MODE.format(name=phone.name))
+        return phone
     reachable = [phone for phone in found if phone.reachable]
     if not reachable:
         raise Stop(CANNOT_REACH.format(name=found[0].name))
     ready = [phone for phone in reachable if phone.developer_mode]
     if not ready:
         raise Stop(DEVELOPER_MODE.format(name=reachable[0].name))
+    if len(ready) > 1:
+        raise Stop(SEVERAL.format(names=', '.join(phone.name for phone in ready), first=ready[0].name))
     return ready[0]
 
 
@@ -125,19 +159,21 @@ def listed(runner: Run) -> list[IPhone]:
         return iphones(json.loads(out.read_text()))
 
 
-def find_iphone(runner: Run = run) -> IPhone:
+def find_iphone(runner: Run = run, named: str = '') -> IPhone:
     """The iPhone to install on. Over Wi-Fi devicectl lists a paired iPhone as disconnected until something asks for
-    it, so each one that is not connected is asked for its details first, which brings its connection up."""
+    it, so each one that is not connected is asked for its details first, which brings its connection up. With a
+    name, only that one is asked."""
     found = listed(runner)
-    if found and not any(phone.reachable for phone in found):
+    asleep = [phone for phone in found if not phone.reachable and named in ('', phone.name, phone.id)]
+    if asleep and not any(phone.reachable for phone in found if named in ('', phone.name, phone.id)):
         woken = [
             runner(['xcrun', 'devicectl', 'device', 'info', 'details', '--device', phone.id, '--quiet', '--timeout',
                     str(WAKE_SECONDS)]).returncode == 0
-            for phone in found
+            for phone in asleep
         ]
         if any(woken):
             found = listed(runner)
-    return choose(found)
+    return choose(found, named)
 
 
 def identities(app: Path) -> list[str]:
@@ -222,8 +258,20 @@ def install(phone: IPhone, app: Path, own_id: str, runner: Run = run) -> None:
         raise Stop(install_failure(result.stdout + result.stderr))
 
 
+THIS_MAC = ('127.0.0.1', 'localhost', '::1')
+
+
+def cannot_reach_its_server(settings: dict[str, str]) -> str | None:
+    """One line for an edition whose server is this Mac itself: a phone cannot reach that address."""
+    address = settings.get('MARCEL_SERVER_ADDRESS', '')
+    if urlparse(address).hostname not in THIS_MAC:
+        return None
+    return (f'This edition looks for its server at {address}, which is this Mac itself: the iPhone cannot reach '
+            'that. On the phone, sign in with a pairing link or an address of a server it can reach.')
+
+
 def main(argv: Sequence[str], runner: Run = run, ask: Callable[[str], str] | None = None,
-         say: Callable[[str], None] = print) -> int:
+         say: Callable[[str], None] = print, named: str = '') -> int:
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
@@ -232,7 +280,7 @@ def main(argv: Sequence[str], runner: Run = run, ask: Callable[[str], str] | Non
         settings = editions.read(edition)
         own_id, name = editions.names(settings)['MARCEL_BUNDLE_ID'], settings['MARCEL_APP_NAME']
         may_install(edition, branch(runner), ask)
-        phone = find_iphone(runner)
+        phone = find_iphone(runner, named)
         say(f'iPhone: {phone.name}')
         say(f'Building {name} from the branch you are on. The first time takes a few minutes.')
         install(phone, build(edition, runner=runner), own_id, runner)
@@ -240,8 +288,13 @@ def main(argv: Sequence[str], runner: Run = run, ask: Callable[[str], str] | Non
         print(stop, file=sys.stderr)
         return 1
     say(f'{name} is on {phone.name}.')
+    note = cannot_reach_its_server(settings)
+    if note:
+        say(note)
     return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1:], ask=input if sys.stdin.isatty() else None))
+    import os
+
+    sys.exit(main(sys.argv[1:], ask=input if sys.stdin.isatty() else None, named=os.environ.get('IPHONE', '').strip()))
