@@ -29,7 +29,7 @@ public enum Secrets {
 
     /// The two folders in a home's Library that hold the member's own documents: iCloud Drive, and the cloud drives
     /// of others such as Dropbox, Google Drive and OneDrive.
-    static let cloudDocuments: Set<String> = ["mobile documents", "cloudstorage"]
+    static let cloudDocuments: Set<String> = ["mobile documents", "cloudstorage"] // not shown: names of folders
 
     /// Whether a path leads to one of the usual places for keys, or through one: by any of its parts, by
     /// `.git/config`, or because it is inside a `Library` folder directly in somebody's home, where apps keep their
