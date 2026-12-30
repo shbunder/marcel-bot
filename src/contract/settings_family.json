@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "text": "{\n  \"accounts\": {\n    \"home\": {\n      // has its key: yes\n\n      // Which AI company the account \"home\" is with\n      \"provider\": \"anthropic\",\n\n      // The model of \"home\" for quick work, which nobody reads as it is\n      \"quick\": \"claude-haiku-5-5\",\n\n      // The model of \"home\" for normal work: Marcel, the sidekicks and jobs\n      \"normal\": \"claude-sonnet-5-6\",\n\n      // The model of \"home\" for deep work, for who may ask for the best\n      \"deep\": \"claude-opus-5-6\",\n\n      // Whether \"home\" costs nothing, so that what it answers counts in nobody's limit\n      \"free\": false\n    }\n  },\n\n  \"people\": {\n    \"ann\": {\n      // Which AI account Ann uses\n      \"account\": \"home\",\n\n      // Which levels Ann may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\", \"deep\"],\n\n      // How many dollars Ann may spend in a day; null is no limit\n      \"dollars_a_day\": null,\n\n      // Whether Marcel may search the web and read pages for Ann\n      \"web\": true\n    },\n\n    \"ben\": {\n      // Which AI account Ben uses\n      \"account\": \"home\",\n\n      // Which levels Ben may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\"],\n\n      // How many dollars Ben may spend in a day; null is no limit\n      \"dollars_a_day\": 2,\n\n      // Whether Marcel may search the web and read pages for Ben\n      \"web\": true\n    }\n  }\n}\n",
+  "text": "{\n  \"accounts\": {\n    \"home\": {\n      // has its key: yes\n\n      // Which AI company the account \"home\" is with\n      \"provider\": \"anthropic\",\n\n      // The model of \"home\" for quick work, which nobody reads as it is\n      \"quick\": \"claude-haiku-5-5\",\n\n      // The model of \"home\" for normal work: Marcel, the sidekicks and jobs\n      \"normal\": \"claude-sonnet-5-6\",\n\n      // The model of \"home\" for deep work, for who may ask for the best\n      \"deep\": \"claude-opus-5-6\",\n\n      // Whether \"home\" costs nothing, so that what it answers counts in nobody's limit\n      \"free\": false\n    }\n  },\n\n  \"people\": {\n    \"ann\": {\n      // Which AI account Ann uses\n      \"account\": \"home\",\n\n      // Which levels Ann may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\", \"deep\"],\n\n      // How many dollars Ann may spend in a day; empty (null) is no limit\n      \"dollars_a_day\": null,\n\n      // Whether Marcel may search the web and read pages for Ann\n      \"web\": true\n    },\n\n    \"ben\": {\n      // Which AI account Ben uses\n      \"account\": \"home\",\n\n      // Which levels Ben may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\"],\n\n      // How many dollars Ben may spend in a day; empty (null) is no limit\n      \"dollars_a_day\": 2,\n\n      // Whether Marcel may search the web and read pages for Ben\n      \"web\": true\n    }\n  }\n}\n",
   "settings": [
     {
       "key": "accounts.home.provider",
@@ -129,7 +129,7 @@
     },
     {
       "key": "people.ann.dollars_a_day",
-      "says": "How many dollars Ann may spend in a day; null is no limit",
+      "says": "How many dollars Ann may spend in a day; empty (null) is no limit",
       "value": null,
       "normal": null,
       "changed": false,
@@ -194,7 +194,7 @@
     },
     {
       "key": "people.ben.dollars_a_day",
-      "says": "How many dollars Ben may spend in a day; null is no limit",
+      "says": "How many dollars Ben may spend in a day; empty (null) is no limit",
       "value": 2,
       "normal": null,
       "changed": true,

@@ -64,8 +64,8 @@ _SAYS_OF_A_MEMBER = {
         'Which levels {name} may use: quick, normal, deep', 'Welke niveaus {name} mag gebruiken: quick, normal, deep'
     ),
     'dollars_a_day': Said(
-        'How many dollars {name} may spend in a day; null is no limit',
-        'Hoeveel dollar {name} per dag mag uitgeven; null is geen limiet',
+        'How many dollars {name} may spend in a day; empty (null) is no limit',
+        'Hoeveel dollar {name} per dag mag uitgeven; leeg (null) is geen limiet',
     ),
     'web': Said(
         'Whether Marcel may search the web and read pages for {name}',

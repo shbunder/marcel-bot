@@ -8,7 +8,7 @@ from tests.support.contract import example
 
 MINE = [
     ('look', 'Light, dark, or the same as your device', 'dark'),
-    ('language', 'The language Marcel writes in: en, nl, or the same as your device', 'device'),
+    ('language', 'The language Marcel writes in: English (en), Dutch (nl), or the same as your device', 'device'),
     ('quiet_hours', 'No sound between these times, or off', '22:00-07:00'),
     ('marcel.name', 'What your assistant is called', 'Marcel'),
     ('marcel.tone', 'How your assistant talks to you: plain, warm or playful', 'warm'),
