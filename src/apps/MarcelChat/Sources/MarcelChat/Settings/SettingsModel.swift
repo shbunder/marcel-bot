@@ -526,7 +526,22 @@ public final class SettingsModel {
     /// The groups of a file as a page shows them, in the server's own order: a parent looks for a person or an
     /// account first, so those stay where the file has them. `all`: also what was not changed and has no risk.
     public func groups(_ name: String, all: Bool) -> [Group] {
-        Self.groups(of: (read[name]?.settings ?? []).filter { all || $0.changed || !$0.risks.isEmpty })
+        Self.groups(of: (read[name]?.settings ?? []).filter { all || inSight($0, in: name) })
+    }
+
+    /// How many settings of a file a page does not show by itself: "And 4 more".
+    public func behind(_ name: String) -> Int {
+        (read[name]?.settings ?? []).filter { !inSight($0, in: name) }.count
+    }
+
+    /// What a page shows without being asked. What was changed, always. In the family's file, what most parents
+    /// change: who may spend what, and the web on or off; its accounts and the rest are one tap further, on the same
+    /// page. In any other file, what a wrong value can do harm with.
+    private func inSight(_ setting: Setting, in name: String) -> Bool {
+        if setting.changed { return true }
+        guard name == Self.family else { return !setting.risks.isEmpty }
+        return setting.key.hasPrefix("people.") // not shown: a key of the contract
+            && (setting.key.hasSuffix(".dollars_a_day") || setting.key.hasSuffix(".web")) // not shown: keys
     }
 
     /// Who uses an account now, by the family's file: their names where the server gives them, and how many.
@@ -545,6 +560,9 @@ public final class SettingsModel {
 
     /// Why the last account was not made or not taken away, in the server's words where it said any.
     public private(set) var accountProblem: String?
+
+    /// A form that opens anew has nothing to say about an earlier try.
+    public func forgetAccountProblem() { accountProblem = nil }
 
     /// Whether this can be the name of an account: 1 to 20 small letters or digits, starting with a letter.
     public static func isAccountName(_ name: String) -> Bool {

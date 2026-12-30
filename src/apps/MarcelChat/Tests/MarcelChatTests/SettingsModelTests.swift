@@ -1164,11 +1164,12 @@ final class SettingsModelTests: XCTestCase {
             ["people.ben.account"],
         ])
         XCTAssertEqual(groups.map(\.account), ["home", nil, nil])
-        // A page by itself shows what was changed and what has a risk, in the server's order: the key that is there
-        // is neither, so it is behind "And 1 more".
-        XCTAssertEqual(model.groups("family", all: false).map { $0.settings.map(\.key) }, [
-            ["accounts.home.provider"], ["people.ann.account", "people.ann.web"], ["people.ben.account"],
-        ])
+        // The family's page shows first what most parents change: who may spend what, and the web on or off. The
+        // rest, the accounts among it, is one tap further: "And 4 more".
+        XCTAssertEqual(model.groups("family", all: false).map { $0.settings.map(\.key) }, [["people.ann.web"]])
+        XCTAssertEqual(model.behind("family"), 4)
+        await model.open("mine")
+        XCTAssertEqual(model.behind("mine"), 2, "elsewhere: what was not changed and has no risk")
         XCTAssertEqual(SettingsModel.groups(of: mine.settings).count, 1, "a file without groups is one group")
         XCTAssertNil(SettingsModel.groups(of: mine.settings).first?.title)
     }
@@ -1198,6 +1199,23 @@ final class SettingsModelTests: XCTestCase {
 
         XCTAssertEqual(model.groups("family", all: true).map(\.title), ["home", nil, nil])
         XCTAssertEqual(model.users(of: "home"), SettingsModel.Users(names: [], count: 2))
+    }
+
+    /// What was changed is in sight on the family's page too, wherever it stands in the file.
+    func testOnTheFamilysPageWhatWasChangedIsInSightBesideWhatMostParentsChange() async {
+        var changed = home
+        changed.settings.append(Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day",
+                                        value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]))
+        changed.settings[0].value = .text("openai")
+        changed.settings[0].changed = true
+        client.files_ = ["mine", "family"]
+        client.put(changed)
+        await model.reload()
+        await model.open("family")
+
+        XCTAssertEqual(model.groups("family", all: false).map { $0.settings.map(\.key) },
+                       [["accounts.home.provider"], ["people.ann.web"], ["people.ben.dollars_a_day"]])
+        XCTAssertEqual(model.behind("family"), 3)
     }
 
     /// An account is made with its name, its provider and, when given, the models behind its levels, in one request.

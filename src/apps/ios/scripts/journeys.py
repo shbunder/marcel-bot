@@ -2274,9 +2274,9 @@ def family_settings(t: Tester) -> None:
     t.tap("Settings")
     # The stand-in's member runs this Marcel: the server names the family's file for them.
     t.tap("The family's settings")
-    t.see("Which AI company the account \"home\" is with")
-    # Taking the web away from a member: the switch, with what a wrong value can do beside it. It is further down
-    # the page, under the account.
+    # First what most parents change: who may spend what, and the web. The accounts are not in sight yet.
+    t.not_see("Which AI company the account \"home\" is with")
+    # Taking the web away from a member: the switch, with what a wrong value can do beside it.
     t.scroll_down_to(WEB_SAYS)
     t.see("A wrong value here can show something of a member to somebody else.")
     t.not_see("Back to normal: “Yes”")
@@ -2284,9 +2284,14 @@ def family_settings(t: Tester) -> None:
     t.scroll_down_to("Back to normal: “Yes”")
     t.tap("Back to normal: “Yes”")
     t.gone("Back to normal: “Yes”")
-    # A new account, with the company's usual models, and away again after one question.
+    # One tap further, on the same page: the accounts, each under its name.
+    t.scroll_down_to("And ")
+    t.tap_first("And ")
+    t.scroll_down_to("Which AI company the account \"home\" is with")
+    # A new account is a page of its own, and it is taken away again after one question.
     t.scroll_down_to("Add an account…")
     t.tap("Add an account…")
+    t.see("A new account")
     t.scroll_down_to("Name of the account")
     t.tap("Name of the account")
     t.type("work")
@@ -2547,11 +2552,12 @@ JOURNEYS = [
     Journey(
         "family-settings", "The family's settings: a member's web switched, an AI account made and taken away",
         "Paired, in the conversation, as the member who runs this Marcel",
-        'Avatar, Settings, "The family\'s settings"; the switch of the web for Tess, "Back to normal"; "Add an '
-        'account…", name work, openai, "Add the account"; anthropic, "Add the account"; "Take “work” away…", '
+        'Avatar, Settings, "The family\'s settings"; the switch of the web for Tess, "Back to normal"; "And … more"; '
+        '"Add an account…", name work, openai, "Add the account"; anthropic, "Add the account"; "Take “work” away…", '
         '"Take it away"',
-        'The account "home" under the server\'s own lines; the risk line beside the web\'s switch, and "Back to '
-        'normal: “Yes”" after the tap; the server\'s own sentence for the models it needs; then the account "work" '
+        'First the web\'s switch with its risk line, and no account in sight; "Back to '
+        'normal: “Yes”" after the tap; after "And … more" the account "home" under the server\'s own lines; a new '
+        'account on a page of its own, with the server\'s own sentence for the models it needs; then the account "work" '
         'with its own "Take “work” away…"; one question that says '
         '"No member uses this account now."; then "work" is gone and "home" is still there', family_settings,
     ),

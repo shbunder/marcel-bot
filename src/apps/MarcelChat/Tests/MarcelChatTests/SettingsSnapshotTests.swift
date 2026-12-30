@@ -118,12 +118,18 @@ final class SettingsSnapshotTests: XCTestCase {
         return model
     }
 
-    /// For the owner and parents: each AI account under its name, then each member's settings together, in the
-    /// server's order; an account can be taken away, and a new one made.
+    /// For the owner and parents. First what most parents change: who may spend what, and the web on or off. One tap
+    /// further, on the same page: each AI account under its name, to take away, and the way to a new one.
     func testTheFamilysSettings() async {
         let model = await parent()
-        Snapshot.assert(Screen { SettingsOfAProjectContent(file: SettingsModel.family, model: model, back: {}) },
+        Snapshot.assert(Screen { SettingsOfAProjectContent(file: SettingsModel.family, model: model, back: {}) {} },
                         named: "SettingsFamily", variants: [.light, .dark], padding: 0)
+        Snapshot.assert(Screen {
+            SettingsOfAProjectContent(file: SettingsModel.family, model: model, showsAll: true, back: {}) {}
+        }, named: "SettingsFamilyAll", variants: [.light], padding: 0)
+        XCTAssertEqual(model.groups(SettingsModel.family, all: false).flatMap(\.settings).map(\.key), [
+            "people.ann.dollars_a_day", "people.ann.web", "people.ben.levels", "people.ben.dollars_a_day", "people.ben.web",
+        ], "what most parents change, and what was changed")
         // A parent has a row for it under their own settings; another member has none.
         Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, back: {}) },
                         named: "SettingsListOfAParent", variants: [.light], padding: 0)
@@ -131,10 +137,12 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertFalse(member.files.contains(SettingsModel.family))
     }
 
+    /// A new account is a page of its own, one step down.
     func testANewAccount() async {
         let model = await parent()
-        Snapshot.assert(Screen { FamilySettingsContent(model: model, adding: true) }, named: "SettingsFamilyNewAccount",
+        Snapshot.assert(Screen { NewAccountContent(model: model, back: {}, done: {}) }, named: "SettingsFamilyNewAccount",
                         variants: [.light, .dark], padding: 0)
+        XCTAssertEqual(YourMarcelScreen.place(of: .settings), .settings)
     }
 
     /// The question before an account is taken away names who uses it now: by name where the server gives names,

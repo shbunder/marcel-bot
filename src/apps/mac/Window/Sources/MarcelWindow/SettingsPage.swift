@@ -55,6 +55,8 @@ struct ListOrFile: View {
     var name: String
     var settings: SettingsModel
     @Binding var asAFile: Bool
+    /// The form for a new account of the family, one step down: a sheet over the page.
+    @State private var addingAccount = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -66,8 +68,16 @@ struct ListOrFile: View {
             if asAFile {
                 SettingsTextContent(name: name, settings: settings)
             } else {
-                SettingsListOf(name: name, model: settings)
+                SettingsListOf(name: name, model: settings) { addingAccount = true }
             }
+        }
+        .sheet(isPresented: $addingAccount) {
+            ScrollView {
+                NewAccountContent(model: settings, back: { addingAccount = false }, done: { addingAccount = false })
+                    .padding(28)
+            }
+            .frame(width: 460, height: 620)
+            .background(WindowLook.sheet(scheme))
         }
     }
 

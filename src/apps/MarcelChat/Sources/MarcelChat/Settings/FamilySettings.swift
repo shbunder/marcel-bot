@@ -31,25 +31,27 @@ public enum FamilyWords {
     ]
 }
 
-/// The family's settings, for the owner and parents: each AI account under its name, then each member's settings
-/// together, in the server's own order. An account is made and taken away here.
+/// The family's settings, for the owner and parents, in the server's own order. First what most parents change: who
+/// may spend what, and the web on or off. "And … more" shows the rest on the same page: each AI account under its
+/// name, with taking it away and making a new one, which is one step down.
 public struct FamilySettingsContent: View {
     var model: SettingsModel
+    /// Opens the form for a new account, one step down. Nil: no such button.
+    var addAccount: (() -> Void)?
     @State private var showsAll: Bool
-    @State private var adding: Bool
     @State private var takingAway: String?
     @Environment(\.colorScheme) private var scheme
 
     private let file = SettingsModel.family
 
-    public init(model: SettingsModel, showsAll: Bool = false, adding: Bool = false) {
+    public init(model: SettingsModel, showsAll: Bool = false, addAccount: (() -> Void)? = nil) {
         self.model = model
+        self.addAccount = addAccount
         _showsAll = State(initialValue: showsAll)
-        _adding = State(initialValue: adding)
     }
 
     public var body: some View {
-        let more = model.foundBySearchOnly(file).count
+        let more = model.behind(file)
         VStack(alignment: .leading, spacing: 24) {
             if let problem = model.problem(of: file) { WarningBox(text: problem) }
             ForEach(Array(model.mistakes(in: file).enumerated()), id: \.offset) { _, mistake in
@@ -64,7 +66,7 @@ public struct FamilySettingsContent: View {
                             .accessibilityAddTraits(.isHeader)
                     }
                     ForEach(group.settings) { SettingView(setting: $0, file: file, model: model) }
-                    if let account = group.account {
+                    if showsAll, let account = group.account {
                         small(String(localized: "Take “\(account)” away…", bundle: .module)) { takingAway = account }
                     }
                 }
@@ -78,12 +80,10 @@ public struct FamilySettingsContent: View {
                     .frame(minHeight: 32)
                     .contentShape(Rectangle())
             }
-            // Why an account was not taken away stands here; why one was not made, in its form, above its button.
-            if let problem = model.accountProblem, !adding { WarningBox(text: problem) }
-            if adding {
-                NewAccountForm(model: model) { adding = false }
-            } else {
-                small(String(localized: "Add an account…", bundle: .module)) { adding = true }
+            // With the accounts: why one was not taken away, and the way to a new one.
+            if showsAll {
+                if let problem = model.accountProblem { WarningBox(text: problem) }
+                if let addAccount { small(String(localized: "Add an account…", bundle: .module), action: addAccount) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,7 +111,28 @@ public struct FamilySettingsContent: View {
     }
 }
 
-/// A new AI account: its name, its provider, and the model behind each level for who wants to give one.
+/// A new AI account, on a page of its own, one step down from the family's settings: its name, its company, and the
+/// model behind each level for who wants to give one.
+public struct NewAccountContent: View {
+    var model: SettingsModel
+    var back: (() -> Void)?
+    /// The account was made.
+    var done: () -> Void
+
+    public init(model: SettingsModel, back: (() -> Void)? = nil, done: @escaping () -> Void) {
+        self.model = model
+        self.back = back
+        self.done = done
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            ScreenHeader(title: String(localized: "A new account", bundle: .module), back: back)
+            NewAccountForm(model: model, done: done)
+        }
+    }
+}
+
 struct NewAccountForm: View {
     var model: SettingsModel
     var done: () -> Void
@@ -131,10 +152,6 @@ struct NewAccountForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("A new account", bundle: .module)
-                .font(.headline)
-                .foregroundStyle(Neutral.text(scheme).color)
-                .accessibilityAddTraits(.isHeader)
             EntryField(label: String(localized: "Name of the account", bundle: .module), text: $name,
                        help: String(localized: "1 to 20 small letters or digits, starting with a letter.", bundle: .module))
             VStack(alignment: .leading, spacing: 6) {
@@ -159,14 +176,9 @@ struct NewAccountForm: View {
                     isAdding = false
                 }
             }
-            Button(String(localized: "Not now", bundle: .module), action: done)
-                .buttonStyle(.plain)
-                .font(.subheadline)
-                .foregroundStyle(Neutral.quiet(scheme).color)
-                .frame(minHeight: 32)
         }
-        .padding(16)
-        .background(ConnectionColors.surface(scheme).color.opacity(0.5), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        // A page of its own starts clean: nothing of an account that was not made or not taken away before.
+        .onAppear { model.forgetAccountProblem() }
     }
 }
 
@@ -210,16 +222,19 @@ public struct SettingsListOf: View {
     var name: String
     var model: SettingsModel
     var showsAll: Bool
+    /// Opens the form for a new account of the family, one step down.
+    var addAccount: (() -> Void)?
 
-    public init(name: String, model: SettingsModel, showsAll: Bool = false) {
+    public init(name: String, model: SettingsModel, showsAll: Bool = false, addAccount: (() -> Void)? = nil) {
         self.name = name
         self.model = model
         self.showsAll = showsAll
+        self.addAccount = addAccount
     }
 
     public var body: some View {
         if name == SettingsModel.family {
-            FamilySettingsContent(model: model, showsAll: showsAll)
+            FamilySettingsContent(model: model, showsAll: showsAll, addAccount: addAccount)
         } else {
             SettingsFileContent(name: name, model: model, showsAll: showsAll)
         }

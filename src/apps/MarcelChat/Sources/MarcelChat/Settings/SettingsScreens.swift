@@ -307,13 +307,19 @@ public struct SettingsOfAProjectContent: View {
     var file: String
     var model: SettingsModel
     var projects: [Project]
+    var showsAll: Bool
     var back: (() -> Void)?
+    /// Opens the form for a new account of the family, one step down.
+    var addAccount: (() -> Void)?
 
-    public init(file: String, model: SettingsModel, projects: [Project] = [], back: (() -> Void)? = nil) {
+    public init(file: String, model: SettingsModel, projects: [Project] = [], showsAll: Bool = false,
+                back: (() -> Void)? = nil, addAccount: (() -> Void)? = nil) {
         self.file = file
         self.model = model
         self.projects = projects
+        self.showsAll = showsAll
         self.back = back
+        self.addAccount = addAccount
     }
 
     public var body: some View {
@@ -323,7 +329,7 @@ public struct SettingsOfAProjectContent: View {
             ScreenHeader(title: isFamily ? SettingsListContent.familysTitle
                              : project?.name ?? String(localized: "Settings", bundle: .module),
                          subtitle: isFamily ? nil : String(localized: "Settings", bundle: .module), back: back)
-            SettingsListOf(name: file, model: model)
+            SettingsListOf(name: file, model: model, showsAll: showsAll, addAccount: addAccount)
         }
     }
 }
