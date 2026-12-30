@@ -47,6 +47,16 @@
         }
       }
     },
+    "%@ is let in.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is toegelaten."
+          }
+        }
+      }
+    },
     "%@ is not set up for your family yet. The owner does that once, for everyone. After that you can switch it on here.": {
       "localizations": {
         "nl": {
@@ -95,6 +105,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ stopt met %@, en je inloggegevens worden gewist bij de Marcel van je gezin."
+          }
+        }
+      }
+    },
+    "%@ wants to sign in as you, with this code:": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wil zich aanmelden als jou, met deze code:"
+          }
+        }
+      }
+    },
+    "%@ was not let in.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is niet toegelaten."
           }
         }
       }
@@ -165,6 +195,26 @@
         }
       }
     },
+    "A device chooses its own name. Check that the code here is the code on its screen.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een apparaat kiest zelf zijn naam. Kijk na dat de code hier dezelfde is als op zijn scherm."
+          }
+        }
+      }
+    },
+    "A device where you are signed in lets this one in.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een apparaat waarop je bent aangemeld laat dit apparaat toe."
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "nl": {
@@ -201,6 +251,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vraag het %@ zonder eerst de app te openen."
+          }
+        }
+      }
+    },
+    "Ask for a new code": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vraag een nieuwe code"
           }
         }
       }
@@ -465,6 +525,16 @@
         }
       }
     },
+    "Devices": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparaten"
+          }
+        }
+      }
+    },
     "Disconnect": {
       "localizations": {
         "nl": {
@@ -511,6 +581,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Later doen"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klaar"
           }
         }
       }
@@ -658,6 +738,26 @@
         }
       }
     },
+    "Is this you?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ben jij dit?"
+          }
+        }
+      }
+    },
+    "It can no longer talk with Marcel until it is let in again.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het kan niet meer met Marcel praten tot het opnieuw wordt toegelaten."
+          }
+        }
+      }
+    },
     "It will rain from three, so maybe take an umbrella for the way home.": {
       "localizations": {
         "nl": {
@@ -704,6 +804,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Veilig bewaard"
+          }
+        }
+      }
+    },
+    "Last seen %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatst gezien %@"
+          }
+        }
+      }
+    },
+    "Let a new device in": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een nieuw apparaat toelaten"
+          }
+        }
+      }
+    },
+    "Let this device in": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laat dit apparaat toe"
           }
         }
       }
@@ -974,6 +1104,16 @@
         }
       }
     },
+    "On a device where you are signed in, open Devices, choose “Let a new device in”, and scan this code or type it.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Apparaten op een apparaat waarop je bent aangemeld, kies ‘Een nieuw apparaat toelaten’ en scan deze code of typ ze over."
+          }
+        }
+      }
+    },
     "Once, for the whole family": {
       "localizations": {
         "nl": {
@@ -990,6 +1130,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alleen %@ gebruikt je inloggegevens."
+          }
+        }
+      }
+    },
+    "Only say yes to a device in front of you.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeg alleen ja voor een apparaat dat voor je ligt."
           }
         }
       }
@@ -1200,6 +1350,16 @@
         }
       }
     },
+    "Scan the code": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan de code"
+          }
+        }
+      }
+    },
     "Search for Marcel, choose “Ask your Marcel”, then tap Add Widget.": {
       "localizations": {
         "nl": {
@@ -1236,6 +1396,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Naar het gesprek gestuurd"
+          }
+        }
+      }
+    },
+    "Server address": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres van de server"
           }
         }
       }
@@ -1290,6 +1460,16 @@
         }
       }
     },
+    "Show the code": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon de code"
+          }
+        }
+      }
+    },
     "Shows the reason": {
       "localizations": {
         "nl": {
@@ -1316,6 +1496,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zijgesprekken"
+          }
+        }
+      }
+    },
+    "Sign %@ out": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meld %@ af"
+          }
+        }
+      }
+    },
+    "Sign %@ out?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ afmelden?"
           }
         }
       }
@@ -1356,6 +1556,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opnieuw inloggen bij %@"
+          }
+        }
+      }
+    },
+    "Sign in with another device": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aanmelden met een ander apparaat"
+          }
+        }
+      }
+    },
+    "Sign out": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afmelden"
           }
         }
       }
@@ -1582,6 +1802,36 @@
         }
       }
     },
+    "The code on the new device": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De code op het nieuwe apparaat"
+          }
+        }
+      }
+    },
+    "The code to scan": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De code om te scannen"
+          }
+        }
+      }
+    },
+    "The new device shows a code. Scan it, or type it here.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het nieuwe apparaat toont een code. Scan ze, of typ ze hier."
+          }
+        }
+      }
+    },
     "The owner sets it up for the family first": {
       "localizations": {
         "nl": {
@@ -1598,6 +1848,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Je hoeft niets in te vullen."
+          }
+        }
+      }
+    },
+    "This device": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit apparaat"
           }
         }
       }
@@ -1708,6 +1968,16 @@
         }
       }
     },
+    "Waiting for your yes…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wachten op je ja…"
+          }
+        }
+      }
+    },
     "Warm": {
       "localizations": {
         "nl": {
@@ -1768,12 +2038,32 @@
         }
       }
     },
+    "Where Marcel runs at home.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waar Marcel thuis draait."
+          }
+        }
+      }
+    },
     "Where do I get the %@?": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Waar vind ik ‘%@’?"
+          }
+        }
+      }
+    },
+    "Where you are signed in.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waar je bent aangemeld."
           }
         }
       }
@@ -1814,6 +2104,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ja"
+          }
+        }
+      }
+    },
+    "Yes, let it in": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ja, laat het toe"
           }
         }
       }

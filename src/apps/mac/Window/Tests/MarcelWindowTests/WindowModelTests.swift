@@ -27,6 +27,40 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.page, .thisMac)
     }
 
+    func testAMacThatIsSignedInAlsoListsItsDevices() {
+        let window = model()
+        window.signedIn = true
+        XCTAssertEqual(window.pages, [.thisMac, .devices])
+        window.open(.devices)
+        XCTAssertEqual(window.page, .devices)
+    }
+
+    func testSignedOutAgainItIsBackAtThisMacWithNothingLeftOpen() {
+        let window = model()
+        window.signedIn = true
+        window.open(.devices)
+        window.lettingIn = true
+        window.signedIn = false
+        XCTAssertEqual(window.pages, [.thisMac])
+        XCTAssertEqual(window.page, .thisMac)
+        XCTAssertFalse(window.lettingIn)
+    }
+
+    func testAPageThatIsNotInTheListCannotBeOpened() {
+        let window = model()
+        window.open(.devices)
+        XCTAssertEqual(window.page, .thisMac)
+    }
+
+    func testOpeningAPageLeavesLettingADeviceIn() {
+        let window = model()
+        window.signedIn = true
+        window.open(.devices)
+        window.lettingIn = true
+        window.open(.devices)
+        XCTAssertFalse(window.lettingIn)
+    }
+
     func testANewWindowShowsEveryPart() {
         let window = model()
         XCTAssertTrue(window.showsList)

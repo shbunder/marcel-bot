@@ -4,11 +4,13 @@ import SwiftUI
 /// The list of the chosen place: its name, and one line for each thing it has. The chosen line lies on a sheet.
 struct PlaceList: View {
     var model: WindowModel
+    /// The chosen place, by the name the member gave it.
+    var place: Place
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(model.place.name)
+            Text(place.name)
                 .font(.headline)
                 .foregroundStyle(WindowLook.text(scheme))
                 .padding(.horizontal, 10)

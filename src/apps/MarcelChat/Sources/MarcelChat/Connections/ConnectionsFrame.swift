@@ -202,12 +202,21 @@ struct RowCard<Item: Identifiable, Row: View>: View {
 
 /// A full-width button: the member's second colour with dark text when it is the one that matters, the neutral
 /// surface colour with normal text otherwise.
-struct WideButton: View {
+public struct WideButton: View {
     var title: String
     var isMain: Bool
     var isEnabled = true
     var isBusy = false
     var action: () -> Void
+
+    public init(title: String, isMain: Bool, isEnabled: Bool = true, isBusy: Bool = false,
+                action: @escaping () -> Void) {
+        self.title = title
+        self.isMain = isMain
+        self.isEnabled = isEnabled
+        self.isBusy = isBusy
+        self.action = action
+    }
 
     @Environment(\.memberLook) private var look
     @Environment(\.colorScheme) private var scheme
@@ -224,7 +233,7 @@ struct WideButton: View {
         }
     }
 
-    var body: some View {
+    public var body: some View {
         Button(action: action) {
             ZStack {
                 Text(title).opacity(isBusy ? 0 : 1)
@@ -248,12 +257,17 @@ struct WideButton: View {
 }
 
 /// The soft amber box: an optional bold sentence, then the text.
-struct WarningBox: View {
+public struct WarningBox: View {
     var bold: String?
     var text: String
     @Environment(\.colorScheme) private var scheme
 
-    var body: some View {
+    public init(bold: String? = nil, text: String) {
+        self.bold = bold
+        self.text = text
+    }
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let bold { Text(bold).font(.subheadline.weight(.bold)) }
             Text(text).font(.subheadline)

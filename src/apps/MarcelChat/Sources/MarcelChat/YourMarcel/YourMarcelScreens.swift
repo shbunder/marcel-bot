@@ -99,7 +99,7 @@ struct CreateStepButtons: View {
 /// One row of "Your Marcel": a title, and on the same line what it is now. A row whose page does not exist yet is not
 /// there: Memory comes with MAR-240, Family with MAR-286 (ADR-030).
 struct YourMarcelRow: Identifiable, Equatable {
-    enum ID: Hashable { case lookAndName, behaviour, connections, thisPhone }
+    enum ID: Hashable { case lookAndName, behaviour, connections, devices, thisPhone }
 
     var id: ID
     var title: String
@@ -108,7 +108,8 @@ struct YourMarcelRow: Identifiable, Equatable {
     var needsYou = false
 
     /// `needsYou` is how many connections need signing in again; nil when this member has no connections to show.
-    static func rows(_ assistant: Assistant, needsYou: Int?) -> [YourMarcelRow] {
+    /// `devices`: whether the member's devices can be shown.
+    static func rows(_ assistant: Assistant, needsYou: Int?, devices: Bool = false) -> [YourMarcelRow] {
         let animal = assistant.look.isStandIn ? "" : assistant.look.shortName
         var rows = [
             YourMarcelRow(id: .lookAndName, title: String(localized: "Look and name", bundle: .module),
@@ -118,6 +119,9 @@ struct YourMarcelRow: Identifiable, Equatable {
         if let needsYou {
             rows.append(YourMarcelRow(id: .connections, title: String(localized: "Connections", bundle: .module), value: needsYouWords(needsYou),
                                       needsYou: needsYou > 0))
+        }
+        if devices {
+            rows.append(YourMarcelRow(id: .devices, title: String(localized: "Devices", bundle: .module), value: ""))
         }
         rows.append(YourMarcelRow(id: .thisPhone, title: String(localized: "This phone", bundle: .module), value: ""))
         return rows
@@ -140,6 +144,9 @@ enum YourMarcelPlace: Hashable {
     case connection(ConnectionRoute)
     case thisPhone
     case widget
+    case devices
+    /// Letting a new device in, from the list of devices.
+    case letIn
 }
 
 /// "Your Marcel" (PROFILE-1, ADR-030): a full page behind the avatar, with the animal and its name, then one card of
@@ -149,6 +156,7 @@ public struct YourMarcelScreen: View {
     var connections: ConnectionsModel?
     var phone: PairedBackend?
     var settings: PhoneSettings
+    var devices: DevicesModel?
     var disconnect: () -> Void
     /// Back to the conversation.
     var close: () -> Void
@@ -157,14 +165,17 @@ public struct YourMarcelScreen: View {
     @Environment(\.colorScheme) private var scheme
 
     public init(model: YourMarcelModel, connections: ConnectionsModel?, phone: PairedBackend?,
-                settings: PhoneSettings, disconnect: @escaping () -> Void, close: @escaping () -> Void) {
-        self.init(model: model, connections: connections, phone: phone, settings: settings, path: [],
-                  disconnect: disconnect, close: close)
+                settings: PhoneSettings, devices: DevicesModel? = nil, disconnect: @escaping () -> Void,
+                close: @escaping () -> Void) {
+        self.init(model: model, connections: connections, phone: phone, settings: settings, devices: devices,
+                  path: [], disconnect: disconnect, close: close)
     }
 
     /// Starts further in than the page, for the tests.
     init(model: YourMarcelModel, connections: ConnectionsModel?, phone: PairedBackend?, settings: PhoneSettings,
-         path: [YourMarcelPlace], disconnect: @escaping () -> Void, close: @escaping () -> Void) {
+         devices: DevicesModel? = nil, path: [YourMarcelPlace], disconnect: @escaping () -> Void,
+         close: @escaping () -> Void) {
+        self.devices = devices
         self.model = model
         self.connections = connections
         self.phone = phone
@@ -177,7 +188,8 @@ public struct YourMarcelScreen: View {
     public var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                YourMarcelContent(assistant: model.assistant, needsYou: connections.map(\.needsYou), back: close) { row in
+                YourMarcelContent(assistant: model.assistant, needsYou: connections.map(\.needsYou),
+                                  devices: devices != nil, back: close) { row in
                     path.append(Self.place(of: row))
                 }
                 .padding(ConnectionMetrics.inset)
@@ -196,6 +208,7 @@ public struct YourMarcelScreen: View {
         case .lookAndName: .page(.lookAndName)
         case .behaviour: .page(.behaviour)
         case .connections: .connections
+        case .devices: .devices
         case .thisPhone: .thisPhone
         }
     }
@@ -229,6 +242,24 @@ public struct YourMarcelScreen: View {
             }
         case .widget:
             WidgetHowToScreen(assistant: model.assistant, back: back)
+        case .devices:
+            if let devices {
+                ScrollView {
+                    DevicesContent(model: devices, back: back) { path.append(.letIn) }
+                        .padding(ConnectionMetrics.inset)
+                }
+                .refreshable { await devices.load() }
+                .task { await devices.load() }
+                .screenFrame(scheme)
+            }
+        case .letIn:
+            if let devices {
+                ScrollView {
+                    LetInContent(model: devices, back: back).padding(ConnectionMetrics.inset)
+                }
+                .screenFrame(scheme)
+                .onAppear { devices.startOver() }
+            }
         }
     }
 }
@@ -237,6 +268,7 @@ public struct YourMarcelScreen: View {
 struct YourMarcelContent: View {
     var assistant: Assistant
     var needsYou: Int?
+    var devices = false
     var back: () -> Void
     var open: (YourMarcelRow.ID) -> Void
     @Environment(\.colorScheme) private var scheme
@@ -255,7 +287,7 @@ struct YourMarcelContent: View {
                     .accessibilityAddTraits(.isHeader)
             }
             .frame(maxWidth: .infinity)
-            RowCard(items: YourMarcelRow.rows(assistant, needsYou: needsYou)) { row in
+            RowCard(items: YourMarcelRow.rows(assistant, needsYou: needsYou, devices: devices)) { row in
                 ValueRow(title: row.title, value: row.value, needsYou: row.needsYou) { open(row.id) }
             }
         }

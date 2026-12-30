@@ -229,7 +229,7 @@ struct EntryEditorButtons: View {
 }
 
 /// One field: its label, the input (or the fixed text of a link that cannot be changed), and the help line.
-struct EntryField: View {
+public struct EntryField: View {
     var label: String
     @Binding var text: String
     var example: String?
@@ -242,7 +242,18 @@ struct EntryField: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.fieldsDrawnStill) private var still
 
-    var body: some View {
+    public init(label: String, text: Binding<String>, example: String? = nil, help: String = "",
+                isSecret: Bool = false, isLink: Bool = false, isFixed: Bool = false) {
+        self.label = label
+        _text = text
+        self.example = example
+        self.help = help
+        self.isSecret = isSecret
+        self.isLink = isLink
+        self.isFixed = isFixed
+    }
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
                 .font(.footnote)
@@ -281,10 +292,16 @@ struct EntryField: View {
             .textSelection(.enabled)
         } else if isSecret {
             SecureField(label, text: $text, prompt: example.map { Text($0).foregroundStyle(Neutral.quiet(scheme).color) })
+                // A Mac draws a frame of its own around a field: the round ground is the frame here.
+                #if os(macOS)
+                .textFieldStyle(.plain)
+                #endif
         } else {
             TextField(label, text: $text, prompt: example.map { Text($0).foregroundStyle(Neutral.quiet(scheme).color) })
                 #if os(iOS)
                 .keyboardType(isLink ? .URL : .default)
+                #else
+                .textFieldStyle(.plain)
                 #endif
         }
     }
