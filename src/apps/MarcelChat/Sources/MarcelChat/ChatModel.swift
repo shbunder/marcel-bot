@@ -109,6 +109,11 @@ public final class ChatModel {
     /// `assistant` is what pairing kept (nil: Marcel); `remember` keeps a new name the backend gives on a load, so it
     /// shows at once after a restart. `pause` waits between two tries to load the conversation; `waitForTheLimit`
     /// waits until the family's new day, when a message kept at the daily limit can be sent again.
+    /// What the one stream tells besides this conversation's own changes: that it opened, and which project changed
+    /// (docs/contract.md, "Hearing of changes"). The stream is this conversation's; whoever shows the projects hears
+    /// of them here.
+    @ObservationIgnored public var heard: (LiveEvent) -> Void = { _ in }
+
     public init(transport: any ChatTransport, unsent: any UnsentStore = MemoryUnsentStore(),
                 assistant: Assistant? = nil, remember: @escaping (Assistant) -> Void = { _ in },
                 now: @escaping () -> Date = Date.init, messages: [ChatMessage] = [],
@@ -849,8 +854,13 @@ public final class ChatModel {
             var drops = 0
             while let changes = self?.openTheLiveStream() {
                 do {
-                    for try await _ in changes {
+                    for try await event in changes {
                         drops = 0
+                        // What the stream tells of something else, a project for one, goes to who shows that.
+                        guard case .changed = event else {
+                            self?.heard(event)
+                            continue
+                        }
                         // A task of its own: a load can follow a running answer for long, and this goes on listening.
                         Task { await self?.reload() }
                     }
@@ -870,9 +880,9 @@ public final class ChatModel {
 
     /// The live stream, opened now. Nil when it is not to be open: let go of, in the background, disconnected, or a
     /// transport without one.
-    private func openTheLiveStream() -> AsyncThrowingStream<Int, Error>? {
+    private func openTheLiveStream() -> AsyncThrowingStream<LiveEvent, Error>? {
         guard !Task.isCancelled, !away, !disconnected else { return nil }
-        return transport.liveChanges()
+        return transport.liveEvents()
     }
 
     /// Closes the live stream: the backend sees the connection end.

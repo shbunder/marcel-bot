@@ -1,0 +1,302 @@
+import MarcelCore
+import XCTest
+@testable import MarcelChat
+
+/// The projects' server, by hand.
+final class FakeProjects: ProjectsClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [Project] = []
+    private var listings = 0
+    private var asked: [String] = []
+    private var taken: [String] = []
+    private var failure: ProjectsError?
+
+    var projects_: [Project] {
+        get { lock.withLock { all } }
+        set { lock.withLock { all = newValue } }
+    }
+    var fails: ProjectsError? {
+        get { lock.withLock { failure } }
+        set { lock.withLock { failure = newValue } }
+    }
+    var listed: Int { lock.withLock { listings } }
+    var askedFor: [String] { lock.withLock { asked } }
+    var takenAway: [String] { lock.withLock { taken } }
+
+    func projects() async throws -> [Project] {
+        try lock.withLock {
+            listings += 1
+            if let failure { throw failure }
+            return all
+        }
+    }
+
+    func project(_ id: String) async throws -> Project? {
+        try lock.withLock {
+            asked.append(id)
+            if let failure { throw failure }
+            return all.first { $0.id == id }
+        }
+    }
+
+    func takeAway(_ waiting: String, in project: String) async throws {
+        try lock.withLock {
+            if let failure { throw failure }
+            taken.append(project + "/" + waiting)
+            if let at = all.firstIndex(where: { $0.id == project }) { all[at].waiting.removeAll { $0.id == waiting } }
+        }
+    }
+}
+
+/// A conversation that counts how often it was asked for.
+final class CountedTransport: ChatTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var loads = 0
+    var loaded: Int { lock.withLock { loads } }
+
+    func conversation() async throws -> Conversation {
+        lock.withLock { loads += 1 }
+        return Conversation(messages: [], running: false)
+    }
+    func earlier(before cursor: String) async throws -> Conversation { Conversation(messages: [], running: false) }
+    func has(_ ids: [String]) async throws -> Set<String> { [] }
+    func send(_ text: String, attachments: [Attachment], id: String, earlier: [String])
+        -> AsyncThrowingStream<TurnUpdate, Error> { AsyncThrowingStream { $0.finish() } }
+    func attachment(at address: String) async throws -> Data { Data() }
+    func answer(_ question: String, yes: Bool) -> AsyncThrowingStream<TurnUpdate, Error> { AsyncThrowingStream { $0.finish() } }
+    func follow() -> AsyncThrowingStream<TurnUpdate, Error> { AsyncThrowingStream { $0.finish() } }
+    func seen(_ runId: String) async {}
+    func held() -> Conversation? { nil }
+}
+
+@MainActor
+final class ProjectsModelTests: XCTestCase {
+    private var client: FakeProjects!
+    private var transports: [String: CountedTransport] = [:]
+    private var model: ProjectsModel!
+
+    private let garden = Project(
+        id: "prj_garden", name: "Garden", goal: "A new terrace before summer",
+        sidekick: Sidekick(name: "Moss", avatar: "frog", tone: "warm", model: "auto"),
+        folders: [ProjectFolder(device: "dev_mac1", folder: "fld_garden", name: "Garden plans", on: false)],
+        waiting: [Waiting(id: "wait_1", device: "dev_mac1", what: "Read the price of the stones in quote.txt")])
+    private let taxes = Project(id: "prj_taxes", name: "Taxes",
+                                sidekick: Sidekick(name: "Abacus", avatar: "owl", tone: "plain", model: "auto"))
+
+    override func setUp() async throws {
+        client = FakeProjects()
+        transports = [:]
+        model = ProjectsModel(client: client) { [unowned self] project in
+            let transport = CountedTransport()
+            transports[project.id] = transport
+            return ChatModel(transport: transport, unsent: MemoryUnsentStore(), assistant: project.sidekick.assistant)
+        }
+    }
+
+    private func settle() async {
+        for _ in 0..<20 { await Task.yield() }
+        try? await Task.sleep(for: .milliseconds(30))
+    }
+
+    func testTheListShowsTheProjectsTheServerGives() async {
+        client.projects_ = [garden, taxes]
+        await model.reload()
+        XCTAssertEqual(model.projects.map(\.name), ["Garden", "Taxes"])
+        XCTAssertNil(model.problem)
+    }
+
+    func testAListThatCannotBeLoadedStaysAsItWasAndSaysWhy() async {
+        client.projects_ = [garden]
+        await model.reload()
+        client.fails = .outOfReach
+        await model.reload()
+        XCTAssertEqual(model.projects.map(\.name), ["Garden"])
+        XCTAssertNotNil(model.problem)
+        client.fails = .signedOut
+        await model.reload()
+        XCTAssertTrue(model.signedOut)
+    }
+
+    /// Each time the stream opens the list is asked for again: nothing is kept of a project deleted meanwhile.
+    func testWhenTheStreamOpensTheListIsAskedForAgainAndAProjectThatIsNotInItIsGone() async {
+        client.projects_ = [garden, taxes]
+        await model.reload()
+        _ = model.chat(taxes)
+        client.projects_ = [garden]
+
+        model.heard(.opened)
+        await settle()
+
+        XCTAssertEqual(model.projects.map(\.id), ["prj_garden"])
+        XCTAssertEqual(client.listed, 2)
+    }
+
+    func testAProjectThatChangedIsAskedForAndShowsAsItIsNow() async {
+        client.projects_ = [garden, taxes]
+        await model.reload()
+        var now = garden
+        now.waiting = []
+        now.folders[0].on = true
+        client.projects_ = [now, taxes]
+
+        model.heard(.projectChanged("prj_garden", 8))
+        await settle()
+
+        XCTAssertEqual(client.askedFor, ["prj_garden"])
+        XCTAssertEqual(model.projects.first?.waiting, [])
+        XCTAssertEqual(model.projects.first?.folders.first?.on, true)
+        XCTAssertEqual(model.projects.map(\.id), ["prj_garden", "prj_taxes"], "it keeps its place")
+    }
+
+    func testAProjectMadeOnAnotherDeviceComesIntoTheList() async {
+        client.projects_ = [garden]
+        await model.reload()
+        client.projects_ = [garden, taxes]
+
+        model.heard(.projectChanged("prj_taxes", 0))
+        await settle()
+
+        XCTAssertEqual(model.projects.map(\.id), ["prj_garden", "prj_taxes"])
+    }
+
+    func testAProjectThatIsGoneLeavesTheListAndItsTalkIsClosed() async {
+        client.projects_ = [garden, taxes]
+        await model.reload()
+        model.show("prj_taxes")
+        client.projects_ = [garden]
+
+        model.heard(.projectChanged("prj_taxes", 3))
+        await settle()
+
+        XCTAssertEqual(model.projects.map(\.id), ["prj_garden"])
+        XCTAssertNil(model.showing, "the talk of a project that is gone does not stay open")
+    }
+
+    /// The server takes a device that was given a project's conversation as one that showed it, and then sends no
+    /// notification. So it is asked for only while that project's talk is on screen.
+    func testAProjectsConversationIsAskedForOnlyWhileItShows() async {
+        client.projects_ = [garden, taxes]
+        await model.reload()
+        _ = model.chat(garden)
+        _ = model.chat(taxes)
+
+        model.heard(.projectChanged("prj_garden", 8))
+        await settle()
+        XCTAssertEqual(transports["prj_garden"]?.loaded, 0, "not on screen: not asked for")
+
+        model.show("prj_garden")
+        model.heard(.projectChanged("prj_garden", 9))
+        model.heard(.projectChanged("prj_taxes", 4))
+        await settle()
+        XCTAssertEqual(transports["prj_garden"]?.loaded, 1)
+        XCTAssertEqual(transports["prj_taxes"]?.loaded, 0)
+
+        model.show(nil)
+        model.heard(.projectChanged("prj_garden", 10))
+        await settle()
+        XCTAssertEqual(transports["prj_garden"]?.loaded, 1)
+    }
+
+    func testTheMainConversationsNumbersAreNotTheProjects() async {
+        client.projects_ = [garden]
+        await model.reload()
+        model.heard(.changed(12))
+        await settle()
+        XCTAssertEqual(client.askedFor, [])
+        XCTAssertEqual(client.listed, 1)
+    }
+
+    func testTheTalkOfAProjectIsTheSameOneEveryTimeAndSpeaksAsItsSidekick() async {
+        client.projects_ = [garden]
+        await model.reload()
+        let first = model.chat(garden)
+        XCTAssertTrue(first === model.chat(garden))
+        XCTAssertEqual(first.assistantName, "Moss")
+        XCTAssertEqual(transports.count, 1)
+    }
+
+    func testWhatWaitsIsTakenAwayAtOnceAndAskedOfTheServer() async {
+        client.projects_ = [garden]
+        await model.reload()
+
+        await model.takeAway(garden.waiting[0], in: garden)
+
+        XCTAssertEqual(client.takenAway, ["prj_garden/wait_1"])
+        XCTAssertEqual(model.projects.first?.waiting, [])
+        XCTAssertNil(model.problem)
+    }
+
+    func testWhatCouldNotBeTakenAwayStaysAndSaysWhy() async {
+        client.projects_ = [garden]
+        await model.reload()
+        client.fails = .said("Nothing waits under that name.")
+
+        await model.takeAway(garden.waiting[0], in: garden)
+
+        XCTAssertEqual(model.projects.first?.waiting.count, 1)
+        XCTAssertEqual(model.problem, "Nothing waits under that name.")
+    }
+
+    func testASidekickIsAnAssistantWithItsOwnNameToneAndAvatar() {
+        XCTAssertEqual(garden.sidekick.assistant, Assistant(name: "Moss", tone: "warm", avatar: "frog"))
+        XCTAssertEqual(Sidekick(name: "", avatar: "", tone: "", model: "").assistant.name, Assistant.marcel.name,
+                       "a sidekick without a name is not shown without one")
+    }
+}
+
+/// A conversation with a stream the test speaks on.
+final class SpokenTransport: ChatTransport, @unchecked Sendable {
+    private let counted = CountedTransport()
+    private let lock = NSLock()
+    private var speak: AsyncThrowingStream<LiveEvent, Error>.Continuation?
+    var loaded: Int { counted.loaded }
+
+    func say(_ event: LiveEvent) { lock.withLock { speak }?.yield(event) }
+    var isOpen: Bool { lock.withLock { speak != nil } }
+
+    func liveEvents() -> AsyncThrowingStream<LiveEvent, Error>? {
+        let (stream, continuation) = AsyncThrowingStream<LiveEvent, Error>.makeStream()
+        lock.withLock { speak = continuation }
+        return stream
+    }
+
+    func conversation() async throws -> Conversation { try await counted.conversation() }
+    func earlier(before cursor: String) async throws -> Conversation { Conversation(messages: [], running: false) }
+    func has(_ ids: [String]) async throws -> Set<String> { [] }
+    func send(_ text: String, attachments: [Attachment], id: String, earlier: [String])
+        -> AsyncThrowingStream<TurnUpdate, Error> { AsyncThrowingStream { $0.finish() } }
+    func attachment(at address: String) async throws -> Data { Data() }
+    func answer(_ question: String, yes: Bool) -> AsyncThrowingStream<TurnUpdate, Error> { AsyncThrowingStream { $0.finish() } }
+    func follow() -> AsyncThrowingStream<TurnUpdate, Error> { AsyncThrowingStream { $0.finish() } }
+    func seen(_ runId: String) async {}
+    func held() -> Conversation? { nil }
+}
+
+/// The one stream is the main conversation's. What it tells of a project goes on to the projects, and is no reason
+/// to load the main conversation again.
+@MainActor
+final class TheStreamTellsOfProjectsTests: XCTestCase {
+    func testWhatIsNotTheConversationsOwnIsHandedOnAndLoadsNothing() async {
+        let transport = SpokenTransport()
+        let chat = ChatModel(transport: transport, unsent: MemoryUnsentStore())
+        var heard: [LiveEvent] = []
+        chat.heard = { heard.append($0) }
+        await chat.reload()
+        for _ in 0..<200 where !transport.isOpen { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(transport.isOpen)
+        let before = transport.loaded
+
+        transport.say(.opened)
+        transport.say(.projectChanged("prj_garden", 40))
+        for _ in 0..<200 where heard.count < 2 { try? await Task.sleep(for: .milliseconds(10)) }
+
+        XCTAssertEqual(heard, [.opened, .projectChanged("prj_garden", 40)])
+        XCTAssertEqual(transport.loaded, before, "a project's change does not load the main conversation")
+
+        transport.say(.changed(3))
+        for _ in 0..<200 where transport.loaded == before { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(transport.loaded, before + 1)
+        XCTAssertEqual(heard.count, 2, "its own change is its own")
+        chat.wentAway()
+    }
+}
