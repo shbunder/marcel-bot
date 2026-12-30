@@ -825,6 +825,12 @@ def test_the_installed_server_and_make_run_send_the_pings_the_contract_names() -
     assert wanted in (repository() / 'src/server/Makefile').read_text()
 
 
+def test_the_installed_server_and_make_run_do_not_say_which_program_answers() -> None:
+    # The address is on the internet: an answer names no web server, so nobody learns which one to look up faults of.
+    assert _SERVE.endswith(' --no-server-header')
+    assert ' --no-server-header\n' in (repository() / 'src/server/Makefile').read_text()
+
+
 def test_the_stand_in_keeps_its_link_as_an_app_does_and_stops_when_it_is_signed_out(
     marcel: AppDriver, garden: Path
 ) -> None:
