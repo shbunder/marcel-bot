@@ -58,6 +58,80 @@ final class WindowModelTests: XCTestCase {
         XCTAssertEqual(window.page, .thisMac)
     }
 
+    // MARK: Projects in the strip
+
+    private let garden = Place(id: "prj_garden", name: "Garden", avatar: .forCode("frog"))
+    private let taxes = Place(id: "prj_taxes", name: "Taxes 2026", avatar: .forCode("owl"))
+
+    func testEachProjectIsAPlaceInTheStripAfterMarcel() {
+        let window = model()
+        window.signedIn = true
+        window.show([garden, taxes])
+        XCTAssertEqual(window.places.map(\.name), ["Marcel", "Garden", "Taxes 2026"])
+        XCTAssertEqual(window.place.id, "marcel", "Marcel stays the chosen one")
+        XCTAssertFalse(window.showsAProject)
+    }
+
+    func testAChosenProjectHasItsOwnListAndMarcelHasItsOwnAgain() {
+        let window = model()
+        window.signedIn = true
+        window.show([garden])
+        window.open(.devices)
+        window.lettingIn = true
+
+        window.choose("prj_garden")
+
+        XCTAssertTrue(window.showsAProject)
+        XCTAssertEqual(window.pages, [.about])
+        XCTAssertEqual(window.page, .about)
+        XCTAssertFalse(window.lettingIn)
+        window.open(.devices)
+        XCTAssertEqual(window.page, .about, "Marcel's pages are not a project's")
+
+        window.choose("marcel")
+        XCTAssertEqual(window.pages, [.thisMac, .lentFolders, .devices])
+        XCTAssertEqual(window.page, .thisMac)
+    }
+
+    func testAProjectThatIsGoneLeavesTheStripAndMarcelIsChosen() {
+        let window = model()
+        window.signedIn = true
+        window.show([garden, taxes])
+        window.choose("prj_taxes")
+
+        window.show([garden])
+
+        XCTAssertEqual(window.places.map(\.id), ["marcel", "prj_garden"])
+        XCTAssertEqual(window.place.id, "marcel")
+        XCTAssertEqual(window.page, .thisMac)
+    }
+
+    func testAProjectThatChangedKeepsItsPlaceAndStaysChosen() {
+        let window = model()
+        window.signedIn = true
+        window.show([garden, taxes])
+        window.choose("prj_garden")
+        var renamed = garden
+        renamed.name = "Garden 2027"
+
+        window.show([renamed, taxes])
+
+        XCTAssertEqual(window.place.name, "Garden 2027")
+        XCTAssertEqual(window.page, .about)
+    }
+
+    func testAMacThatIsSignedOutHasNoProjectsInItsStrip() {
+        let window = model()
+        window.signedIn = true
+        window.show([garden])
+        window.choose("prj_garden")
+
+        window.signedIn = false
+
+        XCTAssertEqual(window.places.map(\.id), ["marcel"])
+        XCTAssertEqual(window.page, .thisMac)
+    }
+
     func testAPageThatIsNotInTheListCannotBeOpened() {
         let window = model()
         window.open(.devices)

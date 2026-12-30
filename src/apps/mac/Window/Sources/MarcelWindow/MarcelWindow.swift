@@ -61,7 +61,9 @@ public struct MarcelWindow: View {
                 HStack(spacing: WindowLook.gap) {
                     if model.showsList { PlaceList(model: model, place: place).padding(.trailing, -WindowLook.gap) }
                     middle.onSheet(scheme)
-                    if model.showsTalk { TalkPanel(place: place, member: phone.member).onSheet(scheme) }
+                    if model.showsTalk {
+                        TalkPanel(place: place, member: phone.member, project: project).onSheet(scheme)
+                    }
                 }
                 .padding([.trailing, .bottom], WindowLook.gap)
             }
@@ -84,6 +86,12 @@ public struct MarcelWindow: View {
         #if DEBUG
         .onChange(of: newDevice?.step) { _, step in TryOut.say(step) }
         #endif
+        // Each project is a place in the strip. The names of the Macs come with the devices.
+        .onChange(of: projectPlaces, initial: true) { _, places in model.show(places) }
+        .task(id: phone.member?.backend.address) {
+            await phone.member?.projects.reload()
+            await phone.member?.devices.load()
+        }
         // The link is open while this Mac is signed in. A Mac that is signed out lends nothing any more.
         .onChange(of: phone.member?.backend, initial: true) { _, backend in lending.signedIn(backend) }
         // The server no longer knows this Mac: the sign-in is taken away and the member is asked to sign in again.
@@ -96,6 +104,18 @@ public struct MarcelWindow: View {
             #endif
         }
         .onChange(of: scenePhase) { _, now in phone.scene(now) }
+    }
+
+    /// The chosen project, as it is now; nil when Marcel is chosen.
+    private var project: Project? {
+        model.showsAProject ? phone.member?.projects.project(model.chosen) : nil
+    }
+
+    /// The member's projects as places of the strip, each with its sidekick's avatar.
+    private var projectPlaces: [Place] {
+        (phone.member?.projects.projects ?? []).map {
+            Place(id: $0.id, name: $0.name, avatar: $0.sidekick.assistant.look)
+        }
     }
 
     /// The chosen place, with the look the member gave their Marcel.
@@ -113,6 +133,10 @@ public struct MarcelWindow: View {
             switch model.page {
             case .thisMac: ThisMacPage(app: app, phone: phone, newDevice: newDevice)
             case .lentFolders: LentFoldersPage(model: lending)
+            case .about:
+                if let member = phone.member, let project {
+                    ProjectPage(project: project, projects: member.projects, devices: member.devices.devices)
+                }
             case .devices:
                 if let member = phone.member { DevicesPage(devices: member.devices, model: model) }
             }

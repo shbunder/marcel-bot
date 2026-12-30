@@ -13,7 +13,8 @@ public struct LivingAvatarView: View {
 
     @State private var player: LivingAvatarPlayer
     @State private var onScreen = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.avatarsDrawnStill) private var drawnStill
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
@@ -31,6 +32,9 @@ public struct LivingAvatarView: View {
         self.taps = taps
         _player = State(initialValue: LivingAvatarPlayer(look: look, state: state, dozes: dozes, at: Self.now))
     }
+
+    /// Standing still: the member asked iOS for less motion, or a picture is being taken of the screen.
+    private var reduceMotion: Bool { systemReduceMotion || drawnStill }
 
     /// Whether the timeline ticks. Off screen, in the background or with Reduce Motion, nothing redraws.
     static func animates(onScreen: Bool, reduceMotion: Bool, scenePhase: ScenePhase) -> Bool {
@@ -105,4 +109,10 @@ final class LivingAvatarPlayer {
     }
 
     private static func milliseconds(_ time: TimeInterval) -> Int { Int((time * 1000).rounded()) }
+}
+
+extension EnvironmentValues {
+    /// Avatars show their state's face and stand still, as with Reduce Motion. For a picture of a screen whose avatar
+    /// would otherwise be caught at whichever moment of its breathing the picture was taken.
+    @Entry public var avatarsDrawnStill = false
 }

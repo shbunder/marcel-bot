@@ -53,6 +53,23 @@ final class ProjectsScreensTests: XCTestCase {
                         named: "ProjectNotesNoFolder", variants: [.light], padding: 0)
     }
 
+    /// Two lines at most, so the talk keeps its room; the rest is behind "And 3 more".
+    func testAProjectWithManyLinesShowsTwoAndOpensTheRest() {
+        var busy = Self.garden
+        busy.waiting = (1...4).map { Waiting(id: "wait_\($0)", device: "dev_mac1", what: "Read file \($0).txt") }
+        let folded = ProjectNotes.shown(of: busy, all: false)
+        XCTAssertEqual(folded.lines.map(\.id), ["folder dev_mac1/fld_garden", "waiting wait_1"])
+        XCTAssertEqual(folded.more, 3)
+        let open = ProjectNotes.shown(of: busy, all: true)
+        XCTAssertEqual(open.lines.count, 5)
+        XCTAssertEqual(open.more, 0)
+        XCTAssertEqual(ProjectNotes.shown(of: Self.garden, all: false).more, 0, "two lines fit")
+        Snapshot.assert(Ground { ProjectNotes(project: busy, devices: Self.devices) { _ in } },
+                        named: "ProjectNotesMany", variants: [.light, .dark], padding: 0)
+        Snapshot.assert(Ground { ProjectNotes(project: busy, devices: Self.devices, cancel: { _ in }, showsAll: true) },
+                        named: "ProjectNotesManyOpen", variants: [.light], padding: 0)
+    }
+
     func testAFolderSaysWhichMacItIsOnAndWhetherThatMacIsOn() {
         let mac = ProjectNotes.mac("dev_mac1", Self.devices)
         XCTAssertEqual(mac, "Ann's MacBook")
@@ -66,9 +83,25 @@ final class ProjectsScreensTests: XCTestCase {
         XCTAssertEqual(ProjectNotes.mac("dev_mac1", nil), "a Mac", "while the devices are not loaded")
     }
 
-    func testWhatWaitsSaysWhichMacItWaitsForAndWhat() {
-        XCTAssertEqual(ProjectNotes.says(Self.garden.waiting[0], for: "Ann's MacBook"),
+    /// The folder's own line says which Mac is off, so what waits names the Mac only when there is more than one.
+    func testWhatWaitsNamesItsMacOnlyWhenTheProjectHasFoldersOnMoreThanOne() {
+        XCTAssertEqual(ProjectNotes.says(Self.garden.waiting[0], in: Self.garden, Self.devices),
+                       "Waits: Read the price of the stones in quote.txt")
+        var two = Self.garden
+        two.folders.append(ProjectFolder(device: "dev_mac2", folder: "fld_b", name: "Bills", on: true))
+        XCTAssertEqual(ProjectNotes.says(two.waiting[0], in: two, Self.devices),
                        "Waits for Ann's MacBook: Read the price of the stones in quote.txt")
+    }
+
+    /// The list for somebody without a project says what one is and where it is made, with no button; a server that
+    /// cannot be reached says so above what was loaded before.
+    func testTheListWithoutProjectsAndTheListOutOfReach() {
+        Snapshot.assert(Ground { ProjectsListContent(projects: [], problem: nil) { _ in } },
+                        named: "ProjectsNone", variants: [.light, .dark], padding: 0)
+        Snapshot.assert(Ground {
+            ProjectsListContent(projects: [Self.garden, Self.taxes], problem: ProjectsError.outOfReach.sentence) { _ in }
+        }, named: "ProjectsOutOfReach", variants: [.light, .dark], padding: 0)
+        XCTAssertTrue(ProjectsListContent.none.contains("on your Mac"))
     }
 
     func testTheBarHasAPlaceForProjectsOnlyWhereThereAreProjectsToShow() {

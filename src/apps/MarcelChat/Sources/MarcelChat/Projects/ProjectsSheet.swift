@@ -85,32 +85,50 @@ struct ProjectsList: View {
     }
 
     private var content: some View {
-        List {
-            ForEach(projects.projects) { project in
+        ScrollView {
+            ProjectsListContent(projects: projects.projects, problem: projects.problem, open: open)
+                .padding(.horizontal, FeedMetrics.inset)
+                .padding(.top, 8)
+        }
+        .refreshable { await projects.reload() }
+        .background(Neutral.background(scheme).color.ignoresSafeArea())
+    }
+}
+
+/// What the list shows, with nothing behind it: the projects, or why there are none to show.
+struct ProjectsListContent: View {
+    var projects: [Project]
+    /// Why the list could not be loaded; shown above what was loaded before.
+    var problem: String?
+    var open: (Project) -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let problem { quiet(problem).padding(.bottom, 8) }
+            ForEach(projects) { project in
                 Button { open(project) } label: { ProjectRow(project: project) }
                     .buttonStyle(.plain)
                     .accessibilityHint(String(localized: "Opens the talk with its sidekick", bundle: .module))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
             }
-            if let problem = projects.problem {
-                quiet(problem)
-            } else if projects.projects.isEmpty {
-                quiet(String(localized: "No projects yet. You make one in Marcel on your Mac.", bundle: .module))
-            }
+            if projects.isEmpty, problem == nil { quiet(Self.none) }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .refreshable { await projects.reload() }
-        .background(Neutral.background(scheme).color.ignoresSafeArea())
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// For somebody without a project: what one is, and where it is made. No button: a project is made on the Mac.
+    static var none: String {
+        String(localized: """
+            A project is one thing you work on, with a sidekick of its own that reads the folders you lend it from \
+            your Mac. You make one in Marcel on your Mac.
+            """, bundle: .module)
     }
 
     private func quiet(_ text: String) -> some View {
         Text(text)
             .font(.callout)
             .foregroundStyle(Neutral.quiet(scheme).color)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

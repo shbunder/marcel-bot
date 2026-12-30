@@ -215,6 +215,16 @@
         }
       }
     },
+    "A project is one thing you work on, with a sidekick of its own that reads the folders you lend it from your Mac. You make one in Marcel on your Mac.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een project is één ding waar je aan werkt, met een eigen sidekick die de mappen leest die je vanaf je Mac uitleent. Je maakt er een in Marcel op je Mac."
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "nl": {
@@ -251,6 +261,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Adres van de server"
+          }
+        }
+      }
+    },
+    "And %lld more": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En nog %lld"
           }
         }
       }
@@ -401,6 +421,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marcel thuis is onbereikbaar. Je berichten zijn veilig. Opnieuw aan het proberen."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuleer"
+          }
+        }
+      }
+    },
+    "Cancel: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuleer: %@"
           }
         }
       }
@@ -1044,16 +1084,6 @@
         }
       }
     },
-    "No projects yet. You make one in Marcel on your Mac.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nog geen projecten. Je maakt er een in Marcel op je Mac."
-          }
-        }
-      }
-    },
     "No side chats yet. Start one, and it stays here until you delete it.": {
       "localizations": {
         "nl": {
@@ -1570,6 +1600,16 @@
         }
       }
     },
+    "Show fewer": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minder tonen"
+          }
+        }
+      }
+    },
     "Show the code": {
       "localizations": {
         "nl": {
@@ -1852,26 +1892,6 @@
         }
       }
     },
-    "Take away": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wegnemen"
-          }
-        }
-      }
-    },
-    "Take away: %@": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wegnemen: %@"
-          }
-        }
-      }
-    },
     "Take photo": {
       "localizations": {
         "nl": {
@@ -2114,6 +2134,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wacht op %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Waits: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wacht: %@"
           }
         }
       }

@@ -9,11 +9,17 @@ import SwiftUI
 struct TalkPanel: View {
     var place: Place
     var member: MemberModel?
+    /// The chosen project: the talk is then with its sidekick.
+    var project: Project?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
-            if let member {
+            if let member, let project {
+                ProjectTalk(project: project, projects: member.projects, devices: member.devices.devices)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
+            } else if let member {
                 // "Your Marcel" is not behind the avatar on a Mac yet, and the side chats have no place here yet.
                 ChatScreen(model: member.chat, connections: member.connections, yours: member.yours,
                            opensYourMarcel: false)

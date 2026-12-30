@@ -33,6 +33,8 @@ public struct ProjectTalk: View {
                     ProjectNotes(project: project, devices: devices) { waiting in
                         Task { await projects.takeAway(waiting, in: project) }
                     }
+                    // A project that opens starts with its lines folded again.
+                    .id(project.id)
                 }
                 .background(Neutral.background(scheme).color)
             }
@@ -48,37 +50,102 @@ public struct ProjectTalk: View {
 }
 
 /// Under the sidekick: the folders it reads, with whether their Mac is on, and what waits for a Mac that is off, each
-/// with the button that takes it away.
+/// with the button that cancels it. Two lines at most, so the talk keeps its room; "And 3 more" opens the rest.
 struct ProjectNotes: View {
     var project: Project
     var devices: [SignedInDevice]?
-    var takeAway: (Waiting) -> Void
+    var cancel: (Waiting) -> Void
+    /// Whether every line shows. The tests draw it open.
+    @State var showsAll = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// The room for a line's sign grows with the text.
+    @ScaledMetric(relativeTo: .footnote) private var sign: CGFloat = 18
+
+    /// How many lines show before "And … more".
+    static let most = 2
+
+    /// One line: a folder, or something that waits.
+    enum Line: Identifiable, Equatable {
+        case folder(ProjectFolder)
+        case waiting(Waiting)
+
+        var id: String {
+            switch self {
+            case .folder(let folder): "folder " + folder.id // not shown: an id
+            case .waiting(let waiting): "waiting " + waiting.id // not shown: an id
+            }
+        }
+    }
+
+    /// Every line there is: the folders first, then what waits.
+    static func lines(of project: Project) -> [Line] {
+        project.folders.map(Line.folder) + project.waiting.map(Line.waiting)
+    }
+
+    /// The lines that show, and how many more there are.
+    static func shown(of project: Project, all: Bool) -> (lines: [Line], more: Int) {
+        let lines = lines(of: project)
+        if all || lines.count <= most { return (lines, 0) }
+        return (Array(lines.prefix(most)), lines.count - most)
+    }
 
     var body: some View {
+        let shown = Self.shown(of: project, all: showsAll)
         VStack(alignment: .leading, spacing: 6) {
-            if project.folders.isEmpty {
-                note("folder", Self.noFolder)
-            }
-            ForEach(project.folders) { folder in
-                note(folder.on ? "folder" : "folder.badge.questionmark", Self.says(folder, on: Self.mac(folder.device, devices)))
-            }
-            ForEach(project.waiting) { waiting in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    note("clock", Self.says(waiting, for: Self.mac(waiting.device, devices)))
-                    Spacer(minLength: 4)
-                    Button(String(localized: "Take away", bundle: .module)) { takeAway(waiting) }
-                        .buttonStyle(.plain)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Neutral.text(scheme).color)
-                        .frame(minHeight: 28)
-                        .accessibilityLabel(String(localized: "Take away: \(waiting.what)", bundle: .module))
+            if project.folders.isEmpty { note("folder", Self.noFolder) }
+            ForEach(shown.lines) { line in
+                switch line {
+                case .folder(let folder): note("folder", Self.says(folder, on: Self.mac(folder.device, devices)))
+                case .waiting(let waiting): waits(waiting)
                 }
+            }
+            if shown.more > 0 {
+                fold(String(localized: "And \(shown.more) more", bundle: .module)) { showsAll = true }
+            } else if showsAll, Self.lines(of: project).count > Self.most {
+                fold(String(localized: "Show fewer", bundle: .module)) { showsAll = false }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, PixelMetrics.steps(3))
+        // The margins of the messages under it.
+        .padding(.horizontal, FeedMetrics.inset)
         .padding(.vertical, 8)
+    }
+
+    /// What waits, with "Cancel" beside it, or under it where the text is very large.
+    @ViewBuilder private func waits(_ waiting: Waiting) -> some View {
+        let text = Self.says(waiting, in: project, devices)
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                note("clock", text)
+                cancelButton(waiting).padding(.leading, sign + 6)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                note("clock", text)
+                Spacer(minLength: 4)
+                cancelButton(waiting)
+            }
+        }
+    }
+
+    /// Nothing asks for a second yes: nothing is lost but the question.
+    private func cancelButton(_ waiting: Waiting) -> some View {
+        Button(String(localized: "Cancel", bundle: .module)) { cancel(waiting) }
+            .buttonStyle(.plain)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Neutral.text(scheme).color)
+            .frame(minHeight: 28)
+            .accessibilityLabel(String(localized: "Cancel: \(waiting.what)", bundle: .module))
+    }
+
+    private func fold(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Neutral.quiet(scheme).color)
+            .padding(.leading, sign + 6)
+            .frame(minHeight: 28)
     }
 
     private func note(_ symbol: String, _ text: String) -> some View {
@@ -86,7 +153,7 @@ struct ProjectNotes: View {
             Image(systemName: symbol)
                 .font(.footnote)
                 .foregroundStyle(Neutral.quiet(scheme).color)
-                .frame(width: 18)
+                .frame(width: sign)
                 .accessibilityHidden(true)
             Text(text)
                 .font(.footnote)
@@ -110,7 +177,12 @@ struct ProjectNotes: View {
             : String(localized: "“\(folder.name)” is on \(mac), which is off now.", bundle: .module)
     }
 
-    static func says(_ waiting: Waiting, for mac: String) -> String {
-        String(localized: "Waits for \(mac): \(waiting.what)", bundle: .module)
+    /// What waits. The Mac it waits for is named only when the project's folders are on more than one Mac: with one,
+    /// the folder's own line says which Mac is off.
+    static func says(_ waiting: Waiting, in project: Project, _ devices: [SignedInDevice]?) -> String {
+        guard Set(project.folders.map(\.device)).count > 1 else {
+            return String(localized: "Waits: \(waiting.what)", bundle: .module)
+        }
+        return String(localized: "Waits for \(mac(waiting.device, devices)): \(waiting.what)", bundle: .module)
     }
 }

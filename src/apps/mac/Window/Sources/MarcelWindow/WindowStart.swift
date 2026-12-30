@@ -36,16 +36,18 @@ public struct WindowStart {
             transport: { KeepingTransport(pairing.transport(for: $0), copy: ConversationCopyFile(paired: $0)) },
             connections: { pairing.connections(for: $0) },
             assistant: { pairing.assistant(for: $0) },
-            devices: { pairing.devices(for: $0) }),
+            devices: { pairing.devices(for: $0) },
+            projects: { pairing.projects(for: $0) },
+            projectTransport: { backend, id in pairing.transport(for: backend).project(id) }),
             lending: LentFoldersModel(token: { pairing.token(for: $0) }))
     }
 
     #if DEBUG
     static let demoArgument = "-MarcelDemo" // not shown: a launch argument
 
-    /// Signed in to nothing real: a short conversation kept in memory, answered by a stand-in, and a made-up list of
-    /// devices. No server, nothing stored.
-    static func demo(asked: Date = Date(timeIntervalSinceNow: -600)) -> WindowStart {
+    /// Signed in to nothing real: a short conversation kept in memory, answered by a stand-in, a made-up list of
+    /// devices and, unless `projects` is false, two made-up projects. No server, nothing stored.
+    static func demo(asked: Date = Date(timeIntervalSinceNow: -600), projects: Bool = true) -> WindowStart {
         let backend = PairedBackend(address: URL(string: "https://demo.invalid")!, pairedAt: asked,
                                     assistant: .marcel, device: "dev_mac1") // not shown: the demo
         // not shown: the demo, a debug build's switch, here and below
@@ -64,7 +66,9 @@ public struct WindowStart {
             connections: { _ in DemoConnections() },
             assistant: { _ in DemoAssistant() },
             disconnecting: { _ in NobodyToTell() },
-            devices: { _ in DemoDevices(asked: asked) }),
+            devices: { _ in DemoDevices(asked: asked) },
+            projects: { _ in projects ? DemoProjects(asked: asked) as any ProjectsClient : NoProjects() },
+            projectTransport: { _, id in CannedTransport(history: DemoProjects.talk(of: id, asked: asked)) }),
             lending: LentFoldersModel(store: MadeUpFolders(), pretending: .on))
     }
     #endif

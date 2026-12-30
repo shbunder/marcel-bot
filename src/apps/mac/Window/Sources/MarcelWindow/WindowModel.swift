@@ -29,6 +29,8 @@ public enum Page: String, CaseIterable, Identifiable, Sendable {
     case lentFolders
     /// The member's signed-in devices, and letting a new one in. Only while this Mac is signed in.
     case devices
+    /// A project's own page: its goal, the folders lent to it, and what waits for a Mac.
+    case about
 
     public var id: String { rawValue }
 
@@ -37,6 +39,7 @@ public enum Page: String, CaseIterable, Identifiable, Sendable {
         case .thisMac: String(localized: "This Mac", bundle: .module)
         case .lentFolders: String(localized: "Lent folders", bundle: .module)
         case .devices: String(localized: "Devices", bundle: .module)
+        case .about: String(localized: "About", bundle: .module)
         }
     }
 }
@@ -94,6 +97,8 @@ public final class WindowModel {
     /// Whether this Mac is signed in: a Mac that is not has nothing but itself to show.
     public var signedIn = false {
         didSet {
+            // A Mac that is signed out has no projects to show.
+            if !signedIn { show([]) }
             if !pages.contains(page) { page = pages[0] }
             if !signedIn { lettingIn = false }
         }
@@ -101,14 +106,30 @@ public final class WindowModel {
     /// On the page of the devices: whether a new device is being let in, in place of the list.
     public var lettingIn = false
 
-    /// The lines of the chosen place's list.
-    public var pages: [Page] { signedIn ? [.thisMac, .lentFolders, .devices] : [.thisMac] }
+    /// The lines of the chosen place's list: Marcel's own, or a project's.
+    public var pages: [Page] {
+        if chosen != places[0].id { return [.about] }
+        return signedIn ? [.thisMac, .lentFolders, .devices] : [.thisMac]
+    }
+
+    /// Whether the chosen place is a project, and not Marcel.
+    public var showsAProject: Bool { chosen != places[0].id }
+
+    /// The member's projects, each a place in the strip after Marcel, with its sidekick's avatar. A project that is
+    /// gone leaves the strip; when it was the chosen one, Marcel is.
+    public func show(_ projects: [Place]) {
+        let now = [places[0]] + projects.filter { $0.id != places[0].id }
+        guard now != places else { return }
+        places = now
+        if !places.contains(where: { $0.id == chosen }) { choose(places[0].id) }
+    }
 
     /// Chooses a place of the strip. One that is not there changes nothing.
     public func choose(_ id: Place.ID) {
         guard places.contains(where: { $0.id == id }) else { return }
         chosen = id
         if !pages.contains(page) { page = pages[0] }
+        lettingIn = false
     }
 
     public func open(_ page: Page) {
