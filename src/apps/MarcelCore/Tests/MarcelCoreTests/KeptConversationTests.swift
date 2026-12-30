@@ -309,6 +309,25 @@ final class KeptConversationTests: XCTestCase {
         }
     }
 
+    /// On a Mac, Apple's file protection does nothing: the copy is this user's own because nobody else may read it.
+    func testTheCopyAndItsFolderAreThisUsersOnly() async throws {
+        server.say(1...3)
+        try await loaded(opened())
+
+        func rights(_ url: URL) throws -> Int {
+            try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
+        }
+        let kept = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first)
+        XCTAssertEqual(try rights(folder), 0o700)
+        XCTAssertEqual(try rights(kept), 0o600)
+
+        // Written again after somebody opened it up: private again.
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: kept.path)
+        server.say(1...4)
+        try await loaded(opened())
+        XCTAssertEqual(try rights(kept), 0o600)
+    }
+
     func testAfterDisconnectingTheCopyIsGoneAndALateLoadDoesNotBringItBack() async throws {
         server.say(1...3)
         let phone = opened()

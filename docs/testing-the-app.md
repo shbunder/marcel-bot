@@ -100,6 +100,14 @@ What the phone last answered is in `<its folder>/phone-said`.
 
 Every command exits with 0 when it worked and 1 when it did not, so a list of them stops at the first problem.
 
+## The iPhone and the Mac together
+
+To try signing a Mac in with a code that the phone lets in, start the stand-in server and the phone as above, and the
+Mac app with its own switches: [src/apps/mac/README.md](../src/apps/mac/README.md), "Both apps and a server
+together". The phone's part is: tap the avatar, `Devices`, `Let a new device in`, type the code, `Continue`,
+`Yes, let it in`. Wait a second after the avatar before you tap `Devices`: a tap while "Your Marcel" still slides in
+is lost.
+
 ## An example: from a fresh install to a first answer
 
 ```sh

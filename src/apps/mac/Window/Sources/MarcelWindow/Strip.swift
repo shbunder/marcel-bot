@@ -7,11 +7,13 @@ import SwiftUI
 /// nothing yet.
 struct Strip: View {
     var model: WindowModel
+    /// Marcel as the member made it: its name and look.
+    var marcel: Place
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: WindowLook.gap) {
-            ForEach(model.places) { place in
+            ForEach(model.places.map { $0.id == marcel.id ? marcel : $0 }) { place in
                 Button { model.choose(place.id) } label: {
                     AvatarStillView(look: place.avatar, box: WindowLook.stripAvatar)
                         .frame(width: 52, height: 52)

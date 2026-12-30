@@ -141,6 +141,16 @@
         }
       }
     },
+    "Sign in with another device": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aanmelden met een ander apparaat"
+          }
+        }
+      }
+    },
     "The camera cannot read codes.": {
       "localizations": {
         "nl": {

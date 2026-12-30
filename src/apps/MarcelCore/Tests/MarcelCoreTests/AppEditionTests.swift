@@ -31,6 +31,14 @@ final class AppEditionTests: XCTestCase {
         XCTAssertEqual(AppEdition(info: ["MarcelURLScheme": "$(MARCEL_URL_SCHEME)"]).urlScheme, "marcel-unnamed")
     }
 
+    func testTheServerToLookForFirstComesFromTheInfoPlistToo() {
+        XCTAssertEqual(AppEdition.serverAddress(info: ["MarcelServerAddress": "http://127.0.0.1:7521"]),
+                       "http://127.0.0.1:7521")
+        XCTAssertEqual(AppEdition.serverAddress(info: ["MarcelServerAddress": "$(MARCEL_SERVER_ADDRESS)"]), "")
+        XCTAssertEqual(AppEdition.serverAddress(info: nil), "")
+        XCTAssertEqual(AppEdition.serverAddress(), "", "the tests were built with none")
+    }
+
     /// The package's own tests run without the app's Info.plist: they have the names of no app.
     func testTheTestsRunWithTheNamesOfNoApp() {
         XCTAssertEqual(AppEdition.current, .unnamed)

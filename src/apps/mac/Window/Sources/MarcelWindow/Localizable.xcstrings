@@ -1,6 +1,36 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Connect": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden"
+          }
+        }
+      }
+    },
+    "Devices": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparaten"
+          }
+        }
+      }
+    },
+    "From the person who runs Marcel at home. It works once.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Van wie Marcel thuis beheert. Ze werkt één keer."
+          }
+        }
+      }
+    },
     "Hide the conversation": {
       "localizations": {
         "nl": {
@@ -21,16 +51,6 @@
         }
       }
     },
-    "Looks for the server at": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zoekt de server op"
-          }
-        }
-      }
-    },
     "Name": {
       "localizations": {
         "nl": {
@@ -41,12 +61,42 @@
         }
       }
     },
+    "Or with a link": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Of met een link"
+          }
+        }
+      }
+    },
+    "Pairing link": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppellink"
+          }
+        }
+      }
+    },
     "Places": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Plekken"
+          }
+        }
+      }
+    },
+    "Server": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
           }
         }
       }
@@ -71,6 +121,36 @@
         }
       }
     },
+    "Sign out": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afmelden"
+          }
+        }
+      }
+    },
+    "Sign this Mac out": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meld deze Mac af"
+          }
+        }
+      }
+    },
+    "Sign this Mac out?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze Mac afmelden?"
+          }
+        }
+      }
+    },
     "This Mac": {
       "localizations": {
         "nl": {
@@ -81,12 +161,42 @@
         }
       }
     },
-    "This Mac is not signed in yet.": {
+    "This Mac is no longer signed in. Sign in again to go on.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deze Mac is nog niet aangemeld."
+            "value": "Deze Mac is niet meer aangemeld. Meld opnieuw aan om verder te gaan."
+          }
+        }
+      }
+    },
+    "This Mac is not signed in.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze Mac is niet aangemeld."
+          }
+        }
+      }
+    },
+    "This Mac is signed out, but the server could not be told. Sign it out on another device too, under Devices.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze Mac is afgemeld, maar de server kon dat niet te horen krijgen. Meld hem ook af op een ander apparaat, onder Apparaten."
+          }
+        }
+      }
+    },
+    "To sign in again you need a device that is signed in, or a new link.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Om opnieuw aan te melden heb je een aangemeld apparaat nodig, of een nieuwe link."
           }
         }
       }

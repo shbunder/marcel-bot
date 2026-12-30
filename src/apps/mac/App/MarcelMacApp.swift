@@ -9,7 +9,7 @@ struct MarcelMacApp: App {
 
     var body: some Scene {
         Window(ThisApp.current.name, id: "main") { // not shown: an id
-            MarcelWindow(model: window, talk: start.talk)
+            MarcelWindow(model: window, phone: start.phone)
                 #if DEBUG
                 .onAppear { WindowPicture.takeIfAsked() }
                 #endif
@@ -32,8 +32,10 @@ enum WindowPicture {
         let flag = "-MarcelPicture" // not shown: a launch argument
         guard let at = arguments.firstIndex(of: flag), arguments.indices.contains(at + 1) else { return }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(arguments[at + 1] + ".png")
-        // Once the window has drawn itself.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        // Once the window has drawn itself, or after as many seconds as `-MarcelPictureAfter` says.
+        let after = "-MarcelPictureAfter" // not shown: a launch argument
+        let wait = arguments.firstIndex(of: after).flatMap { arguments.indices.contains($0 + 1) ? Double(arguments[$0 + 1]) : nil }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wait ?? 2)) {
             defer { NSApp.terminate(nil) }
             guard let whole = NSApp.windows.first(where: \.isVisible)?.contentView?.superview,
                   let picture = whole.bitmapImageRepForCachingDisplay(in: whole.bounds) else { return }

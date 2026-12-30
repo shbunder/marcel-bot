@@ -32,7 +32,7 @@ type System = Literal['linux', 'mac']
 
 SECRETS_SAY = (
     '# The secrets of this computer for Marcel, one NAME=value on a line, such as ANTHROPIC_API_KEY=... '
-    'After a change: make install-server again.\n'
+    'After a change: {command} again.\n'
 )
 STARTS_WITHIN = 90.0
 """Seconds a new version may take until it answers."""
@@ -70,6 +70,8 @@ class Edition:
     app_id: str
     asks: bool
     """Whether installing over it asks first and copies the data: yes, unless the file says MARCEL_INSTALL_ASKS=no."""
+    command: str
+    """What installs this edition, for the advice given: without its EDITION the command installs the real Marcel."""
 
     @classmethod
     def read(cls, file: Path, home: Path) -> 'Edition':
@@ -93,6 +95,7 @@ class Edition:
                 address=values['MARCEL_SERVER_ADDRESS'],
                 app_id=values['MARCEL_APP_ID'],
                 asks=values.get('MARCEL_INSTALL_ASKS', 'yes') != 'no',
+                command='make install-server' + ('' if file.stem == 'family' else f' EDITION={file.stem}'),
             )
         except KeyError as missing:
             raise InstallError(f'{file} cannot be used: {missing.args[0]} is missing.') from None
@@ -349,7 +352,7 @@ def _make_folders(places: Places) -> None:
     if not edition.secrets.exists():
         edition.secrets.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         edition.secrets.touch(mode=0o600)
-        edition.secrets.write_text(SECRETS_SAY)
+        edition.secrets.write_text(SECRETS_SAY.format(command=edition.command))
 
 
 def _point_at(places: Places, version: Path) -> None:
@@ -421,7 +424,7 @@ def _first_member(computer: Computer, places: Places, version: Path) -> bool:
     if not name and computer.ask is not None:
         name = computer.ask('Your name, as Marcel will call you: ').strip()
     if not name:
-        raise InstallError('Say who the first member is: make install-server OWNER="<your name>"')
+        raise InstallError(f'Say who the first member is: {places.edition.command} OWNER="<your name>"')
     # What this prints is not shown: the link to pair with comes at the end, with its code to scan.
     computer.do(str(version / 'bin' / 'members'), 'add', name, '--role', 'owner')
     return True

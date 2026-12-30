@@ -15,5 +15,6 @@ install-mac:
 uninstall-mac:
 	@$(MAKE) --no-print-directory -C mac uninstall
 
+# The iPhone app on an iPhone this Mac can reach (ios/README.md, "On an iPhone").
 install-iphone:
-	@echo 'Putting the app on an iPhone is not built yet: it is part of step 3 of docs/plan.md.' >&2; exit 1
+	@$(MAKE) --no-print-directory -C ios install-iphone

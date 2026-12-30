@@ -79,7 +79,7 @@ final class LinkHoldsUpTests: XCTestCase {
         server.on("POST /assistant/introduction", .tunnel(524))
 
         var errors: [String] = []
-        do { _ = try await BackendPairingService(session: server.session).answer(for: PairingLink("https://marcel.example.org/pair#c")) } catch {
+        do { _ = try await BackendPairingService(session: server.session).answer(for: PairingLink("https://marcel.example.org/pair#c"), device: .plain) } catch {
             errors.append("\(error)")
         }
         do { _ = try await BackendConnections(address: address, tokens: tokens, session: server.session).connections() } catch {
