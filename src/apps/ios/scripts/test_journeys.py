@@ -302,6 +302,34 @@ class Seeing(Steps):
         # A finger that moves up brings what is further down.
         self.assertGreater(int(swipes[0][swipes[0].index("--start-y") + 1]), int(swipes[0][swipes[0].index("--end-y") + 1]))
 
+    def test_a_swipe_the_tool_stopped_is_left_to_the_next_look_at_the_screen(self):
+        """The touch tool sometimes says "Input stopped. Some input may have been sent". While scrolling to something
+        that does not matter: the screen is read again before every swipe, so one that half happened or did not
+        happen is seen for what it did. Any other failure of a swipe still stops the journey."""
+        below = screen(text("Whether Marcel may search the web", y=1400))
+        in_sight = screen(text("Whether Marcel may search the web", y=520))
+        phone = Phone(below, below, in_sight)
+        stopped = []
+
+        def run(command):
+            if command[:2] == ["axe", "swipe"] and not stopped:
+                stopped.append(command)
+                raise journeys.Failed("axe swipe failed: Error: Input stopped. Some input may have been sent; it was "
+                                      "not repeated. Read the screen before trying again.")
+            return phone.run(command)
+
+        tester = journeys.Tester(hands.Phone(run, phone.sleep), lambda *options: FakeBackend())
+        tester.scroll_down_to("Whether Marcel may search the web")
+        self.assertEqual(len(stopped), 1)
+
+        def broken(command):
+            if command[:2] == ["axe", "swipe"]:
+                raise journeys.Failed("axe swipe failed: Error: No simulator.")
+            return Phone(below).run(command)
+
+        with self.assertRaisesRegex(journeys.Failed, "No simulator"):
+            journeys.Tester(hands.Phone(broken, phone.sleep), lambda *options: FakeBackend()).scroll_down_to("x")
+
     def test_scrolling_down_gives_up_too(self):
         _, tester = self.phone_and_tester(screen())
         with self.assertRaisesRegex(journeys.Failed, "did not come into sight after scrolling down 3 times"):

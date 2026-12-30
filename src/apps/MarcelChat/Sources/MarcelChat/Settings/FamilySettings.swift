@@ -78,7 +78,8 @@ public struct FamilySettingsContent: View {
                     .frame(minHeight: 32)
                     .contentShape(Rectangle())
             }
-            if let problem = model.accountProblem { WarningBox(text: problem) }
+            // Why an account was not taken away stands here; why one was not made, in its form, above its button.
+            if let problem = model.accountProblem, !adding { WarningBox(text: problem) }
             if adding {
                 NewAccountForm(model: model) { adding = false }
             } else {
@@ -149,6 +150,7 @@ struct NewAccountForm: View {
                 .font(.footnote)
                 .foregroundStyle(Neutral.quiet(scheme).color)
                 .fixedSize(horizontal: false, vertical: true)
+            if let problem = model.accountProblem { WarningBox(text: problem) }
             WideButton(title: String(localized: "Add the account", bundle: .module), isMain: false, isEnabled: canAdd,
                        isBusy: isAdding) {
                 isAdding = true

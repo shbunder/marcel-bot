@@ -967,8 +967,14 @@ class Tester:
             found = hands.by_name(elements, words) or hands.says(elements, words)
             if found is not None and TOP < found.y < BOTTOM - REACH:
                 return
-            self.phone.axe("swipe", "--start-x", "201", "--start-y", "600", "--end-x", "201", "--end-y", "320",
-                           "--duration", "0.4")
+            try:
+                self.phone.axe("swipe", "--start-x", "201", "--start-y", "600", "--end-x", "201", "--end-y", "320",
+                               "--duration", "0.4")
+            except Failed as stopped:
+                # The touch tool sometimes stops a swipe and cannot say how far it got. Here that does not matter:
+                # the screen is read again before the next one. Anything else it says still stops the journey.
+                if "Input stopped" not in str(stopped):
+                    raise
             self.phone.sleep(0.6)
         raise Failed(f'"{words}" did not come into sight after scrolling down {tries} times.\n{self.on_screen()}')
 
@@ -1128,8 +1134,9 @@ def english_on(elements: list[hands.Element], english: list[re.Pattern[str]]) ->
 TOP = 160
 BOTTOM = 874
 """The height of the simulator's screen (an iPhone 17), in points."""
-REACH = 90
-"""Points above the bottom edge where a finger still taps what it means to: above the home bar."""
+REACH = 50
+"""Points above the bottom edge where a finger still taps what it means to: above the home bar. Not more: the last
+button of a page stands about seventy points above the edge, and a page cannot scroll further than its end."""
 """Where the avatar and the blurred band at the top of the conversation end, in points from the top of the screen."""
 
 
@@ -2284,8 +2291,16 @@ def family_settings(t: Tester) -> None:
     t.tap("Name of the account")
     t.type("work")
     t.keyboard_away()
+    # A company the stand-in's server knows no usual models of: it says which models it needs, in its own words,
+    # above the button, and nothing is made.
     t.scroll_down_to("openai")
     t.tap("openai")
+    t.scroll_down_to("Add the account")
+    t.tap("Add the account")
+    t.see('"accounts.work.quick" is needed')
+    # A company whose usual models it knows: the account is made with those.
+    t.scroll_down_to("anthropic")
+    t.tap("anthropic")
     t.scroll_down_to("Add the account")
     t.tap("Add the account")
     t.scroll_down_to("Take “work” away…")
@@ -2533,9 +2548,11 @@ JOURNEYS = [
         "family-settings", "The family's settings: a member's web switched, an AI account made and taken away",
         "Paired, in the conversation, as the member who runs this Marcel",
         'Avatar, Settings, "The family\'s settings"; the switch of the web for Tess, "Back to normal"; "Add an '
-        'account…", name work, openai, "Add the account"; "Take “work” away…", "Take it away"',
+        'account…", name work, openai, "Add the account"; anthropic, "Add the account"; "Take “work” away…", '
+        '"Take it away"',
         'The account "home" under the server\'s own lines; the risk line beside the web\'s switch, and "Back to '
-        'normal: “Yes”" after the tap; the account "work" with its own "Take “work” away…"; one question that says '
+        'normal: “Yes”" after the tap; the server\'s own sentence for the models it needs; then the account "work" '
+        'with its own "Take “work” away…"; one question that says '
         '"No member uses this account now."; then "work" is gone and "home" is still there', family_settings,
     ),
 ]
