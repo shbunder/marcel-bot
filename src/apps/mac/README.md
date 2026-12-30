@@ -2,19 +2,66 @@
 
 One window, from left to right:
 
-1. **The strip**: one avatar for each place. Today that is Marcel. A project will add its sidekick's animal here.
-2. **The list** of the place you chose. Today it has one line, "This Mac".
-3. **The middle**: what the chosen line opens. "This Mac" says which Marcel this app is, its version, the server it
-   looks for, and that it is not signed in yet.
+1. **The strip**: one avatar for each place. Today that is Marcel, with the look you gave it. A project will add its
+   sidekick's animal here.
+2. **The list** of the place you chose: "This Mac", and "Devices" once this Mac is signed in.
+3. **The middle**: what the chosen line opens.
 4. **The talk**: the conversation, with the animal on top. It is the iPhone's own conversation screen, from the same
    code (`../MarcelChat`).
 
 The list folds away with ⌘B and the talk with ⌥⌘B, also from the View menu and with the two buttons in the bar on
 top. The window remembers what was folded away.
 
-**What does not work yet.** You cannot sign in on a Mac, so the talk only says so: nobody answers. Signing in is
-step 3 of [the plan](../../../docs/plan.md). The strip has no button for a new project and none for settings,
+## Signing in
+
+A Mac that is not signed in shows the sign-in in the middle, under "This Mac". There are two ways
+(docs/contract.md, "Signing in"):
+
+- **With another device**, for a member who uses Marcel already. The field holds the server's address, filled in with
+  the one the app was built for. "Show the code" shows a code as a picture and as eight letters. On a device that is
+  signed in, open Devices, choose "Let a new device in" and scan or type the code. The Mac waits, and is signed in as
+  soon as you said yes there.
+- **With a pairing link** from the person who runs Marcel at home, pasted under "Or with a link". This is how a
+  member's first device signs in.
+
+An address on another computer must begin with `https://`; the app says so when it does not.
+
+Signed in, "This Mac" shows the server and has "Sign this Mac out". **Devices** lists your devices, this one marked,
+signs another one out, and lets a new one in: type the new device's code, read which device asks and its code under
+"Is this you?", and say yes or no. A Mac has no camera for this; the code is typed.
+
+Signing another device out by pressing "Sign out" in the Mac's own window has not been tried in the real app: a
+terminal cannot press that button. The same screen was tried on the iPhone, and what it then asks the server is
+tested.
+
+When the server no longer knows this Mac, because it was signed out on another device, the Mac removes its sign-in
+and asks to sign in again.
+
+### Where the sign-in is kept
+
+In one file in the app's own folder: `~/Library/Containers/<the app's id>/Data/Library/Application Support/sign-in`.
+
+- **Why a file.** The app is signed for this Mac only, with no Apple account. Such an app cannot use the Keychain an
+  iPhone uses, and the Mac's older Keychain would ask for the Mac's password after every new install. Both were tried.
+- **What protects it.** Only your user may read the file. macOS keeps other apps out of this app's folder, and asks
+  you before one reads it. The disk's own encryption covers it when that is on. The file is left out of Time Machine
+  backups, so the sign-in does not end up on another disk; a Mac put back from a backup asks to sign in again.
+- **What does not.** A program that you run outside any such limit, and that you let into the app's folder, can read
+  it. The Keychain would stop that as well.
+- **What limits the harm.** The sign-in is this one Mac's. Any other device of yours ends it under Devices, with
+  "Sign out".
+- It is written whole or not at all, and it is never written to a log, an error or a picture.
+
+On the iPhone the sign-in is in the Keychain, as before.
+
+**The conversation is kept there too.** So that it can be read without the server, the app keeps a copy of the
+conversation in the same folder (`…/Application Support/Conversation/conversation.json`). Only your user may read it
+and its folder, and it is left out of backups. It goes when this Mac is signed out.
+
+**What does not work yet.** "Your Marcel" (look and name, behaviour, connections) is not behind the avatar on a Mac,
+and the side chats have no place in the window. The strip has no button for a new project and none for settings,
 because neither does anything yet. The middle of the bar on top is kept free for the field that finds things (⌘K).
+A short conversation stands at the top of the talk, not at the bottom as on the iPhone.
 
 It is written in Swift 6 and SwiftUI for macOS 15 or later. To build it you need a Mac with Xcode.
 
@@ -54,7 +101,8 @@ Without `EDITION=test` it is the real Marcel. What is installed is the branch yo
 ## What the app may do on this Mac
 
 macOS keeps the app inside a folder of its own (the App Sandbox): it cannot read your files. It may reach the server
-over the network, and nothing else. Each further permission is added when the part that needs it is built;
+over the network, and nothing else. Plain `http` works for a server on this same Mac without any exception; the app
+itself refuses plain `http` to another computer. Each further permission is added when the part that needs it is built;
 `scripts/test_project.py` fails when one is added by the way.
 
 ## Commands
@@ -65,7 +113,7 @@ Run them from the top folder.
 |---|---|
 | `make -C src/apps/mac app EDITION=test` | Builds the app |
 | `make -C src/apps/mac run EDITION=test` | Builds and opens it from where it was built, without installing |
-| `make -C src/apps/mac run EDITION=test ARGS=-MarcelDemo` | The same, with a made-up conversation in the talk and no server |
+| `make -C src/apps/mac run EDITION=test ARGS="-MarcelDemo YES"` | The same, with a made-up conversation and made-up devices, and no server |
 | `make -C src/apps/mac test` | The window's tests, on this Mac. No simulator |
 | `make -C src/apps/mac record` | Records the window's pictures again after a change to how it looks, then checks them |
 | `make -C src/apps/mac strings` | Fails for any text of the window without Dutch |
@@ -81,21 +129,44 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs 18 tests: what the window shows and remembers, what it reads about itself, and ten
-pictures of the window in light and dark (every part, a part folded away, a conversation, the smallest size).
+`make -C src/apps/mac test` runs 25 tests: what the window shows and remembers, what it reads about itself, and
+seventeen pictures of the window in light and dark (not signed in, waiting with its code, a conversation, the
+devices, letting a device in, a part folded away, the smallest size).
 
 The pictures are in `Window/Tests/MarcelWindowTests/__Snapshots__` and match one macOS version, the one in
 `runtime.txt` there. On another version the picture tests stop and say so: record them again and look at them.
 
 ## Looking at the real app from a terminal
 
-A terminal may not be allowed to see the screen. A debug build can save a picture of its own window instead:
+A terminal may not be allowed to see the screen, or to press a button in an app. A debug build has switches for that.
+Start it with `open -n -W "<the app>" --args <switches>`, or run the program inside it to read what it prints.
+
+| Switch | What it does |
+|---|---|
+| `-MarcelPicture <name>` | Saves a picture of the window as `<name>.png` in `~/Library/Containers/<the app's id>/Data/tmp/` and closes the app |
+| `-MarcelPictureAfter <seconds>` | How long to wait before that picture. Two seconds when left out |
+| `-MarcelServerAddress <address>` | The address field starts with this server, not the edition's |
+| `-MarcelShowCode YES` | A Mac that is not signed in asks for its code at once, and prints `code: <the code>` |
+| `-MarcelDemo YES` | A made-up conversation and made-up devices, with no server. Nothing is stored |
+| `-AppleInterfaceStyle Dark` | macOS's own switch: the window in dark |
+
+**Give every switch a value**, also `YES` where it needs none. macOS reads a switch without a value as taking the next
+word, and a word left over as a file to open: the app then starts with no window.
+
+All of these are left out of the app that is installed.
+
+### Both apps and a server together
+
+This was tried on one Mac, with nothing installed:
 
 ```sh
-make -C src/apps/mac app EDITION=test
-open -n -W "src/apps/mac/.build/xcode-test/Debug/Marcel Bot Test.app" --args -MarcelPicture look
+cd src/server && uv run python -m tests.support.stand_in_backend --port 7466     # prints a pairing link
+export MARCEL_SIMULATOR="Marcel Bot Tests"
+python3 src/apps/ios/scripts/hands.py launch --fresh -- -MarcelNoLock -MarcelPairingLink "<the link>"
+"src/apps/mac/.build/xcode-test/Debug/Marcel Bot Test.app/Contents/MacOS/Marcel Bot Test" \
+  -MarcelServerAddress http://127.0.0.1:7466 -MarcelPicture signed-in -MarcelPictureAfter 150 -MarcelShowCode YES
 ```
 
-The picture is `look.png` in `~/Library/Containers/<the app's id>/Data/tmp/`, and the app closes. Put
-`-AppleInterfaceStyle Dark` first for dark, and `-MarcelDemo` last for the made-up conversation. Both switches are
-left out of the app that is installed.
+Go through "Create your Marcel" on the phone ([docs/testing-the-app.md](../../../docs/testing-the-app.md)), then tap
+the avatar, Devices, "Let a new device in", type the code the Mac printed, Continue, "Yes, let it in". The Mac's
+picture then shows the phone's conversation and avatar.

@@ -1,3 +1,6 @@
+import AvatarKit
+import MarcelChat
+import MarcelCore
 import PixelKit
 import SwiftUI
 
@@ -6,14 +9,40 @@ import SwiftUI
 /// talk lie as two sheets.
 public struct MarcelWindow: View {
     var model: WindowModel
-    var talk: Talk
+    /// Whether this Mac is signed in, and as whom: the same model the iPhone app has.
+    var phone: PhoneModel
     var app: ThisApp
-    @Environment(\.colorScheme) private var scheme
+    /// Asked by a Mac that signs in with a code.
+    var signIn: any SignInService
 
-    public init(model: WindowModel, talk: Talk = .notSignedIn, app: ThisApp = .current) {
+    /// The sign-in with a code, kept while this Mac is not signed in.
+    @State private var newDevice: NewDeviceModel?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
+
+    public init(model: WindowModel, phone: PhoneModel, app: ThisApp = .current,
+                signIn: any SignInService = BackendSignInService()) {
+        #if DEBUG
+        self.init(model: model, phone: phone, app: TryOut.server(app), signIn: signIn, newDevice: nil)
+        #else
+        self.init(model: model, phone: phone, app: app, signIn: signIn, newDevice: nil)
+        #endif
+    }
+
+    /// `newDevice`: a sign-in that is under way already (the tests draw one that waits with its code).
+    init(model: WindowModel, phone: PhoneModel, app: ThisApp, signIn: any SignInService = BackendSignInService(),
+         newDevice: NewDeviceModel?) {
         self.model = model
-        self.talk = talk
+        self.phone = phone
         self.app = app
+        self.signIn = signIn
+        model.signedIn = phone.member != nil
+        _newDevice = State(initialValue: phone.member == nil
+                           ? (newDevice ?? Self.newDevice(phone, app, signIn)) : nil)
+    }
+
+    private static func newDevice(_ phone: PhoneModel, _ app: ThisApp, _ signIn: any SignInService) -> NewDeviceModel {
+        phone.newDevice(address: app.server?.absoluteString ?? "", service: signIn)
     }
 
     /// The smallest size the window takes.
@@ -21,15 +50,15 @@ public struct MarcelWindow: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            Strip(model: model)
+            Strip(model: model, marcel: place)
                 // Under the window's three round buttons.
                 .padding(.top, WindowLook.bar - WindowLook.gap)
             VStack(spacing: 0) {
                 TopBar(model: model)
                 HStack(spacing: WindowLook.gap) {
-                    if model.showsList { PlaceList(model: model).padding(.trailing, -WindowLook.gap) }
+                    if model.showsList { PlaceList(model: model, place: place).padding(.trailing, -WindowLook.gap) }
                     middle.onSheet(scheme)
-                    if model.showsTalk { TalkPanel(place: model.place, talk: talk).onSheet(scheme) }
+                    if model.showsTalk { TalkPanel(place: place, member: phone.member).onSheet(scheme) }
                 }
                 .padding([.trailing, .bottom], WindowLook.gap)
             }
@@ -37,12 +66,41 @@ public struct MarcelWindow: View {
         .background(WindowLook.ground(scheme))
         .ignoresSafeArea()
         .frame(minWidth: WindowLook.smallest.width, minHeight: WindowLook.smallest.height)
+        // The one place the member's avatar and its colours are set; every part of the window reads them.
+        .memberAvatar(phone.avatar)
+        .onChange(of: phone.member == nil, initial: true) { _, out in
+            model.signedIn = !out
+            // A Mac that is signed out again gets a new way in, with nothing of the last one left on it.
+            newDevice = out ? (newDevice ?? Self.newDevice(phone, app, signIn)) : nil
+        }
+        #if DEBUG
+        .task { TryOut.begin(newDevice) }
+        .onChange(of: newDevice?.step) { _, step in TryOut.say(step) }
+        #endif
+        // The server no longer knows this Mac: the sign-in is taken away and the member is asked to sign in again.
+        .onChange(of: phone.signedOut) { _, out in if out { phone.refused() } }
+        .onChange(of: scenePhase) { _, now in phone.scene(now) }
+    }
+
+    /// The chosen place, with the look the member gave their Marcel.
+    private var place: Place {
+        var place = model.place
+        if let member = phone.member, place.id == Place.marcel(name: "").id {
+            place.name = member.chat.assistantName
+            place.avatar = phone.avatar
+        }
+        return place
     }
 
     @ViewBuilder private var middle: some View {
-        switch model.page {
-        case .thisMac: ThisMacPage(app: app, signedIn: talk.signedIn).frame(minWidth: WindowLook.middle)
+        Group {
+            switch model.page {
+            case .thisMac: ThisMacPage(app: app, phone: phone, newDevice: newDevice)
+            case .devices:
+                if let member = phone.member { DevicesPage(devices: member.devices, model: model) }
+            }
         }
+        .frame(minWidth: WindowLook.middle, maxHeight: .infinity, alignment: .top)
     }
 }
 

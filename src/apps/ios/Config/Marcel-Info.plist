@@ -38,5 +38,8 @@
 	<string>$(MARCEL_KEYCHAIN_SERVICE)</string>
 	<key>MarcelURLScheme</key>
 	<string>$(MARCEL_URL_SCHEME)</string>
+	<!-- The server a new phone looks for first: what the one field starts with when it signs in with a code. -->
+	<key>MarcelServerAddress</key>
+	<string>$(MARCEL_SERVER_ADDRESS)</string>
 </dict>
 </plist>

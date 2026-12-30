@@ -8,17 +8,21 @@ public struct PairingAnswer: Equatable, Sendable {
     /// The member's id at the home server, nil from an older backend that does not say. It tells whether the member who
     /// pairs is the one whose unsent messages the phone still keeps (MAR-205).
     public var member: String?
+    /// What the server knows this device by (`dev_…`); nil when it did not say.
+    public var device: String?
 
-    public init(token: String, assistant: Assistant? = nil, member: String? = nil) {
+    public init(token: String, assistant: Assistant? = nil, member: String? = nil, device: String? = nil) {
         self.token = token
         self.assistant = assistant
         self.member = member
+        self.device = device
     }
 }
 
 /// Trades a pairing link's one-time code for the app token and the member's assistant.
 public protocol PairingService: Sendable {
-    func answer(for link: PairingLink) async throws -> PairingAnswer
+    /// `device`: what this device says of itself, kept by the server with the sign-in (docs/contract.md).
+    func answer(for link: PairingLink, device: ThisDevice) async throws -> PairingAnswer
 }
 
 /// The real one: `POST <backend>/pair` with the link's code; the backend answers with the app token, once.
@@ -30,12 +34,16 @@ public struct BackendPairingService: PairingService {
         self.session = session
     }
 
-    public func answer(for link: PairingLink) async throws -> PairingAnswer {
+    public func answer(for link: PairingLink, device: ThisDevice) async throws -> PairingAnswer {
         var request = URLRequest(url: link.backend.appending(path: "pair"))
         request.sayLanguage()
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["code": link.code])
+        struct Asked: Encodable {
+            var code: String
+            var device: ThisDevice
+        }
+        request.httpBody = try JSONEncoder().encode(Asked(code: link.code, device: device))
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await session.data(for: request)
@@ -48,13 +56,16 @@ public struct BackendPairingService: PairingService {
         case 200:
             struct Paired: Decodable {
                 struct Member: Decodable { var id: String }
+                struct Device: Decodable { var id: String }
+                var device: Device?
                 var token: String
                 var member: Member?
             }
             guard let paired = try? JSONDecoder().decode(Paired.self, from: data) else {
                 throw PairingError.refused(status)
             }
-            return PairingAnswer(token: paired.token, assistant: Assistant.read(from: data), member: paired.member?.id)
+            return PairingAnswer(token: paired.token, assistant: Assistant.read(from: data), member: paired.member?.id,
+                                 device: paired.device?.id)
         case 404: throw PairingError.linkNoLongerWorks
         default: throw PairingError.refused(status)
         }
@@ -90,12 +101,15 @@ public struct Pairing: Sendable {
     private let backends: any PairedBackendStore
     private let widget: any WidgetShelf
     private let clock: @Sendable () -> Date
+    /// What this device says of itself when it signs in.
+    public let device: ThisDevice
 
     /// `widget` is where the home-screen widget reads the assistant's name and avatar (APP-WIDGET).
     public init(service: any PairingService, tokens: any TokenStore = KeychainTokenStore(),
                 backends: any PairedBackendStore = UserDefaultsPairedBackendStore(),
                 widget: any WidgetShelf = NoWidgetShelf(),
-                clock: @escaping @Sendable () -> Date = Date.init) {
+                clock: @escaping @Sendable () -> Date = Date.init, device: ThisDevice = .plain) {
+        self.device = device
         self.service = service
         self.tokens = tokens
         self.backends = backends
@@ -140,13 +154,19 @@ public struct Pairing: Sendable {
     @discardableResult
     public func pair(_ text: String) async throws -> PairedBackend {
         let link = try PairingLink(text)
-        let answer = try await service.answer(for: link)
+        return try keep(try await service.answer(for: link, device: device), at: link.backend)
+    }
+
+    /// Keeps a sign-in the server gave, for a pairing link or after a member's yes on another device: the token where
+    /// sign-ins are kept, and the server's address with whose device this now is.
+    @discardableResult
+    func keep(_ answer: PairingAnswer, at address: URL) throws -> PairedBackend {
         // An earlier address goes before the new token comes, so that the two are never kept together.
         backends.clear()
         // Then the token: an address is only remembered once its token is safely kept.
         try tokens.save(answer.token)
-        let backend = PairedBackend(address: link.backend, pairedAt: clock(), assistant: answer.assistant,
-                                    member: answer.member)
+        let backend = PairedBackend(address: address, pairedAt: clock(), assistant: answer.assistant,
+                                    member: answer.member, device: answer.device)
         try backends.save(backend)
         widget.save(WidgetCard(backend))
         return backend

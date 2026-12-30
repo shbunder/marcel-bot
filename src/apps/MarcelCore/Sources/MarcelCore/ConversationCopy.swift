@@ -96,6 +96,7 @@ struct ConversationCopy: Codable, Equatable, Sendable {
 ///
 /// - Locked with Apple's strongest file protection: it cannot be read while the phone is locked.
 /// - Left out of iCloud and computer backups, and never logged.
+/// - Readable by this user only, with its folder: on a Mac that is what protects it.
 /// - A file of another pairing is removed when this one opens. One that cannot be read counts as none.
 public final class ConversationCopyFile: @unchecked Sendable {
     static let writing: Data.WritingOptions = [.atomic, .completeFileProtection]
@@ -144,9 +145,13 @@ public final class ConversationCopyFile: @unchecked Sendable {
             let kept = Kept(address: paired.address, pairedAt: paired.pairedAt, copy: copy)
             guard let data = try? JSONEncoder().encode(kept) else { return }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            // The folder first, so the file is never in a backup, not even for a moment.
+            // The folder first, so the file is never in a backup, not even for a moment, and never open to another
+            // user of the same computer: on a Mac, where Apple's file protection does nothing, that is what keeps
+            // the copy this user's own.
             Self.leaveOutOfBackups(folder)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
             try? data.write(to: file, options: Self.writing)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             Self.leaveOutOfBackups(file)
         }
     }

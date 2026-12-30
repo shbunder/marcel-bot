@@ -25,12 +25,15 @@ public struct Place: Identifiable, Equatable, Sendable {
 /// One line of a place's list. What it opens shows in the middle.
 public enum Page: String, CaseIterable, Identifiable, Sendable {
     case thisMac
+    /// The member's signed-in devices, and letting a new one in. Only while this Mac is signed in.
+    case devices
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .thisMac: String(localized: "This Mac", bundle: .module)
+        case .devices: String(localized: "Devices", bundle: .module)
         }
     }
 }
@@ -85,8 +88,18 @@ public final class WindowModel {
     /// The place whose list and talk show.
     public var place: Place { places.first { $0.id == chosen } ?? places[0] }
 
+    /// Whether this Mac is signed in: a Mac that is not has nothing but itself to show.
+    public var signedIn = false {
+        didSet {
+            if !pages.contains(page) { page = pages[0] }
+            if !signedIn { lettingIn = false }
+        }
+    }
+    /// On the page of the devices: whether a new device is being let in, in place of the list.
+    public var lettingIn = false
+
     /// The lines of the chosen place's list.
-    public var pages: [Page] { [.thisMac] }
+    public var pages: [Page] { signedIn ? [.thisMac, .devices] : [.thisMac] }
 
     /// Chooses a place of the strip. One that is not there changes nothing.
     public func choose(_ id: Place.ID) {
@@ -98,6 +111,7 @@ public final class WindowModel {
     public func open(_ page: Page) {
         guard pages.contains(page) else { return }
         self.page = page
+        lettingIn = false
     }
 
     public func foldList() {

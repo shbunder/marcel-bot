@@ -15,7 +15,7 @@ final class InDutchTests: XCTestCase {
         let server = StubServer()
         server.on("POST /pair", .status(200, #"{"token": "t"}"#))
         _ = try await BackendPairingService(session: server.session)
-            .answer(for: PairingLink("https://marcel.example.org/pair#code"))
+            .answer(for: PairingLink("https://marcel.example.org/pair#code"), device: .plain)
         XCTAssertEqual(server.requests.first?.headers["Accept-Language"], "nl")
     }
 

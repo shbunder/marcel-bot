@@ -24,6 +24,9 @@ public struct ChatScreen: View {
     var inbox: AskInbox
     /// The member's side chats. Nil: no bar, and no side chats (previews).
     var sides: SideChatsModel?
+    /// The member's signed-in devices, for "Your Marcel". Nil: no row for them.
+    var devices: DevicesModel?
+    var opensYourMarcel: Bool
     var disconnect: () -> Void
 
     /// The full screens over the conversation: "Your Marcel" behind the avatar (PROFILE-1), and the sign-in a
@@ -47,10 +50,15 @@ public struct ChatScreen: View {
     @Environment(\.memberAvatar) private var avatar
     @Environment(\.colorScheme) private var scheme
 
+    /// `devices`: the member's devices, for the "Devices" row of "Your Marcel". Nil: no row.
+    /// `opensYourMarcel`: false where "Your Marcel" is not behind the avatar, as in the Mac's window. The avatar then
+    /// only shows.
     public init(model: ChatModel, phone: PairedBackend? = nil, connections: ConnectionsModel? = nil,
                 yours: YourMarcelModel, settings: PhoneSettings = .standIn(), inbox: AskInbox = .shared,
-                showsYourMarcel: Bool = false, sides: SideChatsModel? = nil,
-                disconnect: @escaping () -> Void = {}) {
+                showsYourMarcel: Bool = false, sides: SideChatsModel? = nil, devices: DevicesModel? = nil,
+                opensYourMarcel: Bool = true, disconnect: @escaping () -> Void = {}) {
+        self.devices = devices
+        self.opensYourMarcel = opensYourMarcel
         self.model = model
         self.phone = phone
         self.connections = connections
@@ -78,7 +86,8 @@ public struct ChatScreen: View {
                                 connect: { place = .connect($0) }, onPullUp: pullUp, openNote: note)
             .safeAreaInset(edge: .top, spacing: 0) {
                 ChatAvatarButton(name: model.assistantName, avatar: model.avatar, word: model.statusWord,
-                                 needsYou: connections?.needsYou ?? 0) { place = .yourMarcel }
+                                 needsYou: connections?.needsYou ?? 0,
+                                 open: opensYourMarcel ? { place = .yourMarcel } : nil)
                     // Under the avatar, over the messages: they fade out as they scroll up behind it.
                     .onPlainGround(statusBar: statusBar)
                     .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).maxY }) { avatarEnd = $0 }
@@ -116,7 +125,7 @@ public struct ChatScreen: View {
             switch open {
             case .yourMarcel:
                 YourMarcelScreen(model: yours, connections: connections, phone: phone, settings: settings,
-                                 disconnect: disconnect) { place = nil }
+                                 devices: devices, disconnect: disconnect) { place = nil }
             case .connect(let route):
                 // The same screens as Connections, opened at the offered connection's sign-in.
                 if let connections {
@@ -175,10 +184,27 @@ struct ChatAvatarButton: View {
     var word: String?
     /// How many connections need the member: the mark is orange when any do.
     var needsYou = 0
-    var open: () -> Void
+    /// Nil: the avatar opens nothing, and has no mark that says it does.
+    var open: (() -> Void)?
     @Environment(\.memberAvatar) private var look
 
     var body: some View {
+        if let open { button(open) } else { onlyShown }
+    }
+
+    /// The avatar where nothing is behind it: it shows what Marcel is doing, and that is all.
+    private var onlyShown: some View {
+        VStack(spacing: 0) {
+            LivingAvatarView(look: look, state: avatar, box: FeedMetrics.avatar, name: name)
+            if let word { StatusWord(text: word) }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func button(_ open: @escaping () -> Void) -> some View {
         Button(action: open) {
             VStack(spacing: 0) {
                 LivingAvatarView(look: look, state: avatar, box: FeedMetrics.avatar, name: name)

@@ -3,7 +3,7 @@ import XCTest
 
 @testable import MarcelCore
 
-/// MAR-261: "Disconnect this phone" also tells the home server, which then lets the phone's token in no longer and
+/// MAR-261: "Disconnect this phone" also tells the home server (`DELETE /devices/<this device>`, docs/contract.md), which then lets the phone's token in no longer and
 /// sends nothing more to its push address. The phone disconnects whether or not the server can be told.
 final class DisconnectTests: XCTestCase {
     private var server: StubServer!
@@ -16,9 +16,14 @@ final class DisconnectTests: XCTestCase {
         pairing = Pairing(service: FakePairingService(token: "the-app-token"), tokens: tokens, backends: backends)
     }
 
-    private func leave() async throws -> Bool {
+    private func leave(knowing device: String? = "dev_phone1") async throws -> Bool {
+        let service = FakePairingService(token: "the-app-token")
+        service.device = device
+        pairing = Pairing(service: service, tokens: tokens, backends: backends)
         _ = try await pairing.pair("https://marcel.example.org/pair#code")
-        let tell = pairing.leave { BackendDisconnect(address: $0.address, session: self.server.session) }
+        let tell = pairing.leave {
+            BackendDisconnect(address: $0.address, device: $0.device, session: self.server.session)
+        }
         // Forgotten before the server is asked anything.
         XCTAssertNil(pairing.backend)
         XCTAssertEqual(server.requests.count, 0)
@@ -26,7 +31,7 @@ final class DisconnectTests: XCTestCase {
     }
 
     func testTheServerIsToldWithTheTokenThePhoneHad() async throws {
-        server.on("DELETE /phone", .status(204))
+        server.on("DELETE /devices/dev_phone1", .status(204))
 
         let told = try await leave()
 
@@ -34,12 +39,35 @@ final class DisconnectTests: XCTestCase {
         let sent = try XCTUnwrap(server.requests.first)
         XCTAssertEqual(server.requests.count, 1)
         XCTAssertEqual(sent.host, "marcel.example.org")
+        XCTAssertEqual(sent.path, "/devices/dev_phone1")
         XCTAssertEqual(sent.headers["Authorization"], "Bearer the-app-token")
         XCTAssertNil(try tokens.token())
     }
 
+    /// A phone paired before devices had an id: the list says which one it is (`this_one`), and that one is signed out.
+    func testADeviceThatWasNeverToldItsIdAsksTheListWhichItIs() async throws {
+        server.on("GET /devices", .json(200, Contract.text("devices")))
+        server.on("DELETE /devices/dev_phone1", .status(204))
+
+        let told = try await leave(knowing: nil)
+
+        XCTAssertTrue(told)
+        XCTAssertEqual(server.requests.map { "\($0.method) \($0.path)" }, ["GET /devices", "DELETE /devices/dev_phone1"])
+        XCTAssertEqual(Set(server.requests.map { $0.headers["Authorization"] }), ["Bearer the-app-token"])
+    }
+
+    func testNoOtherDeviceOfTheMemberIsEverSignedOutInItsPlace() async throws {
+        // A list that does not say which device asks: nothing is signed out, and the member is told the server was not.
+        server.on("GET /devices", .json(200, #"{"devices": [{"id": "dev_mac1", "name": "A Mac", "kind": "mac"}]}"#))
+
+        let told = try await leave(knowing: nil)
+
+        XCTAssertFalse(told)
+        XCTAssertEqual(server.requests.map(\.method), ["GET"])
+    }
+
     func testAServerOutOfReachIsNotToldButThePhoneIsDisconnectedAnyway() async throws {
-        server.on("DELETE /phone", .offline)
+        server.on("DELETE /devices/dev_phone1", .offline)
 
         let told = try await leave()
 
@@ -49,7 +77,7 @@ final class DisconnectTests: XCTestCase {
     }
 
     func testAServerThatNoLongerKnowsThePhoneCountsAsTold() async throws {
-        server.on("DELETE /phone", .status(401))
+        server.on("DELETE /devices/dev_phone1", .status(401))
 
         let told = try await leave()
 
@@ -57,7 +85,7 @@ final class DisconnectTests: XCTestCase {
     }
 
     func testAServerThatFailsIsNotTold() async throws {
-        server.on("DELETE /phone", .status(500))
+        server.on("DELETE /devices/dev_phone1", .status(500))
 
         let told = try await leave()
 
@@ -65,7 +93,9 @@ final class DisconnectTests: XCTestCase {
     }
 
     func testAPhoneThatWasNotPairedTellsNobody() async {
-        let tell = pairing.leave { BackendDisconnect(address: $0.address, session: self.server.session) }
+        let tell = pairing.leave {
+            BackendDisconnect(address: $0.address, device: $0.device, session: self.server.session)
+        }
 
         let told = await tell()
 

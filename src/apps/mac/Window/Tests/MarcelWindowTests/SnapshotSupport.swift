@@ -85,10 +85,12 @@ enum Snapshot {
     /// Checks `view` in light and dark against its pictures.
     static func assert<V: View>(
         _ view: V, named name: String, size: CGSize, variants: [Variant] = Variant.allCases,
-        file: StaticString = #filePath, line: UInt = #line
+        before: () -> Void = {}, file: StaticString = #filePath, line: UInt = #line
     ) {
         guard checkRuntime(file: file, line: line) else { return }
         for variant in variants {
+            // What the window resets when it is made (which page is open) is set again for each picture.
+            before()
             let fileName = "\(name).\(variant.rawValue).png"
             guard let image = render(view, variant: variant, size: size) else {
                 XCTFail("\(fileName): the view did not draw", file: file, line: line)

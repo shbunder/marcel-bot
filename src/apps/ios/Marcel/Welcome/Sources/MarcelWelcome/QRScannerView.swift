@@ -2,6 +2,16 @@
 import SwiftUI
 import UIKit
 
+/// The camera that reads a code, for the screens of other packages: where a signed-in phone lets a new device in
+/// (MarcelChat, "Devices"). It reports each code it reads, one at a time.
+public struct CodeCamera: View {
+    let onCode: @MainActor (String) async -> Void
+
+    public init(onCode: @escaping @MainActor (String) async -> Void) { self.onCode = onCode }
+
+    public var body: some View { QRScannerView(onCode: onCode) }
+}
+
 /// The camera, reporting each QR code it reads, one at a time (`ScanGate`). Shows a plain note where there is no camera.
 struct QRScannerView: UIViewControllerRepresentable {
     let onCode: @MainActor (String) async -> Void

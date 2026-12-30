@@ -15,6 +15,7 @@ extension EnvironmentValues {
 public struct WelcomeView: View {
     @State private var flow: WelcomeFlow
     private let note: String?
+    private let another: (() -> Void)?
 
     /// After disconnecting from a home server that could not be reached (MAR-261).
     public static var serverNotTold: String {
@@ -32,15 +33,18 @@ public struct WelcomeView: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// `note`: one sentence shown under the grey line, such as `serverNotTold`.
-    public init(note: String? = nil, pair: @escaping (String) async throws -> Void) {
+    /// `another`: opens signing in with a code that a device of the member lets in. Nil: no such way here.
+    public init(note: String? = nil, another: (() -> Void)? = nil, pair: @escaping (String) async throws -> Void) {
         _flow = State(initialValue: WelcomeFlow(pair: pair))
         self.note = note
+        self.another = another
     }
 
     /// A given flow, for the snapshot tests of each step.
-    init(flow: WelcomeFlow, note: String? = nil) {
+    init(flow: WelcomeFlow, note: String? = nil, another: (() -> Void)? = nil) {
         _flow = State(initialValue: flow)
         self.note = note
+        self.another = another
     }
 
     public var body: some View {
@@ -110,6 +114,14 @@ public struct WelcomeView: View {
                     .foregroundStyle(Neutral.quiet(scheme).color)
                     .frame(minWidth: PixelMetrics.minTapTarget, minHeight: PixelMetrics.minTapTarget)
                     .buttonStyle(.plain)
+                // For a member who uses Marcel on another device already: that device lets this phone in, no link.
+                if let another {
+                    Button(String(localized: "Sign in with another device", bundle: .module), action: another)
+                        .font(.subheadline)
+                        .foregroundStyle(Neutral.quiet(scheme).color)
+                        .frame(minWidth: PixelMetrics.minTapTarget, minHeight: PixelMetrics.minTapTarget)
+                        .buttonStyle(.plain)
+                }
             }
         case .scan:
             Group {
