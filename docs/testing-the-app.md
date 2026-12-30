@@ -132,9 +132,9 @@ hands stop
 
 A pairing link works once. For another run from a fresh install, start the stand-in server again for a new link.
 
-## The twenty-nine fixed journeys
+## The thirty fixed journeys
 
-Twenty-nine journeys through what a member does most, and what would hurt most when broken. Run them after a change
+Thirty journeys through what a member does most, and what would hurt most when broken. Run them after a change
 to the app. They are not part of `make check`. One command runs them all, from the repo root:
 
 ```sh
@@ -176,7 +176,7 @@ FAIL   7 out-of-reach         A message the home server never got can be sent ag
 ```
 
 A journey that fails says which step, prints what was on screen, and leaves a picture. It exits with 1 when any
-journey failed. All twenty-nine take about twenty minutes, and half an hour on a Mac that is busy with other work.
+journey failed. All thirty take about twenty minutes, and half an hour on a Mac that is busy with other work.
 A journey that fails on a busy Mac may only have been too slow: run it again by itself before you look further.
 
 One of them, `in-dutch`, starts the app as on a phone set to Dutch (`-AppleLanguages (nl)`) and walks from pairing
@@ -233,6 +233,7 @@ simulator's language, and the stand-in model answers in English: neither is the 
 | 27 | project-waits | Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off | Projects, Garden, say "How much are the stones in quote.txt?"; close and open the app, Projects, Garden; the Mac comes back | "“Garden plans” is on MacBook, which is off now."; "Garden plans is on a Mac that is off. I read quote.txt once it is on."; "Waits: Read quote.txt", also after opening again, with "something waits for a Mac" in the list; then "quote.txt says: Stones: 1,240 euros" once, and nothing waits |
 | 28 | project-cancel | Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off | Projects, Garden, say "How much are the stones in quote.txt?", Cancel; the Mac comes back | "Waits: Read quote.txt" goes at Cancel, with no second question; the backend keeps nothing waiting; with the Mac back, "Reads “Garden plans” on MacBook." and no answer about the file |
 | 29 | stop-in-a-side-chat | Paired, in the conversation | Side chats, New side chat, say "Tell me a long story", tap Stop while it answers, say "A short one then", Back to side chats, Back to the conversation | The side chat says it was stopped and takes the next message: "Heard 2. Last: A short one then"; the main conversation has no stopped reply |
+| 30 | settings-tone | Paired, in the conversation | Avatar, Settings, tap "playful" under the line about how the assistant talks, Back; Settings, "Back to normal", Back | The server's own line above the setting; after the tap "Back to normal: “plain”" under it, and "Your Marcel" says "Behaviour, Playful"; after "Back to normal" it says "Behaviour, Plain" again |
 
 "Paired, in the conversation" means: a fresh install, paired with a new stand-in server through `-MarcelPairingLink`, through
 "Create your Marcel" as offered.

@@ -1,4 +1,5 @@
 import Foundation
+import MarcelChat
 import MarcelCore
 import WidgetKit
 

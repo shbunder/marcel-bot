@@ -1,10 +1,10 @@
-"""The twenty-nine fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
+"""The thirty fixed journeys: what a member does most with the app, and what hurts most when broken (APP-TEST-1).
 
 Each journey starts the app in a simulator of its own, against a stand-in backend of its own (the real marcel-agent
 with the tests' scripted model, src/agent/tests/support/stand_in_backend.py), taps and types through hands.py, and
 checks what must be on screen. A journey that fails leaves a picture of the screen. See docs/testing-the-app.md.
 
-    python3 src/apps/ios/scripts/journeys.py                  all twenty-nine
+    python3 src/apps/ios/scripts/journeys.py                  all thirty
     python3 src/apps/ios/scripts/journeys.py comes-back       one or more, by name or number
     python3 src/apps/ios/scripts/journeys.py --list           what each one does
 
@@ -1123,7 +1123,7 @@ DUCK = "A yellow duck with an orange bill and a bow"
 GIRAFFE_IN_DUTCH = "Een goudgele giraf met kastanjebruine vlekken en een strik"
 
 
-# --- The twenty-nine journeys -----------------------------------------------------------------------------------------
+# --- The thirty journeys ---------------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -2204,6 +2204,34 @@ def project_cancel(t: Tester) -> None:
     t.not_see("Waits")
 
 
+TONE_SAYS = "How your assistant talks to you: plain, warm or playful"
+"""What the server says above the setting of Marcel's tone, in English. The app shows it as it comes."""
+
+
+def settings_tone(t: Tester) -> None:
+    """Step 7: a setting changed in "Settings" is saved on the server, and shows where the same value is shown by
+    another door: "Your Marcel"."""
+    t.paired()
+    t.open_your_marcel()
+    t.see("Behaviour, Plain")
+    t.tap("Settings")
+    # The member's own file, read from the server: each setting under the server's own line.
+    t.see(TONE_SAYS)
+    t.not_see("Back to normal")  # nothing was changed yet
+    t.tap(f"{TONE_SAYS}: playful")
+    # Saved: it now stands with what was changed, with its way back.
+    t.see("Back to normal: “plain”")
+    t.tap("Back")
+    # A tone has one value, whichever door changed it.
+    t.see("Behaviour, Playful")
+    # And back to normal, from the settings.
+    t.tap("Settings")
+    t.tap("Back to normal: “plain”")
+    t.gone("Back to normal: “plain”")
+    t.tap("Back")
+    t.see("Behaviour, Plain")
+
+
 JOURNEYS = [
     Journey(
         "first-answer", "From a fresh install to a first answer", "The app never installed",
@@ -2427,6 +2455,14 @@ JOURNEYS = [
         'The side chat says it was stopped and takes the next message: "Heard 2. Last: A short one then"; the main '
         "conversation has no stopped reply", stop_in_a_side_chat,
     ),
+    Journey(
+        "settings-tone", "A setting is changed under Settings, and shows where the same value is shown elsewhere",
+        "Paired, in the conversation",
+        'Avatar, Settings, tap "playful" under the line about how the assistant talks, Back; Settings, '
+        '"Back to normal", Back',
+        'The server\'s own line above the setting; after the tap "Back to normal: “plain”" under it, and "Your '
+        'Marcel" says "Behaviour, Playful"; after "Back to normal" it says "Behaviour, Plain" again', settings_tone,
+    ),
 ]
 
 
@@ -2534,7 +2570,7 @@ def shut_down(phone: hands.Phone) -> None:
 
 def main(argv: list[str], run: Callable[[List[str]], str] = run_or_fail, new_backend=None) -> int:
     parser = argparse.ArgumentParser(prog="journeys.py", description=__doc__.split("\n")[0])
-    parser.add_argument("journeys", nargs="*", help="names or numbers; all twenty-nine when left out")
+    parser.add_argument("journeys", nargs="*", help="names or numbers; all thirty when left out")
     parser.add_argument("--list", action="store_true", help="say what each journey does and stop")
     parser.add_argument("--table", action="store_true", help="print the journeys as the table of the guide and stop")
     parser.add_argument("--pictures", default=PICTURES, help=f"where pictures and logs go (default {PICTURES})")
