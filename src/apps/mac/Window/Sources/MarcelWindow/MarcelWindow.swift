@@ -231,7 +231,8 @@ struct TopBar: View {
                         finds = false
                     }
                     .background {
-                        Button("") { finds = true } // not shown: a button nobody sees, for its keys
+                        // A button nobody sees, for its keys.
+                        Button(action: { finds = true }, label: { EmptyView() })
                             .keyboardShortcut("k", modifiers: .command)
                             .opacity(0)
                             .accessibilityHidden(true)
