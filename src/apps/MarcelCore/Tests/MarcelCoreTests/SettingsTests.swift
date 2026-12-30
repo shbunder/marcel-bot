@@ -75,7 +75,7 @@ final class BackendSettingsTests: XCTestCase {
         func setting(_ key: String) throws -> Setting { try XCTUnwrap(family.settings.first { $0.key == key }, key) }
 
         XCTAssertEqual(family.version, 3)
-        XCTAssertEqual(family.settings.count, 14)
+        XCTAssertEqual(family.settings.count, 20)
         let provider = try setting("accounts.home.provider")
         XCTAssertEqual(provider.kind, .choice)
         XCTAssertEqual(provider.choices?.count, 8)
@@ -299,7 +299,7 @@ final class DemoSettingsTests: XCTestCase {
         let files = try await parent.files()
         XCTAssertEqual(files, ["mine", "family", "projects/prj_garden", "projects/prj_taxes"])
         let family = try await parent.file("family")
-        XCTAssertEqual(family.settings.count, 14)
+        XCTAssertEqual(family.settings.count, 20)
     }
 
     func testAChangeIsAppliedAndTheVersionGoesUpAndAnOldVersionIsRefused() async throws {
