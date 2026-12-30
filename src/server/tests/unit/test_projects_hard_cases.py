@@ -650,3 +650,16 @@ def test_what_the_member_takes_away_while_it_is_being_done_is_not_written(quick:
     assert project(quick, made)['waiting'] == []
     assert notes(quick, made) == []
     assert quick.pushed == []
+
+
+def test_what_the_member_took_away_is_not_brought_back_by_work_that_would_wait_on(marcel: AppDriver) -> None:
+    mac, _ = a_mac(marcel)
+    made = new_project(marcel, mac)
+    waits(marcel, made, mac)
+    [waiting] = projects(marcel).of('ann')[0].waiting
+    assert projects(marcel).no_longer_waits('ann', made, waiting.id) == waiting
+
+    assert not projects(marcel).waits_as('ann', made, replace(waiting, tries=1))
+    assert projects(marcel).tried('ann', made, waiting.id) is None
+
+    assert project(marcel, made)['waiting'] == []
