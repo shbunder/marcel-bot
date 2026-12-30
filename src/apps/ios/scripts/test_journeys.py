@@ -289,6 +289,24 @@ class Seeing(Steps):
         with self.assertRaises(journeys.Failed):
             tester.scroll_up_to("Note number 1", tries=3)
 
+    def test_scrolls_down_a_long_page_until_what_is_to_be_tapped_is_in_sight(self):
+        """A long page of settings: what is further down is listed by the simulator at a place below the screen,
+        where a tap is refused ("The point is outside the 402x874 screen")."""
+        below = screen(text("Whether Marcel may search the web", y=1400))
+        nearly = screen(text("Whether Marcel may search the web", y=860))
+        in_sight = screen(text("Whether Marcel may search the web", y=520))
+        phone, tester = self.phone_and_tester(below, nearly, in_sight)
+        tester.scroll_down_to("Whether Marcel may search the web")
+        swipes = [command for command in phone.actions() if command[:2] == ["axe", "swipe"]]
+        self.assertEqual(len(swipes), 2, "also past the bottom edge, where a finger does not reach")
+        # A finger that moves up brings what is further down.
+        self.assertGreater(int(swipes[0][swipes[0].index("--start-y") + 1]), int(swipes[0][swipes[0].index("--end-y") + 1]))
+
+    def test_scrolling_down_gives_up_too(self):
+        _, tester = self.phone_and_tester(screen())
+        with self.assertRaisesRegex(journeys.Failed, "did not come into sight after scrolling down 3 times"):
+            tester.scroll_down_to("Whether Marcel may search the web", tries=3)
+
 
 class TheApp(Steps):
     def test_a_fresh_install_removes_it_first_and_starts_it_unlocked_with_its_place_switch_on(self):

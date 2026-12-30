@@ -958,6 +958,20 @@ class Tester:
             self.phone.axe("swipe", "--start-x", "201", "--start-y", "300", "--end-x", "201", "--end-y", "700")
         raise Failed(f'"{words}" did not come into sight after scrolling up {tries} times.\n{self.on_screen()}')
 
+    def scroll_down_to(self, words: str, tries: int = 12) -> None:
+        """Scrolls a long page further down until what is called or says `words` is in sight, with room for a finger:
+        below the top and well above the bottom edge. What is further down is listed at a place below the screen,
+        where a tap is refused."""
+        for _ in range(tries):
+            elements, _ = self.screen()
+            found = hands.by_name(elements, words) or hands.says(elements, words)
+            if found is not None and TOP < found.y < BOTTOM - REACH:
+                return
+            self.phone.axe("swipe", "--start-x", "201", "--start-y", "600", "--end-x", "201", "--end-y", "320",
+                           "--duration", "0.4")
+            self.phone.sleep(0.6)
+        raise Failed(f'"{words}" did not come into sight after scrolling down {tries} times.\n{self.on_screen()}')
+
     def pull_up_past_the_end(self) -> None:
         """Pulls the conversation up past its end, with a finger, and lets go (BAR-1): the side chats open, unless
         something is still arriving. Starts above the keyboard, which may be up after typing."""
@@ -1114,6 +1128,8 @@ def english_on(elements: list[hands.Element], english: list[re.Pattern[str]]) ->
 TOP = 160
 BOTTOM = 874
 """The height of the simulator's screen (an iPhone 17), in points."""
+REACH = 90
+"""Points above the bottom edge where a finger still taps what it means to: above the home bar."""
 """Where the avatar and the blurred band at the top of the conversation end, in points from the top of the screen."""
 
 
@@ -2252,22 +2268,27 @@ def family_settings(t: Tester) -> None:
     # The stand-in's member runs this Marcel: the server names the family's file for them.
     t.tap("The family's settings")
     t.see("Which AI company the account \"home\" is with")
-    # Taking the web away from a member: the switch, with what a wrong value can do beside it.
-    t.see(WEB_SAYS)
+    # Taking the web away from a member: the switch, with what a wrong value can do beside it. It is further down
+    # the page, under the account.
+    t.scroll_down_to(WEB_SAYS)
     t.see("A wrong value here can show something of a member to somebody else.")
     t.not_see("Back to normal: “Yes”")
     t.tap(WEB_SAYS)
-    t.see("Back to normal: “Yes”")
+    t.scroll_down_to("Back to normal: “Yes”")
     t.tap("Back to normal: “Yes”")
     t.gone("Back to normal: “Yes”")
     # A new account, with the company's usual models, and away again after one question.
+    t.scroll_down_to("Add an account…")
     t.tap("Add an account…")
+    t.scroll_down_to("Name of the account")
     t.tap("Name of the account")
     t.type("work")
     t.keyboard_away()
+    t.scroll_down_to("openai")
     t.tap("openai")
+    t.scroll_down_to("Add the account")
     t.tap("Add the account")
-    t.see("Take “work” away…")
+    t.scroll_down_to("Take “work” away…")
     t.tap("Take “work” away…")
     t.see("Take the account “work” away?")
     t.see("No member uses this account now.")
