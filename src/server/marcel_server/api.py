@@ -575,13 +575,23 @@ def _took_too_long_and_kept(hung: Sequence[ToolCallPart]) -> Said:
     return Said(_KEPT_AFTER_TOO_LONG.en + broken_off.en, _KEPT_AFTER_TOO_LONG.nl + broken_off.nl)
 
 
-def _took_too_long(_: RunCancelled) -> None:
-    """What the app is told when a side chat's turn is ended for running out of time.
+def _side_chat_stopped_or_took_too_long(
+    store: ConversationStore, member_id: str, side_chat_id: str, clock: WorkClock
+) -> Callable[[RunCancelled], Coroutine[Any, Any, None]]:
+    """What ends a side chat's turn that was cut short. Stopped by the member, what was written so far is kept in the
+    side chat, as in the main conversation. Out of time, nothing of it is kept and the app is told so.
 
     Raising is how the model library is asked to end the reply with an error. Left alone, it
     ends a stopped turn exactly as it ends a finished one, and the app could not tell.
     """
-    raise TookTooLongError(_SIDE_CHAT_TOOK_TOO_LONG)
+
+    async def cut_short(cancelled: RunCancelled) -> None:
+        if clock.ran_out:
+            raise TookTooLongError(_SIDE_CHAT_TOOK_TOO_LONG)
+        # Kept by the side chat's id, beside the member's own conversation, as a project's is.
+        await keep_what_was_written(store, member_id, cancelled, project=side_chat_id)
+
+    return cut_short
 
 
 _SIDE_CHAT_TOOK_TOO_LONG = Said(
@@ -1730,6 +1740,7 @@ def _side_chat_turns(
         member, record = await found(credentials, side_chat_id)
         language = _language(request)
         await _take_in(request, conversations, member, language)
+        store = conversations.for_the_model(member.id)
         stopping = CancellationToken()
         clock = WorkClock(answering.max_seconds_per_turn, stopping.cancel)
         response = await PlainAdapter.where(answering.jobs.zone, language).dispatch_request(
@@ -1737,17 +1748,17 @@ def _side_chat_turns(
             agent=answering.agent,
             deps=_deps(member, sent_before, side_chat_id, clock, language),
             model=answering.side_chat_model,
-            conversation_store=conversations.for_the_model(member.id),
+            conversation_store=store,
             conversation_scope=member.id,
             conversation_id=side_chat_id,
             usage_limits=UsageLimits(request_limit=None),
             cancellation_token=stopping,
-            on_cancel=_took_too_long,
+            on_cancel=_side_chat_stopped_or_took_too_long(store, member.id, side_chat_id, clock),
         )
         if not isinstance(response, StreamingResponse):
             return response
         here = _Conversation(side_chat_id, member.id, turns, sent_before, _STILL_ANSWERING_ON_THE_SIDE, side.cut_off)
-        answer = await here.answer(request, response)
+        answer = await here.answer(request, response, stop=stopping.cancel)
         if record.title is None and (typed := _first_words_typed(await request.body())):
             await side_chats.name_after(member.id, record, typed)
         return answer
@@ -1760,6 +1771,14 @@ def _side_chat_turns(
         if turn is None:
             return Response(status_code=204)
         return StreamingResponse(turn.follow(), media_type=turn.media_type)
+
+    @door.post('/side-chats/{side_chat_id}/agent/stop', status_code=204)
+    async def stop_side_chat(side_chat_id: str, credentials: _Credentials) -> Response:
+        """Stops the running turn of this one side chat, and answers once it is over. What Marcel wrote so far is
+        kept, marked as stopped. The main conversation and the other side chats go on."""
+        await found(credentials, side_chat_id)
+        await turns.stop(side_chat_id)
+        return Response(status_code=204)
 
     @door.post('/side-chats/{side_chat_id}/to-conversation', status_code=201)
     async def send_to_the_conversation(side_chat_id: str, note: _Note, credentials: _Credentials) -> dict[str, object]:
