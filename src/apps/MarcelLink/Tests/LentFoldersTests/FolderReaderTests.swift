@@ -621,7 +621,7 @@ final class FolderReaderTests: XCTestCase {
     }
 }
 
-/// The folders that are lent, as the test changes them.
+/// Whether a thread fetched from iCloud, each time the reader looked at the lent folders.
 final class Policies: @unchecked Sendable {
     private let lock = NSLock()
     private var noted: [Int32] = []
@@ -638,6 +638,7 @@ final class Opening: @unchecked Sendable {
     var isDone: Bool { lock.withLock { opened } }
 }
 
+/// The folders that are lent, as the test changes them.
 final class Lent: @unchecked Sendable {
     private let lock = NSLock()
     private var folders: [LentFolder]

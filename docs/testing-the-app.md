@@ -134,7 +134,7 @@ A pairing link works once. For another run from a fresh install, start the stand
 
 ## The twenty-five fixed journeys
 
-Twenty-three journeys through what a member does most, and what would hurt most when broken. Run them after a change
+Twenty-five journeys through what a member does most, and what would hurt most when broken. Run them after a change
 to the app. They are not part of `make check`. One command runs them all, from the repo root:
 
 ```sh

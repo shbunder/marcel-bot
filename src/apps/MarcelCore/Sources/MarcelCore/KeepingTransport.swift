@@ -206,6 +206,7 @@ public actor KeepingTransport: ChatTransport {
     }
     /// The backend's live stream as it is: what it tells is loaded through `conversation`, which keeps it.
     public nonisolated func liveChanges() -> AsyncThrowingStream<Int, Error>? { server.liveChanges() }
+    public nonisolated func liveEvents() -> AsyncThrowingStream<LiveEvent, Error>? { server.liveEvents() }
     public func has(_ ids: [String]) async throws -> Set<String> { try await server.has(ids) }
     public func attachment(at address: String) async throws -> Data { try await server.attachment(at: address) }
     public func seen(_ runId: String) async { await server.seen(runId) }

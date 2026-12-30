@@ -20,6 +20,8 @@ public struct BackendTransport: ConversationServer {
     private let phone: (any PhoneAnswering)?
     /// The side chat this transport speaks to, or nil for the member's one conversation (ADR-017).
     private var sideChatId: String?
+    /// The project whose sidekick this transport speaks to (docs/contract.md, "Projects"), or nil.
+    private var projectId: String?
 
     /// How long to wait before each try to get a broken turn back: about half a minute in all.
     public static let retryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15)]
@@ -55,11 +57,23 @@ public struct BackendTransport: ConversationServer {
         return transport
     }
 
+    /// The same transport for the talk with a project's sidekick: its conversation and its turns go to the project's
+    /// own addresses, in the form of the main conversation.
+    public func project(_ id: String) -> BackendTransport {
+        var transport = self
+        transport.sideChatId = nil
+        transport.projectId = id
+        return transport
+    }
+
+    /// Whether this is the member's one conversation, and not a side chat or a project.
+    private var isMain: Bool { sideChatId == nil && projectId == nil }
+
     public func conversation() async throws -> Conversation { try await conversation(newest: Self.shownMessages) }
 
     public func earlier(before cursor: String) async throws -> Conversation {
-        // A side chat is shown whole from its newest messages: the backend gives no page before them.
-        if sideChatId != nil { return Conversation(messages: [], running: false) }
+        // A side chat and a project are shown whole: the backend gives no page before what it gave.
+        if !isMain { return Conversation(messages: [], running: false) }
         return try await conversation(newest: Self.shownMessages, before: cursor)
     }
 
@@ -102,13 +116,34 @@ public struct BackendTransport: ConversationServer {
     // MARK: The live stream
 
     public func liveChanges() -> AsyncThrowingStream<Int, Error>? {
-        // The stream tells of the main conversation only: a side chat would load again at each change there (SIDE-1b).
-        guard sideChatId == nil else { return nil }
+        guard let events = liveEvents() else { return nil }
         let (stream, continuation) = AsyncThrowingStream<Int, Error>.makeStream()
         let task = Task {
             do {
-                for try await line in try await openChanges().lines {
-                    if let number = Self.changedNumber(in: line) { continuation.yield(number) }
+                for try await event in events {
+                    if case .changed(let number) = event { continuation.yield(number) }
+                }
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return stream
+    }
+
+    public func liveEvents() -> AsyncThrowingStream<LiveEvent, Error>? {
+        // The one stream is the main conversation's: a side chat or a project opens none of its own.
+        guard isMain else { return nil }
+        let (stream, continuation) = AsyncThrowingStream<LiveEvent, Error>.makeStream()
+        let task = Task {
+            do {
+                let lines = try await openChanges().lines
+                continuation.yield(.opened)
+                // By its events: a project's number is never taken for the main conversation's.
+                var reader = LiveEvents()
+                for try await line in lines {
+                    if let event = reader.read(line) { continuation.yield(event) }
                 }
                 continuation.finish()
             } catch is URLError {
@@ -138,13 +173,6 @@ public struct BackendTransport: ConversationServer {
         case 401: throw TransportError.signedOut
         case let status: throw TransportError.refused(status)
         }
-    }
-
-    /// The number in a `data:` line of the change stream; nil for any other line.
-    static func changedNumber(in line: String) -> Int? {
-        guard line.hasPrefix("data:") else { return nil }
-        struct Changed: Decodable { var number: Int }
-        return try? JSONDecoder().decode(Changed.self, from: Data(line.dropFirst(5).utf8)).number
     }
 
     // MARK: A turn
@@ -208,15 +236,17 @@ public struct BackendTransport: ConversationServer {
     }
 
     public func seen(_ runId: String) async {
-        // The backend announces nothing on the phone for a side chat, so there is nothing to tell it.
-        guard sideChatId == nil, var request = try? request("agent/seen", method: "POST") else { return }
+        // The backend announces nothing on the phone for a side chat or a project, so there is nothing to tell it.
+        guard isMain, var request = try? request("agent/seen", method: "POST") else { return }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["runId": runId])
         _ = try? await session.data(for: request)
     }
 
     public func stopTurn() async {
-        guard let request = try? request("agent/stop", method: "POST") else { return }
+        // A project's turn is stopped at the project; every other one where it always was.
+        let path = projectId.map { "projects/\($0)/agent/stop" } ?? "agent/stop"
+        guard let request = try? request(path, method: "POST") else { return }
         _ = try? await session.data(for: request)
     }
 
@@ -377,9 +407,15 @@ public struct BackendTransport: ConversationServer {
     // MARK: Requests
 
     /// Where the conversation (or the side chat) is read from.
-    private var conversationPath: String { sideChatId.map { "side-chats/\($0)" } ?? "conversation" }
+    private var conversationPath: String {
+        if let projectId { return "projects/\(projectId)/conversation" }
+        return sideChatId.map { "side-chats/\($0)" } ?? "conversation"
+    }
     /// Where a turn is posted, and the latest one read again.
-    private var agentPath: String { sideChatId.map { "side-chats/\($0)/agent" } ?? "agent" }
+    private var agentPath: String {
+        if let projectId { return "projects/\(projectId)/agent" }
+        return sideChatId.map { "side-chats/\($0)/agent" } ?? "agent"
+    }
 
     private func request(_ path: String, method: String = "GET") throws -> URLRequest {
         let token: String?

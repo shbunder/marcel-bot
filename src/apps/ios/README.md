@@ -644,7 +644,7 @@ looks, record new pictures with `make -C src/apps/ios record-PixelKit` (or `reco
 `record-` command yet: use `SIMCTL_CHILD_MARCELCHAT_RECORD=1 make -C src/apps/ios test-MarcelChat`, then run the tests again.
 
 There is no picture test of the whole conversation screen yet (the blur cannot be drawn outside a real screen).
-Tapping through the app is not part of `make check`. Twenty-three fixed journeys do it on a simulator, each against a
+Tapping through the app is not part of `make check`. Twenty-five fixed journeys do it on a simulator, each against a
 stand-in server of its own, with `make -C src/apps/ios journeys`; and a session can tap through the app by hand from
 the terminal with `scripts/hands.py`. Both always start the test Marcel. See
 [Using the app from the command line](../../../docs/testing-the-app.md).

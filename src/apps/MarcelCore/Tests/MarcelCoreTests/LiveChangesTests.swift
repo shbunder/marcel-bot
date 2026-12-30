@@ -35,6 +35,31 @@ final class LiveChangesTests: XCTestCase {
         XCTAssertEqual(server.requests.first?.headers["Authorization"], "Bearer live-token")
     }
 
+    /// A project's number is never taken for the main conversation's, however the events are cut into pieces.
+    func testTheMainConversationHearsOnlyItsOwnNumber() async throws {
+        let both = "event: project_changed\ndata: {\"project\": \"prj_garden\", \"number\": 40}\n\n"
+            + "event: changed\ndata: {\"number\": 3}\n\n"
+            + "event: settings_changed\ndata: {\"file\": \"mine\", \"version\": 77}\n\n"
+            + "event: project_changed\ndata: {\"project\": \"prj_garden\", \"number\": 41}\n\n"
+            + "event: changed\ndata: {\"number\": 4}\n\n"
+        server.on("GET /conversation/changes", .stream(both, breaks: true))
+
+        let numbers = try await heard(transport().liveChanges())
+
+        XCTAssertEqual(numbers, [3, 4])
+    }
+
+    func testEverythingTheStreamTellsIsHeardInOrderWithItsOpening() async throws {
+        let both = "event: project_changed\ndata: {\"project\": \"prj_garden\", \"number\": 40}\n\n"
+            + "event: changed\ndata: {\"number\": 3}\n\n"
+        server.on("GET /conversation/changes", .stream(both, breaks: true))
+
+        var events: [LiveEvent] = []
+        for try await event in try XCTUnwrap(transport().liveEvents()) { events.append(event) }
+
+        XCTAssertEqual(events, [.opened, .projectChanged("prj_garden", 40), .changed(3)])
+    }
+
     func testAStreamThatEndsEndsWhatIsHeard() async throws {
         server.on("GET /conversation/changes", .stream("event: changed\ndata: {\"number\": 1}\n", breaks: true))
         let numbers = try await heard(transport().liveChanges())
