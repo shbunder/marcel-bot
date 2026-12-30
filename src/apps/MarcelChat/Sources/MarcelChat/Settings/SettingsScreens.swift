@@ -149,6 +149,7 @@ public struct SettingsFileContent: View {
 public struct FindASettingField: View {
     @Binding var words: String
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.fieldsDrawnStill) private var still
 
     public init(words: Binding<String>) { _words = words }
 
@@ -157,14 +158,21 @@ public struct FindASettingField: View {
     public var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Neutral.quiet(scheme).color).accessibilityHidden(true)
-            TextField(Self.title, text: $words, prompt: Text(Self.title).foregroundStyle(Neutral.quiet(scheme).color))
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
-                .foregroundStyle(Neutral.text(scheme).color)
-                .accessibilityLabel(Self.title)
+            if still {
+                // A picture cannot draw a field that takes the keyboard: the words, or what the field asks for.
+                Text(words.isEmpty ? Self.title : words)
+                    .foregroundStyle((words.isEmpty ? Neutral.quiet(scheme) : Neutral.text(scheme)).color)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField(Self.title, text: $words, prompt: Text(Self.title).foregroundStyle(Neutral.quiet(scheme).color))
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .foregroundStyle(Neutral.text(scheme).color)
+                    .accessibilityLabel(Self.title)
+            }
             if !words.isEmpty {
                 Button { words = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Neutral.quiet(scheme).color)

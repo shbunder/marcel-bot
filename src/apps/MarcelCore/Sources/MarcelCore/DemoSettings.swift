@@ -7,6 +7,8 @@ public actor DemoSettings: SettingsClient {
     private var all: [String: SettingsFile] = [:]
     private var order: [String]
     private var refusal: SettingsError?
+    /// The text of a file as somebody typed it, until a setting of it changes again.
+    private var typed: [String: String] = [:]
 
     /// `parent`: with the family's file, as the owner and parents have it.
     public init(parent: Bool = false) {
@@ -39,13 +41,59 @@ public actor DemoSettings: SettingsClient {
         file.settings[at].changed = value != file.settings[at].normal
         file.version += 1
         all[name] = file
+        typed[name] = nil
     }
 
     public func files() async throws -> [String] { order }
 
+    /// The file as text, written from its values as the server writes it: JSON with comments, a line of explanation
+    /// above each setting, and a key with a dot nested. Only for the demo: the real text is the server's.
+    static func text(of settings: [Setting]) -> String {
+        var lines = ["{"]
+        var open: String?
+        for (at, setting) in settings.enumerated() {
+            let parts = setting.key.split(separator: ".", maxSplits: 1).map(String.init)
+            let group = parts.count > 1 ? parts[0] : nil
+            let next = settings.indices.contains(at + 1) ? settings[at + 1] : nil
+            let nextGroup = next.flatMap { $0.key.contains(".") ? String($0.key.split(separator: ".")[0]) : nil }
+            if group != open, let group {
+                lines.append("  \"\(group)\": {")
+                open = group
+            }
+            let indent = group == nil ? "  " : "    "
+            let comma = (next == nil || (group != nil && nextGroup != group)) ? "" : ","
+            lines.append(indent + "// " + setting.says)
+            lines.append(indent + "\"\(parts.last ?? setting.key)\": \(json(setting.value))\(comma)")
+            if group != nil, nextGroup != group {
+                lines.append("  }" + (next == nil ? "" : ","))
+                open = nil
+            }
+            if next != nil { lines.append("") }
+        }
+        lines.append("}")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    private static func json(_ value: SettingValue) -> String {
+        switch value {
+        case .none, .unreadable: "null" // not shown: JSON
+        case .text(let text): "\"" + text.replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        case .number(let number): NSDecimalNumber(decimal: number).stringValue
+        case .yesNo(let yes): yes ? "true" : "false" // not shown: JSON
+        case .list(let list): "[" + list.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
+        }
+    }
+
+    /// The file with its text as its values are now.
+    private func written(_ file: SettingsFile) -> SettingsFile {
+        var file = file
+        file.text = typed[file.name] ?? Self.text(of: file.settings)
+        return file
+    }
+
     public func file(_ name: String) async throws -> SettingsFile {
         guard let file = all[name] else { throw SettingsError.gone("") }
-        return file
+        return written(file)
     }
 
     public func change(_ changes: [String: SettingValue], in name: String, version: Int) async throws -> SettingsFile {
@@ -65,11 +113,25 @@ public actor DemoSettings: SettingsClient {
         }
         file.version += 1
         all[name] = file
-        return file
+        typed[name] = nil
+        return written(file)
     }
 
+    /// Takes the text as it is typed and keeps it; the demo does not read values out of it.
     public func write(_ text: String, to name: String, version: Int) async throws -> SettingsFile {
-        try await file(name)
+        if let refusal {
+            self.refusal = nil
+            throw refusal
+        }
+        guard var file = all[name] else { throw SettingsError.gone("") }
+        guard file.version == version else {
+            // not shown: the demo; the server's own sentence
+            throw SettingsError.savedInBetween("Somebody saved these settings in between. Read them again.")
+        }
+        file.version += 1
+        all[name] = file
+        typed[name] = text
+        return written(file)
     }
 
     // not shown: the demo; the contract's example settings_mine.json
