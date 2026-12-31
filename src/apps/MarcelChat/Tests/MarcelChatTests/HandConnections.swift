@@ -80,7 +80,7 @@ enum Sample {
         case "vault": "Your passwords, kept locked"
         case "bank": "What came in and went out of your accounts"
         case "media": "Films and series at home"
-        case "mail": "Your mail, to read and to answer"
+        case "mail": "Your mail, read for you"
         case "notes": "Your notes"
         case "paused": "Not in use for now"
         case "passkey": "Signs in without a password"
