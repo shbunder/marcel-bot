@@ -53,8 +53,8 @@ _SAYS_OF_AN_ACCOUNT = {
         'Het model van "{name}" voor diep werk, voor wie het beste mag vragen',
     ),
     'free': Said(
-        'Whether "{name}" costs nothing, so that what it answers counts in nobody\'s limit',
-        'Of "{name}" niets kost, zodat wat het antwoordt bij niemands limiet telt',
+        '"{name}" costs nothing, so what it answers counts in nobody\'s limit',
+        '"{name}" kost niets, dus wat het antwoordt telt bij niemands limiet',
     ),
     _HAS_KEY: Said('Whether the server has the key of "{name}"', 'Of de server de sleutel van "{name}" heeft'),
 }
@@ -64,14 +64,19 @@ _SAYS_OF_A_MEMBER = {
         'Which levels {name} may use: quick, normal, deep', 'Welke niveaus {name} mag gebruiken: quick, normal, deep'
     ),
     'dollars_a_day': Said(
-        'How many dollars {name} may spend in a day; empty (null) is no limit',
-        'Hoeveel dollar {name} per dag mag uitgeven; leeg (null) is geen limiet',
+        'How many dollars {name} may spend in a day; empty is no limit',
+        'Hoeveel dollar {name} per dag mag uitgeven; leeg is geen limiet',
     ),
     'web': Said(
-        'Whether Marcel may search the web and read pages for {name}',
-        "Of Marcel voor {name} op het web mag zoeken en pagina's mag lezen",
+        'Marcel may search the web and read pages for {name}',
+        "Marcel mag voor {name} op het web zoeken en pagina's lezen",
     ),
 }
+_DOLLARS_IN_THE_TEXT = Said(
+    'How many dollars {name} may spend in a day; null is no limit',
+    'Hoeveel dollar {name} per dag mag uitgeven; null is geen limiet',
+)
+"""A page shows an empty field and says "empty". In the text somebody types the word, so its comment names it."""
 _NO_KEY_OF = Said(
     'The server has no key for "{name}": put {variable} in the server\'s secrets file',
     'De server heeft geen sleutel voor "{name}": zet {variable} in het bestand met geheimen van de server',
@@ -223,6 +228,13 @@ def _settings_of_an_account(account: Account, has_key: bool) -> list[tuple[Setti
     of_its_key = says[_HAS_KEY].format(name=name) if has_key else _NO_KEY_OF.format(name=name, variable=key_of(name))
     theirs = Setting(f'{key}{_HAS_KEY}', of_its_key, True, 'yes_no', _nothing, fixed=True, about=name)
     return [*found, (free, account.free), (theirs, has_key)]
+
+
+def _in_the_text(setting: Setting) -> Said:
+    """The comment above a setting's line in the text: what the setting says, but for the daily limit."""
+    if setting.key.startswith('people.') and setting.key.endswith('.dollars_a_day'):
+        return _DOLLARS_IN_THE_TEXT.format(name=setting.about)
+    return setting.says
 
 
 def _settings_of_a_member(member_id: str, person: _Person, accounts: Sequence[Account]) -> list[tuple[Setting, object]]:
@@ -556,7 +568,7 @@ class FamilySettings:
         notes = {f'accounts.{name}': self._of_its_key(name, has).in_(language) for name, has in keys.items()}
         # Whether it has its key is no line of the text: a comment inside the account says it.
         in_the_text = [
-            (setting.key, setting.says.in_(language), value) for setting, value in settings if not setting.fixed
+            (each.key, _in_the_text(each).in_(language), value) for each, value in settings if not each.fixed
         ]
         return {
             'version': version,

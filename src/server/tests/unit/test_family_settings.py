@@ -210,7 +210,9 @@ def test_the_text_holds_every_setting_but_whether_an_account_has_its_key(marcel:
             assert each['key'].endswith('.has_key')
             continue
         name = each['key'].rpartition('.')[2]
-        at = next(at for at, line in enumerate(lines) if line.strip() == f'// {each["says"]}')
+        # The same sentence as on a page; only the daily limit names the word somebody types for an empty field.
+        above = each['says'].replace('; empty is', '; null is')
+        at = next(at for at, line in enumerate(lines) if line.strip() == f'// {above}')
         assert lines[at + 1].strip().rstrip(',') == f'{json.dumps(name)}: {json.dumps(each["value"])}'
     assert 'has_key' not in shown['text']
     # Typed back as it is, it is the same file.
@@ -242,16 +244,19 @@ def test_it_is_written_in_the_language_of_who_reads(marcel: AppDriver) -> None:
         'Het model van "home" voor snel werk: kleine dingen op de achtergrond, en gesprekken die op snel staan',
         'Het model van "home" voor gewoon werk: Marcel, de sidekicks en taken',
         'Het model van "home" voor diep werk, voor wie het beste mag vragen',
-        'Of "home" niets kost, zodat wat het antwoordt bij niemands limiet telt',
+        '"home" kost niets, dus wat het antwoordt telt bij niemands limiet',
         'Of de server de sleutel van "home" heeft',
     ]
     assert [setting['says'] for setting in shown['settings']][-4:] == [
         'Welk AI-account Ben gebruikt',
         'Welke niveaus Ben mag gebruiken: quick, normal, deep',
-        'Hoeveel dollar Ben per dag mag uitgeven; leeg (null) is geen limiet',
-        "Of Marcel voor Ben op het web mag zoeken en pagina's mag lezen",
+        'Hoeveel dollar Ben per dag mag uitgeven; leeg is geen limiet',
+        "Marcel mag voor Ben op het web zoeken en pagina's lezen",
     ]
     assert '// heeft zijn sleutel: ja' in shown['text']
+    # In the text somebody types the word, so only there the line names it.
+    assert '// Hoeveel dollar Ben per dag mag uitgeven; null is geen limiet\n      "dollars_a_day"' in shown['text']
+    assert 'leeg is geen limiet' not in shown['text']
     # The text itself says each setting in that language too, above its line.
     assert '      // Bij welk AI-bedrijf het account "home" is\n      "provider": "anthropic",' in shown['text']
     assert '// Which AI company' not in shown['text']
@@ -720,7 +725,7 @@ def test_every_member_has_their_four_settings_from_the_day_they_are_in_the_famil
         'people.cleo.dollars_a_day': None,
         'people.cleo.web': True,
     }
-    assert setting(marcel, 'people.cleo.web')['says'] == 'Whether Marcel may search the web and read pages for Cleo'
+    assert setting(marcel, 'people.cleo.web')['says'] == 'Marcel may search the web and read pages for Cleo'
     assert family(marcel)['version'] == before + 1
     marcel.family.remove('cleo')
     assert not any(key.startswith('people.cleo.') for key in values(marcel))
@@ -1384,3 +1389,17 @@ def test_a_mistake_in_a_change_that_is_not_typed_text_has_line_0(marcel: AppDriv
     both = change(marcel, {'accounts.work': None, 'accounts.work.free': True})
 
     assert mistakes(both) == [(0, None, '"accounts.work.free": the account "work" is taken away in the same change.')]
+
+
+def test_a_line_beside_a_switch_says_what_is_on_and_an_empty_field_is_called_empty(marcel: AppDriver) -> None:
+    shown = family(marcel, ANN)
+    says = {each['key']: each['says'] for each in shown['settings']}
+
+    assert says['accounts.home.free'] == '"home" costs nothing, so what it answers counts in nobody\'s limit'
+    assert says['people.ben.web'] == 'Marcel may search the web and read pages for Ben'
+    assert says['people.ben.dollars_a_day'] == 'How many dollars Ben may spend in a day; empty is no limit'
+    # A page shows an empty field; in the text somebody has to type the word, so only its comment names it.
+    assert '      // How many dollars Ben may spend in a day; null is no limit\n      "dollars_a_day"' in shown['text']
+    assert '      // Marcel may search the web and read pages for Ben\n      "web"' in shown['text']
+    assert '      // "home" costs nothing, so what it answers counts in nobody\'s limit\n      "free"' in shown['text']
+    assert 'empty is no limit' not in shown['text']
