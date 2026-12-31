@@ -126,7 +126,8 @@ final class InDutchTests: LargeTextTests {
         texts.append(ChatAvatarButton.hint)
         assertDutch(texts.filter { $0 != "Marcel" && $0 != "marcel.example" && $0 != "Face ID" }, "Your Marcel")
         XCTAssertTrue(texts.contains("Uiterlijk en naam"), "\(texts)")
-        XCTAssertTrue(texts.contains("Thuisserver, marcel.example"), "\(texts)")
+        XCTAssertTrue(texts.contains("Server, marcel.example"), "\(texts)")
+        XCTAssertTrue(texts.contains("Meld deze iPhone af"), "\(texts)")
     }
 
     func testThePagesAndCreatingYourMarcelAreDutch() async {

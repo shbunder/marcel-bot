@@ -555,13 +555,13 @@ struct AvatarGrid: View {
     }
 }
 
-/// One of the fifteen: a button read by its words, "Selected" when it is the chosen one.
+/// One of the fifteen: a button read by its words, "Selected" when it is the chosen one. The chosen one has a ring
+/// in the dark of a chosen word. Not in a colour: colour says who is talking or what needs you.
 struct AvatarCell: View {
     var look: AvatarLook
     var isOn: Bool
     var choose: () -> Void
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.memberLook) private var member
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -569,7 +569,7 @@ struct AvatarCell: View {
             AvatarStillView(look: look, box: AvatarChoice.box)
                 .background(ConnectionColors.surface(scheme).color, in: shape)
                 .padding(2)
-                .overlay { if isOn { shape.strokeBorder(member.button.color, lineWidth: 3) } }
+                .overlay { if isOn { shape.strokeBorder(Neutral.text(scheme).color, lineWidth: 3) } }
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -642,41 +642,37 @@ struct ToneChoice: View {
             ForEach(Tone.allCases) { one in
                 Button { tone = one } label: { card(one, isOn: one == tone) }
                     .buttonStyle(.plain)
-                    // One button in words for VoiceOver. Without it, VoiceOver tools find the card's lines and its
-                    // tick ("Selected", on every card) inside the button.
+                    // One button in words for VoiceOver. Without it, VoiceOver tools find the card's lines inside
+                    // the button.
                     .accessibilityRepresentation { Button(one.spoken) { tone = one } }
                     .accessibilityAddTraits(one == tone ? .isSelected : [])
             }
         }
     }
 
+    /// The chosen one has the dark fill of every chosen word (a choice in the settings has the same), with its
+    /// words in the page's colour.
     private func card(_ one: Tone, isOn: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(one.title).font(.body.weight(.semibold))
-                Text(one.about).font(.footnote).foregroundStyle(Neutral.quiet(scheme).color)
-                Text(one.example).font(.subheadline)
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "checkmark")
-                // The circle does not grow with the text, so neither does the tick.
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Neutral.background(scheme).color)
-                .opacity(isOn ? 1 : 0)
-                .frame(width: 24, height: 24)
-                .background((isOn ? Neutral.text(scheme) : Neutral.background(scheme)).color, in: Circle())
-                .accessibilityHidden(true)
+        let words = (isOn ? Neutral.background(scheme) : Neutral.text(scheme)).color
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(one.title).font(.body.weight(.semibold))
+            Text(one.about).font(.footnote)
+                .foregroundStyle(isOn ? words.opacity(Self.dimOnDark) : Neutral.quiet(scheme).color)
+            Text(one.example).font(.subheadline)
         }
-        .foregroundStyle(Neutral.text(scheme).color)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(words)
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(ConnectionColors.surface(scheme).color, in: shape)
-        .overlay { if isOn { shape.strokeBorder(Neutral.text(scheme).color, lineWidth: 2) } }
+        .background((isOn ? Neutral.text(scheme) : ConnectionColors.surface(scheme)).color, in: shape)
         .contentShape(shape)
     }
+
+    /// How much of the page's colour the quiet line of the chosen card keeps: dimmer than its title, and still read.
+    static let dimOnDark = 0.8
 }
 
 extension EnvironmentValues {

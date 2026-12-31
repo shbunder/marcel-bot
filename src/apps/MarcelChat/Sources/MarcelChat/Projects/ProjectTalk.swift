@@ -136,7 +136,7 @@ public struct ProjectNotes: View {
                 cancelButton(waiting).padding(.leading, sign + 6)
             }
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 note("clock", text)
                 Spacer(minLength: 4)
                 cancelButton(waiting)
@@ -146,12 +146,8 @@ public struct ProjectNotes: View {
 
     /// Nothing asks for a second yes: nothing is lost but the question.
     private func cancelButton(_ waiting: Waiting) -> some View {
-        Button(String(localized: "Cancel", bundle: .module)) { cancel(waiting) }
-            .buttonStyle(.plain)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Neutral.text(scheme).color)
-            .frame(minHeight: 28)
-            .accessibilityLabel(String(localized: "Cancel: \(waiting.what)", bundle: .module))
+        RowAction(String(localized: "Cancel", bundle: .module),
+                  says: String(localized: "Cancel: \(waiting.what)", bundle: .module), on: .page) { cancel(waiting) }
     }
 
     private func fold(_ title: String, _ action: @escaping () -> Void) -> some View {

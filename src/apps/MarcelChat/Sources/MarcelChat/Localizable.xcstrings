@@ -815,36 +815,6 @@
         }
       }
     },
-    "Disconnect": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loskoppelen"
-          }
-        }
-      }
-    },
-    "Disconnect this phone": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze telefoon loskoppelen"
-          }
-        }
-      }
-    },
-    "Disconnect this phone?": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deze telefoon loskoppelen?"
-          }
-        }
-      }
-    },
     "Dismiss": {
       "localizations": {
         "nl": {
@@ -1044,16 +1014,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Widget op het beginscherm"
-          }
-        }
-      }
-    },
-    "Home server": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thuisserver"
           }
         }
       }
@@ -2070,6 +2030,16 @@
         }
       }
     },
+    "Server": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
+          }
+        }
+      }
+    },
     "Set up %@": {
       "localizations": {
         "nl": {
@@ -2256,6 +2226,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Afmelden"
+          }
+        }
+      }
+    },
+    "Sign this iPhone out": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meld deze iPhone af"
+          }
+        }
+      }
+    },
+    "Sign this iPhone out?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze iPhone afmelden?"
           }
         }
       }
@@ -2672,12 +2662,12 @@
         }
       }
     },
-    "To connect it again you need a new link from the person who runs Marcel at home.": {
+    "To sign in again you need a device that is signed in, or a new link.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Om opnieuw te verbinden heb je een nieuwe link nodig van wie Marcel thuis beheert."
+            "value": "Om opnieuw aan te melden heb je een aangemeld apparaat nodig, of een nieuwe link."
           }
         }
       }

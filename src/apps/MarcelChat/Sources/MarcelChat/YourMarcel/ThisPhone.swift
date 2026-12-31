@@ -77,7 +77,7 @@ struct ThisPhoneRow: Identifiable, Equatable {
             ThisPhoneRow(id: .faceID, title: String(localized: "Face ID", bundle: .module), value: ""),
             ThisPhoneRow(id: .place, title: String(localized: "Say where this phone is", bundle: .module), value: ""),
             ThisPhoneRow(id: .widget, title: String(localized: "Home Screen widget", bundle: .module), value: ""),
-            ThisPhoneRow(id: .homeServer, title: String(localized: "Home server", bundle: .module),
+            ThisPhoneRow(id: .homeServer, title: String(localized: "Server", bundle: .module),
                          value: phone.map { address($0.address) } ?? String(localized: "Not connected", bundle: .module)),
         ]
     }
@@ -148,7 +148,7 @@ struct ThisPhoneContent: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
                 .padding(.top, -12)
-            RowCard(items: [ThisPhoneRow(id: .disconnect, title: String(localized: "Disconnect this phone", bundle: .module), value: "")]) { row in
+            RowCard(items: [ThisPhoneRow(id: .disconnect, title: String(localized: "Sign this iPhone out", bundle: .module), value: "")]) { row in
                 Button { confirming = true } label: {
                     Text(row.title)
                         .foregroundStyle(Neutral.text(scheme).color)
@@ -161,10 +161,10 @@ struct ThisPhoneContent: View {
                 .buttonStyle(.plain)
             }
         }
-        .confirmationDialog(String(localized: "Disconnect this phone?", bundle: .module), isPresented: $confirming, titleVisibility: .visible) {
-            Button(String(localized: "Disconnect", bundle: .module), role: .destructive, action: disconnect)
+        .confirmationDialog(String(localized: "Sign this iPhone out?", bundle: .module), isPresented: $confirming, titleVisibility: .visible) {
+            Button(String(localized: "Sign out", bundle: .module), role: .destructive, action: disconnect)
         } message: {
-            Text("To connect it again you need a new link from the person who runs Marcel at home.", bundle: .module)
+            Text("To sign in again you need a device that is signed in, or a new link.", bundle: .module)
         }
     }
 }
