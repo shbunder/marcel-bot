@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx2
@@ -16,12 +17,13 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
-from pydantic_ai.messages import ModelMessage
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.toolsets import FunctionToolset
 from pydantic_ai_harness.conversation_store import SqliteConversationStore
 
+from marcel_server import main
 from marcel_server.agent import MemberDeps
 from marcel_server.ai_accounts import LEVELS, Account
 from marcel_server.ai_file import FamilyAI, home, usual
@@ -41,8 +43,10 @@ from marcel_server.main import (
 from marcel_server.members import main as add_member
 from marcel_server.proofs import Proofs
 from marcel_server.push import ApplePush, PushAddress, PushAddresses
+from marcel_server.spending import SqliteSpendStore
 from marcel_server.which_model import Models
 from tests.support.app_driver import AN_IPHONE, events_in, impatient, nothing_else_moves, reply_text, turn_body
+from tests.support.contract import example
 
 ANN = {'Authorization': 'Bearer ann-token'}
 BEN = {'Authorization': 'Bearer ben-token'}
@@ -994,3 +998,167 @@ def test_marcel_can_offer_a_connection_only_where_the_family_has_a_connection_se
     assert response.status_code == 200
     assert offered
     assert ('offer_connection' in offered) == with_a_service
+
+
+# MARK: One daily limit for everything a member's work spends
+
+
+def _spends_then_asks_marcel(data_dir: Path, spend: str) -> dict[str, object]:
+    """Ann, who may spend less than one reply costs, has something else than Marcel answer once: a sidekick or the
+    artist of an avatar. Then she asks Marcel. Gives the last event of Marcel's answer."""
+    FamilyFile(data_dir / 'family.json').change('ann', daily_budget_usd=Decimal('0.00001'))
+
+    async def priced(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
+        yield '{"shapes": []}'
+
+    def priced_whole(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[TextPart('{"shapes": []}')])
+
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[])
+    model = FunctionModel(priced_whole, stream_function=priced, model_name=PRICED)
+    assert backend.sidekicks is not None
+    assert backend.drawings is not None
+    with (
+        TestClient(backend.app) as client,
+        backend.agent.override(model=model),
+        backend.sidekicks.agent.override(model=model),
+        backend.drawings.agent.override(model=model),
+    ):
+        if spend == 'a sidekick':
+            made = client.post('/projects', json={**example('project_new'), 'folders': []}, headers=ANN)
+            assert made.status_code == 201, made.text
+            answer = client.post(f'/projects/{made.json()["id"]}/agent', json=turn_body('Hello'), headers=ANN)
+            assert events_in(answer.text)[-1]['type'] == 'RUN_FINISHED'
+        else:
+            asked = client.post('/avatar-drawings', json={'request': 'r1', 'words': 'a grey mouse'}, headers=ANN)
+            assert asked.status_code == 201, asked.text
+            settle(client)
+        return events_in(client.post('/agent', json=turn_body('And now you'), headers=ANN).text)[-1]
+
+
+@pytest.mark.parametrize('spend', ['a sidekick', 'a drawing'])
+def test_what_a_sidekick_or_a_drawing_spent_counts_in_the_members_one_daily_limit(data_dir: Path, spend: str) -> None:
+    """The assembled server counts all of a member's work in one place. Left out for one of them, that work would
+    cost the family money that no limit sees."""
+    told = _spends_then_asks_marcel(data_dir, spend)
+
+    assert (told['type'], told['code']) == ('RUN_ERROR', 'daily_limit')
+
+
+def test_the_helpers_of_the_assembled_backend_count_where_marcel_counts_and_work_with_the_members_account(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A helper spends the member's money too. A helper's own work is tested in test_helper_tasks.py; here, that the
+    server hands it the one place where spending is counted and what says whose account answers."""
+    handed: list[tuple[Any, ...]] = []
+    real = main.HelpWithTasks
+
+    def noting(*given: Any) -> Any:
+        handed.append(given)
+        return real(*given)
+
+    monkeypatch.setattr(main, 'HelpWithTasks', noting)
+    settings = Settings(data_dir=data_dir)
+
+    backend = assemble(settings, toolsets=[])
+
+    [(services, its_settings, spending, models)] = handed
+    assert (list(services), its_settings) == ([], settings)
+    assert isinstance(spending, SqliteSpendStore)
+    assert models is backend.app.state.jobs.models
+    assert isinstance(models, Models)
+
+
+@pytest.mark.parametrize(
+    ('where', 'name'), [(main, 'build_agent'), (main.AvatarDrawings, 'of')], ids=['a look on the web', 'a drawing']
+)
+def test_a_look_on_the_web_and_a_drawing_go_by_the_members_account_in_the_assembled_backend(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, where: Any, name: str
+) -> None:
+    """A look on the web and a drawing of an avatar run with a model of their own. Which one is tested where they
+    are made; here, that the server hands both what says whose account answers. Without it both would run on the
+    first account, and on its bill, whoever asks."""
+    handed: list[Any] = []
+    real = getattr(where, name)
+
+    def noting(*given: Any, **named: Any) -> Any:
+        handed.append(named['models'] if 'models' in named else given[-1])
+        return real(*given, **named)
+
+    monkeypatch.setattr(where, name, noting)
+
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[])
+
+    assert handed == [backend.app.state.jobs.models]
+    assert isinstance(handed[0], Models)
+
+
+def test_what_a_member_chose_for_marcel_says_which_model_answers_in_the_assembled_backend(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    monkeypatch.delenv('MARCEL_KEY_HOME', raising=False)
+    # Only the quick level has the stand-in, which calls every tool. The others are real models without a key.
+    stand_in = home(Settings(model='test'))
+    mixed = dataclasses.replace(stand_in, normal='anthropic:claude-sonnet-5-6', deep='anthropic:claude-opus-5-6')
+    backend = assemble(Settings(data_dir=data_dir, model='test'), toolsets=[])
+    FamilyAI.with_settings(Settings(data_dir=data_dir)).keep([mixed], {})
+    client = TestClient(backend.app)
+
+    before = client.post('/agent', json=turn_body('Hello'), headers=ANN).text
+    chosen = client.patch('/settings/mine', json={'version': 1, 'changes': {'marcel.model': 'quick'}}, headers=ANN)
+    after = client.post('/agent', json=turn_body('Hello again'), headers=ANN).text
+
+    assert [event['code'] for event in events_in(before) if event['type'] == 'RUN_ERROR'] == ['no_key']
+    assert chosen.status_code == 200, chosen.text
+    assert '"toolCallName":"read_file"' in after
+    assert [event for event in events_in(after) if event['type'] == 'RUN_ERROR'] == []
+
+
+def test_an_exact_model_no_limit_could_count_is_refused_by_the_assembled_backend(data_dir: Path) -> None:
+    # Who may choose which exact model goes by the account the member has: the assembled server knows the accounts.
+    client = TestClient(assemble(Settings(data_dir=data_dir), toolsets=[]).app)
+
+    unknown = {'marcel.model': 'anthropic:a-model-nobody-priced'}
+    refused = client.patch('/settings/mine', json={'version': 1, 'changes': unknown}, headers=ANN)
+    known = {'marcel.model': f'anthropic:{PRICED}'}
+    taken = client.patch('/settings/mine', json={'version': 1, 'changes': known}, headers=ANN)
+
+    assert refused.status_code == 422, refused.text
+    assert [mistake['key'] for mistake in refused.json()['mistakes']] == ['marcel.model']
+    assert taken.status_code == 200, taken.text
+
+
+def test_the_assembled_backend_gives_a_new_device_the_address_the_owner_set(data_dir: Path) -> None:
+    # Behind a tunnel the server is asked at an address of its own computer: a code must name the one people reach.
+    client = TestClient(assemble(Settings(data_dir=data_dir, public_url='https://marcel.example'), toolsets=[]).app)
+
+    asked = client.post(
+        '/device_authorization', data={'client_id': 'marcel-app', 'device_name': 'Mac', 'device_kind': 'mac'}
+    )
+
+    assert asked.status_code == 200, asked.text
+    assert asked.json()['verification_uri'] == 'https://marcel.example/sign-in'
+
+
+def test_the_assembled_backend_shows_the_owner_the_familys_file_and_that_the_key_is_missing(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    monkeypatch.delenv('MARCEL_KEY_HOME', raising=False)
+    FamilyFile(data_dir / 'family.json').change('ann', daily_budget_usd=Decimal('2.50'))
+    client = TestClient(assemble(Settings(data_dir=data_dir), toolsets=[]).app)
+
+    shown = client.get('/settings/family', headers=ANN)
+
+    assert shown.status_code == 200, shown.text
+    values = {setting['key']: setting['value'] for setting in shown.json()['settings']}
+    assert values['accounts.home.has_key'] is False
+    assert values['accounts.home.normal'] == 'claude-sonnet-5-6'
+    assert values['people.ann.dollars_a_day'] == 2.5
+    # With its key in place, the same file says so.
+    monkeypatch.setenv('MARCEL_KEY_HOME', 'a-made-up-key-of-enough-length')
+    again = {
+        setting['key']: setting['value'] for setting in client.get('/settings/family', headers=ANN).json()['settings']
+    }
+    assert again['accounts.home.has_key'] is True

@@ -74,6 +74,25 @@ class Models:
         return self.now.takes(member_id, exact)
 
 
+class WhoIsAskedFor:
+    """Notes for whom a model is asked, for what and with which choice, and whose choice of an exact model is looked
+    at; answers as `then` does. A family has accounts of its own for its members: asked for the wrong one, the work
+    runs on another account and another bill."""
+
+    def __init__(self, then: WhichModel) -> None:
+        self.then = then
+        self.asked: list[tuple[str, What, str | None]] = []
+        self.took: list[tuple[str, str]] = []
+
+    def answers(self, member_id: str, what: What, chosen: str | None = None) -> Answers:
+        self.asked.append((member_id, what, chosen))
+        return self.then.answers(member_id, what, chosen)
+
+    def takes(self, member_id: str, exact: str) -> bool:
+        self.took.append((member_id, exact))
+        return self.then.takes(member_id, exact)
+
+
 class ScriptedModel:
     """Marcel's stand-in brain. A test can keep it waiting between its first and its last words."""
 

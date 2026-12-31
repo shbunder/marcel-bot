@@ -36,7 +36,7 @@ from marcel_server.family import LARGEST_RECIPE
 from marcel_server.no_key import KeyMissingError, sentence
 from marcel_server.which_model import Answers, What, when_it_cannot_answer
 from tests.support import app_driver
-from tests.support.app_driver import AppDriver, start_marcel
+from tests.support.app_driver import AppDriver, WhoIsAskedFor, start_marcel
 from tests.support.cached_steps import PRICED_MODEL
 from tests.support.contract import example, form, repository
 
@@ -835,3 +835,15 @@ def test_the_picture_goes_along_only_when_the_model_that_answers_next_reads_pict
     assert [told[0] for told in handed] == ['first', 'second']
     for told in handed:
         assert any(isinstance(part, BinaryContent) for part in told) is goes_along
+
+
+def test_a_drawing_is_made_with_the_model_of_the_member_who_asked_for_it(marcel: AppDriver) -> None:
+    asked = WhoIsAskedFor(marcel.models.now)
+    marcel.models.now = asked
+
+    drawing = made(marcel, BEN)
+    assert again(marcel, drawing['id'], BEN, picture=base64.b64encode(PNG).decode()).status_code == 201
+
+    # Asked for Ben, whose drawing it is: for nobody, or for somebody else, it would be drawn on another account.
+    # Once for each try, and once to see whether the model of his account reads the picture.
+    assert asked.asked == [('ben', 'drawing', None)] * 3
