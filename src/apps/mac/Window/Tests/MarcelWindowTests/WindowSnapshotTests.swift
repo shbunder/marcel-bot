@@ -267,12 +267,12 @@ final class WindowSnapshotTests: XCTestCase {
     /// and a value this version cannot show.
     func testWhatCanStandUnderASetting() async throws {
         let demo = DemoSettings(files: [SettingsFile(name: "family", version: 3, text: "", settings: [
-            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; empty (null) is no limit",
+            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; empty is no limit",
                     value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]),
             Setting(key: "accounts.home.normal", says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
                     value: .text("claude-sonnet-5-6"), normal: .text("claude-sonnet-5-6"), changed: false, kind: .text,
                     risks: ["money"]),
-            Setting(key: "people.ben.web", says: "Whether Marcel may search the web and read pages for Ben",
+            Setting(key: "people.ben.web", says: "Marcel may search the web and read pages for Ben",
                     value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, risks: ["share"]),
             Setting(key: "accounts.home.has_key", says: "Whether the server has the key of \"home\"", value: .yesNo(true),
                     normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),

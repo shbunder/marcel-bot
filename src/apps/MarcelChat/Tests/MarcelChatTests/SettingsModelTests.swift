@@ -1137,7 +1137,7 @@ final class SettingsModelTests: XCTestCase {
                     normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
             Setting(key: "people.ann.account", says: "Which AI account Ann uses", value: .text("home"),
                     normal: .text("home"), changed: false, kind: .choice, choices: ["home"], risks: ["money"]),
-            Setting(key: "people.ann.web", says: "Whether Marcel may search the web and read pages for Ann",
+            Setting(key: "people.ann.web", says: "Marcel may search the web and read pages for Ann",
                     value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, risks: ["share"]),
             Setting(key: "people.ben.account", says: "Which AI account Ben uses", value: .text("home"),
                     normal: .text("home"), changed: false, kind: .choice, choices: ["home"], risks: ["money"]),

@@ -2262,7 +2262,7 @@ def settings_tone(t: Tester) -> None:
     t.see("Behaviour, Plain")
 
 
-WEB_SAYS = "Whether Marcel may search the web and read pages for Tess"
+WEB_SAYS = "Marcel may search the web and read pages for Tess"
 """What the server says above the setting of the web for the stand-in's own member, in English."""
 
 

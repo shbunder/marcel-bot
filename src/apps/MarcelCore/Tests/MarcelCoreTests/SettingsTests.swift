@@ -153,11 +153,11 @@ final class BackendSettingsTests: XCTestCase {
     func testWhomASettingIsAboutIsReadWhenTheServerSaysIt() async throws {
         server.on("GET /settings/family", .json(200, #"""
             {"version": 1, "text": "", "settings": [
-              {"key": "people.mem_1.web", "says": "Whether Marcel may search the web for Ann", "value": true,
+              {"key": "people.mem_1.web", "says": "Marcel may search the web for Ann", "value": true,
                "normal": true, "changed": false, "kind": "yes_no", "about": "Ann"},
-              {"key": "accounts.home.free", "says": "Whether \"home\" costs nothing", "value": false, "kind": "yes_no",
+              {"key": "accounts.home.free", "says": "\"home\" costs nothing", "value": false, "kind": "yes_no",
                "about": null},
-              {"key": "people.mem_2.web", "says": "Whether Marcel may search the web for Ben", "value": true,
+              {"key": "people.mem_2.web", "says": "Marcel may search the web for Ben", "value": true,
                "kind": "yes_no"}
             ]}
             """#))
