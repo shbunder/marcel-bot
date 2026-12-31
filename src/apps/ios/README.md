@@ -208,11 +208,11 @@ camera, so paste or type the link there (`xcrun simctl pbcopy <id>` fills the si
 
 **Create your Marcel (AVATAR-3).** Shows once, straight after pairing, to a member who never picked an avatar. Three
 steps. The look: the fifteen ready-made animals, still, in three rows of five under their names in the pixel font
-(Savanna, Water, Night and stories). A tap chooses one; it gets a ring in the button colour, and the screen takes its
+(Savanna, Water, Night and stories). A tap chooses one; it gets a dark ring, the dark of every chosen word, and the screen takes its
 colours at once. "Continue" is off until one is chosen. VoiceOver reads each row's name as a heading, each animal by
 its words ("A golden giraffe with chestnut patches and a bow") and "Selected" on the chosen one. At the largest text
 sizes a row that does not fit wraps; the animals keep their size. The name, at most 30 letters. The tone (plain, warm or playful), each
-with the same answer said its way; VoiceOver reads each as one button ("Plain. Short and to the point. For example: …"),
+with the same answer said its way, the chosen one dark as a chosen word in the settings is; VoiceOver reads each as one button ("Plain. Short and to the point. For example: …"),
 and says "Selected" only for the chosen one. Each step is saved on the backend as it is left (`PATCH /assistant`), so an app
 closed halfway loses nothing. After the last step the app asks the backend for the assistant's introduction
 (`POST /assistant/introduction`, MAR-6), so the conversation opens on its two lines; when that does not come, the
@@ -234,8 +234,8 @@ change; there is no Settings screen and no sheet any more.
   "Your Marcel", and "Back" there to the conversation.
 - **This phone**: "Notifications" with what iOS says ("On", "Off", "Not asked yet"), which opens iOS's own settings
   for Marcel's notifications, read again when the app comes back; a "Face ID" switch (the lock below, on by default,
-  kept on the phone); "Home Screen widget" (below); "Home server" with the backend's address; and "Disconnect this
-  phone", which asks first. Quiet hours come with the backend that keeps them.
+  kept on the phone); "Home Screen widget" (below); "Server" with the backend's address; and "Sign this iPhone
+  out", which asks first. Quiet hours come with the backend that keeps them.
 
 **The home-screen widget (APP-WIDGET).** One small widget, "Ask your Marcel" in the gallery: the member's avatar on the
 soft tint of its main colour (the bubble's), and "Ask Juno" under it. Tapping it opens `<the edition's link scheme>://conversation`: the app
@@ -289,7 +289,7 @@ when a connection needs the member, and VoiceOver then says "1 connection needs 
 "Opens Your Marcel: look and name, behaviour, connections and this phone". The connections are loaded when the
 conversation opens, so the mark is right before the page is opened.
 
-"Disconnect this phone", on "This phone", asks first, then forgets the token and the address and goes back to the
+"Sign this iPhone out", on "This phone", asks first, then forgets the token and the address and goes back to the
 welcome screen. Then it tells the backend (`BackendDisconnect`): a device signs itself out with
 `DELETE /devices/{id}`, with the token it had, so the backend lets that token in no longer and sends nothing more to
 the phone's push address. With the backend out of reach (it waits 10 s at most) the phone is disconnected all the same,
@@ -424,7 +424,7 @@ Each setting has the server's own line above it, as in the file it comes from, a
 - **One that only shows how things are** has no control. One whose value this version of the app cannot read says
   so, and stays in the list.
 
-**A page is quiet.** It shows what was changed, under "Changed", each with "Back to normal"; and what a wrong
+**A page is quiet.** It shows what was changed, under "Changed", each with "Back to normal" in grey words; and what a wrong
 value can do harm with (cost money, show something to somebody else, send something), which is always on a page.
 The rest is there when you look for it: "And 4 more" under the list, or the field that finds a setting. Under a
 setting stands what needs saying about it: a mistake, in the server's words, and what a wrong value can do.
@@ -512,7 +512,8 @@ A phone signs in in one of two ways (docs/contract.md, "Signing in"):
 
 - The member's devices, this one marked. Under each name: "on now" when Marcel can ask it something at this
   moment, otherwise when it was last seen. Then what it lends: "Lends folders, read only" for a Mac, "Says where it
-  is" for a phone. "Sign out" beside another device ends its sign-in at once.
+  is" for a phone. "Sign out" beside another device ends its sign-in at once. It is a
+  small pill, as every small action in a row is on both apps: "Sign out", "Take back", "Cancel".
 - **Let a new device in**: scan the new device's code with the camera, or type it. From a scanned code only the eight
   letters are taken; the address in it is never opened. The phone then shows "Is this you?" with the name the new
   device gave itself and its code, and says to say yes only to a device in front of you, because a device chooses its

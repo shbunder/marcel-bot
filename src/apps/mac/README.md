@@ -131,7 +131,7 @@ Each setting has the server's own line above it, as in the file it comes from, a
 - **One that only shows how things are** has no control. One whose value this version of the app cannot read says
   so, and stays in the list.
 
-**A page is quiet.** It shows what was changed, under "Changed", each with "Back to normal"; and what a wrong
+**A page is quiet.** It shows what was changed, under "Changed", each with "Back to normal" in grey words; and what a wrong
 value can do harm with (cost money, show something to somebody else, send something), which is always on a page.
 The rest is there when you look for it: "And 4 more" under the list, or the field that finds a setting. Under a
 setting stands what needs saying about it: a mistake, in the server's words, and what a wrong value can do.
