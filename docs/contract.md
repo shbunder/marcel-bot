@@ -289,12 +289,12 @@ Its keys come and go with the accounts and the members:
 |---|---|---|---|
 | `accounts.<name>.provider` | `choice` | `anthropic`, `openai`, `google`, `groq`, `mistral`, `cohere`, `xai` or `bedrock` | None |
 | `accounts.<name>.quick`, `.normal`, `.deep` | `text` | The model behind that level, as `"claude-sonnet-5-6"` | The provider's usual model, or none |
-| `accounts.<name>.free` | `yes_no` | Whether the account costs nothing | `false` |
+| `accounts.<name>.free` | `yes_no` | Whether the account costs nothing. `says` says it as what is so when it is on: `"home" costs nothing, so what it answers counts in nobody's limit` | `false` |
 | `accounts.<name>.has_key` | `yes_no` | Whether the server has the account's key. `fixed` | `true` |
 | `people.<id>.account` | `choice` | The name of an account | The first account |
 | `people.<id>.levels` | `choices` | Some of `quick`, `normal`, `deep`, at least one | All three |
-| `people.<id>.dollars_a_day` | `number` | Above 0, at most 1000000, at most two decimals; `null` is no limit, and `says` says so | `null` |
-| `people.<id>.web` | `yes_no` | Whether Marcel may search the web and read pages for this member | `true` |
+| `people.<id>.dollars_a_day` | `number` | Above 0, at most 1000000, at most two decimals; `null` is no limit. `says` calls it empty, as a page shows it: `How many dollars Ann may spend in a day; empty is no limit`. Only the comment in the text names `null`, where somebody types it | `null` |
+| `people.<id>.web` | `yes_no` | Whether Marcel may search the web and read pages for this member. `says` says it as what is so when it is on: `Marcel may search the web and read pages for Ann` | `true` |
 
 - **An account** has a name of 1 to 20 small letters or digits that starts with a letter. Setting
   `accounts.<name>.provider` of a name that is not there makes the account; its three levels come in the same request,

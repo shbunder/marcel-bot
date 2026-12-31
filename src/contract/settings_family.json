@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "text": "{\n  \"accounts\": {\n    \"home\": {\n      // has its key: yes\n\n      // Which AI company the account \"home\" is with\n      \"provider\": \"anthropic\",\n\n      // The model of \"home\" for quick work: small things in the background, and talks set to quick\n      \"quick\": \"claude-haiku-5-5\",\n\n      // The model of \"home\" for normal work: Marcel, the sidekicks and jobs\n      \"normal\": \"claude-sonnet-5-6\",\n\n      // The model of \"home\" for deep work, for who may ask for the best\n      \"deep\": \"claude-opus-5-6\",\n\n      // Whether \"home\" costs nothing, so that what it answers counts in nobody's limit\n      \"free\": false\n    },\n\n    \"work\": {\n      // has its key: no, put MARCEL_KEY_WORK in the server's secrets file\n\n      // Which AI company the account \"work\" is with\n      \"provider\": \"openai\",\n\n      // The model of \"work\" for quick work: small things in the background, and talks set to quick\n      \"quick\": \"gpt-5-mini\",\n\n      // The model of \"work\" for normal work: Marcel, the sidekicks and jobs\n      \"normal\": \"gpt-5\",\n\n      // The model of \"work\" for deep work, for who may ask for the best\n      \"deep\": \"gpt-5-pro\",\n\n      // Whether \"work\" costs nothing, so that what it answers counts in nobody's limit\n      \"free\": false\n    }\n  },\n\n  \"people\": {\n    \"ann\": {\n      // Which AI account Ann uses\n      \"account\": \"home\",\n\n      // Which levels Ann may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\", \"deep\"],\n\n      // How many dollars Ann may spend in a day; empty (null) is no limit\n      \"dollars_a_day\": null,\n\n      // Whether Marcel may search the web and read pages for Ann\n      \"web\": true\n    },\n\n    \"ben\": {\n      // Which AI account Ben uses\n      \"account\": \"home\",\n\n      // Which levels Ben may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\"],\n\n      // How many dollars Ben may spend in a day; empty (null) is no limit\n      \"dollars_a_day\": 2,\n\n      // Whether Marcel may search the web and read pages for Ben\n      \"web\": true\n    }\n  }\n}\n",
+  "text": "{\n  \"accounts\": {\n    \"home\": {\n      // has its key: yes\n\n      // Which AI company the account \"home\" is with\n      \"provider\": \"anthropic\",\n\n      // The model of \"home\" for quick work: small things in the background, and talks set to quick\n      \"quick\": \"claude-haiku-5-5\",\n\n      // The model of \"home\" for normal work: Marcel, the sidekicks and jobs\n      \"normal\": \"claude-sonnet-5-6\",\n\n      // The model of \"home\" for deep work, for who may ask for the best\n      \"deep\": \"claude-opus-5-6\",\n\n      // \"home\" costs nothing, so what it answers counts in nobody's limit\n      \"free\": false\n    },\n\n    \"work\": {\n      // has its key: no, put MARCEL_KEY_WORK in the server's secrets file\n\n      // Which AI company the account \"work\" is with\n      \"provider\": \"openai\",\n\n      // The model of \"work\" for quick work: small things in the background, and talks set to quick\n      \"quick\": \"gpt-5-mini\",\n\n      // The model of \"work\" for normal work: Marcel, the sidekicks and jobs\n      \"normal\": \"gpt-5\",\n\n      // The model of \"work\" for deep work, for who may ask for the best\n      \"deep\": \"gpt-5-pro\",\n\n      // \"work\" costs nothing, so what it answers counts in nobody's limit\n      \"free\": false\n    }\n  },\n\n  \"people\": {\n    \"ann\": {\n      // Which AI account Ann uses\n      \"account\": \"home\",\n\n      // Which levels Ann may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\", \"deep\"],\n\n      // How many dollars Ann may spend in a day; null is no limit\n      \"dollars_a_day\": null,\n\n      // Marcel may search the web and read pages for Ann\n      \"web\": true\n    },\n\n    \"ben\": {\n      // Which AI account Ben uses\n      \"account\": \"home\",\n\n      // Which levels Ben may use: quick, normal, deep\n      \"levels\": [\"quick\", \"normal\"],\n\n      // How many dollars Ben may spend in a day; null is no limit\n      \"dollars_a_day\": 2,\n\n      // Marcel may search the web and read pages for Ben\n      \"web\": true\n    }\n  }\n}\n",
   "settings": [
     {
       "key": "accounts.home.provider",
@@ -69,7 +69,7 @@
     },
     {
       "key": "accounts.home.free",
-      "says": "Whether \"home\" costs nothing, so that what it answers counts in nobody's limit",
+      "says": "\"home\" costs nothing, so what it answers counts in nobody's limit",
       "value": false,
       "normal": false,
       "changed": false,
@@ -160,7 +160,7 @@
     },
     {
       "key": "accounts.work.free",
-      "says": "Whether \"work\" costs nothing, so that what it answers counts in nobody's limit",
+      "says": "\"work\" costs nothing, so what it answers counts in nobody's limit",
       "value": false,
       "normal": false,
       "changed": false,
@@ -229,7 +229,7 @@
     },
     {
       "key": "people.ann.dollars_a_day",
-      "says": "How many dollars Ann may spend in a day; empty (null) is no limit",
+      "says": "How many dollars Ann may spend in a day; empty is no limit",
       "value": null,
       "normal": null,
       "changed": false,
@@ -243,7 +243,7 @@
     },
     {
       "key": "people.ann.web",
-      "says": "Whether Marcel may search the web and read pages for Ann",
+      "says": "Marcel may search the web and read pages for Ann",
       "value": true,
       "normal": true,
       "changed": false,
@@ -299,7 +299,7 @@
     },
     {
       "key": "people.ben.dollars_a_day",
-      "says": "How many dollars Ben may spend in a day; empty (null) is no limit",
+      "says": "How many dollars Ben may spend in a day; empty is no limit",
       "value": 2,
       "normal": null,
       "changed": true,
@@ -313,7 +313,7 @@
     },
     {
       "key": "people.ben.web",
-      "says": "Whether Marcel may search the web and read pages for Ben",
+      "says": "Marcel may search the web and read pages for Ben",
       "value": true,
       "normal": true,
       "changed": false,
