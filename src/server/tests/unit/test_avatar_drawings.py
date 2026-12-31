@@ -116,6 +116,8 @@ def asked_for(marcel: AppDriver, monkeypatch: pytest.MonkeyPatch) -> list[str]:
         seen.append(what)
         return await one(self, member_id, what, asked, make)
 
+    # Around a method of the product's own, and only here: the product has nothing else that shows a request is in,
+    # and the wait it replaces went by the real clock (a fifth of a second).
     monkeypatch.setattr(drawings, '_one', counted)
     return seen
 

@@ -750,6 +750,8 @@ def test_the_sidekick_is_told_the_hour_where_the_family_lives_not_where_the_comp
 
     assert instructions is not None
     [told] = [line for line in instructions.splitlines() if 'Asia/Tokyo' in line]
+    # The hour told is that of the moment the message was sent, between the two read here: when the hour turns while
+    # this runs, either is right. On the computer's clock (UTC) it would be nine hours earlier.
     hours = {moment.strftime('%Y-%m-%dT%H:00') for moment in (before, after)}
     assert any(hour in told for hour in hours), told
 
