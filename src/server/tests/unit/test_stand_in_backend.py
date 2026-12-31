@@ -55,6 +55,12 @@ def test_a_notification_is_written_down_for_the_phone_that_did_not_show_the_repl
         for token, address in ((phone, 'a1' * 32), (ipad, 'b2' * 32)):
             given = client.put('/push', json={'address': address, 'sandbox': True}, headers=_bearer(token))
             assert given.status_code == 204
+        # The stand-in goes by the real clock: with quiet hours this would be without sound every night.
+        version = client.get('/settings/mine', headers=_bearer(phone)).json()['version']
+        off = client.patch(
+            '/settings/mine', json={'version': version, 'changes': {'quiet_hours': 'off'}}, headers=_bearer(phone)
+        )
+        assert off.status_code == 200, off.text
         shown = client.post('/agent', json=turn_body('Hello'), headers=_bearer(phone)).text
         [run_id] = [event['runId'] for event in events_in(shown) if event['type'] == 'RUN_STARTED']
         assert client.post('/agent/seen', json={'runId': run_id}, headers=_bearer(phone)).status_code == 204
