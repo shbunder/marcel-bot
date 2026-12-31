@@ -292,11 +292,11 @@ class Seeing(Steps):
     def test_scrolls_down_a_long_page_until_what_is_to_be_tapped_is_in_sight(self):
         """A long page of settings: what is further down is listed by the simulator at a place below the screen,
         where a tap is refused ("The point is outside the 402x874 screen")."""
-        below = screen(text("Whether Marcel may search the web", y=1400))
-        nearly = screen(text("Whether Marcel may search the web", y=860))
-        in_sight = screen(text("Whether Marcel may search the web", y=520))
+        below = screen(text("Marcel may search the web", y=1400))
+        nearly = screen(text("Marcel may search the web", y=860))
+        in_sight = screen(text("Marcel may search the web", y=520))
         phone, tester = self.phone_and_tester(below, nearly, in_sight)
-        tester.scroll_down_to("Whether Marcel may search the web")
+        tester.scroll_down_to("Marcel may search the web")
         swipes = [command for command in phone.actions() if command[:2] == ["axe", "swipe"]]
         self.assertEqual(len(swipes), 2, "also past the bottom edge, where a finger does not reach")
         # A finger that moves up brings what is further down.
@@ -306,8 +306,8 @@ class Seeing(Steps):
         """The touch tool sometimes says "Input stopped. Some input may have been sent". While scrolling to something
         that does not matter: the screen is read again before every swipe, so one that half happened or did not
         happen is seen for what it did. Any other failure of a swipe still stops the journey."""
-        below = screen(text("Whether Marcel may search the web", y=1400))
-        in_sight = screen(text("Whether Marcel may search the web", y=520))
+        below = screen(text("Marcel may search the web", y=1400))
+        in_sight = screen(text("Marcel may search the web", y=520))
         phone = Phone(below, below, in_sight)
         stopped = []
 
@@ -319,7 +319,7 @@ class Seeing(Steps):
             return phone.run(command)
 
         tester = journeys.Tester(hands.Phone(run, phone.sleep), lambda *options: FakeBackend())
-        tester.scroll_down_to("Whether Marcel may search the web")
+        tester.scroll_down_to("Marcel may search the web")
         self.assertEqual(len(stopped), 1)
 
         def broken(command):
@@ -333,7 +333,7 @@ class Seeing(Steps):
     def test_scrolling_down_gives_up_too(self):
         _, tester = self.phone_and_tester(screen())
         with self.assertRaisesRegex(journeys.Failed, "did not come into sight after scrolling down 3 times"):
-            tester.scroll_down_to("Whether Marcel may search the web", tries=3)
+            tester.scroll_down_to("Marcel may search the web", tries=3)
 
 
 class TheApp(Steps):

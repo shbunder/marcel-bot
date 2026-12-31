@@ -71,12 +71,12 @@ final class SettingsSnapshotTests: XCTestCase {
     /// model that is none of the choices, and a value this version cannot show.
     func testWhatCanStandUnderASetting() async {
         let client = DemoSettings(files: [SettingsFile(name: "family", version: 3, text: "", settings: [
-            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; empty (null) is no limit",
+            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; empty is no limit",
                     value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]),
             Setting(key: "accounts.home.normal", says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
                     value: .text("claude-sonnet-5-6"), normal: .text("claude-sonnet-5-6"), changed: false, kind: .text,
                     risks: ["money"]),
-            Setting(key: "people.ben.web", says: "Whether Marcel may search the web and read pages for Ben",
+            Setting(key: "people.ben.web", says: "Marcel may search the web and read pages for Ben",
                     value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, risks: ["share"]),
             Setting(key: "accounts.home.has_key", says: "Whether the server has the key of \"home\"", value: .yesNo(true),
                     normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
@@ -140,6 +140,76 @@ final class SettingsSnapshotTests: XCTestCase {
                         named: "SettingsListOfAParent", variants: [.light], padding: 0)
         let member = await demo()
         XCTAssertFalse(member.files.contains(SettingsModel.family))
+    }
+
+    /// The eight AI companies stand side by side in rows in the list, as on the page of a new account, and each is as
+    /// large as any other choice: the same thing looks the same. Where not even two fit beside each other, at the
+    /// largest text, they stand under each other.
+    func testTheCompaniesOfAnAccountStandInRowsAsOnTheNewAccountPageAndAsLargeAsOtherChoices() async throws {
+        let model = await parent()
+        let names = ["anthropic", "openai", "google", "groq", "mistral", "cohere", "xai", "bedrock"]
+        let says = "Which AI company the account \"home\" is with: "
+        func list(_ size: DynamicTypeSize) -> [VoiceOverTree.Element] {
+            VoiceOverTree.elements(of: Screen {
+                SettingsOfAProjectContent(file: SettingsModel.family, model: model, showsAll: true, back: {}) {}
+            }.environment(\.dynamicTypeSize, size))
+        }
+        func rows(_ frames: [CGRect]) -> [Int] {
+            var tops: [CGFloat] = []
+            for frame in frames where !tops.contains(where: { abs($0 - frame.minY) < 1 }) { tops.append(frame.minY) }
+            return tops.map { top in frames.filter { abs($0.minY - top) < 1 }.count }
+        }
+
+        let all = list(.large)
+        let companies = all.filter { $0.label.hasPrefix(says) }
+        XCTAssertEqual(companies.map { String($0.label.dropFirst(says.count)) }, names, "VoiceOver reads the line with each")
+        XCTAssertEqual(companies.filter(\.isSelected).map(\.label), [says + "anthropic"])
+        let inTheList = companies.map(\.object.accessibilityFrame)
+        XCTAssertEqual(rows(inTheList), [3, 3, 2], "even rows, not eight lines and not three, four and one")
+        XCTAssertTrue(inTheList.allSatisfy { $0.maxX <= 390 - ConnectionMetrics.inset + 0.5 }, "none runs off the page")
+
+        // As large as another choice of the list: "work", which is not chosen, as "openai" is not.
+        let work = try XCTUnwrap(all.first { $0.label == "Which AI account Ann uses: work" }).object.accessibilityFrame
+        XCTAssertEqual(inTheList[1].height, work.height, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(work.height, PixelMetrics.minTapTarget)
+
+        // The page of a new account: the same rows, and each company as large as in the list.
+        let form = VoiceOverTree.elements(of: Screen { NewAccountContent(model: model, back: {}, done: {}) })
+        let onTheForm = names.compactMap { name in form.first { $0.label == name }?.object.accessibilityFrame }
+        XCTAssertEqual(rows(onTheForm), [3, 3, 2])
+        // All but the chosen one, which is bolder in the list; on the form none is chosen yet.
+        for (at, name) in names.enumerated().dropFirst() {
+            XCTAssertEqual(inTheList[at].width, onTheForm[at].width, accuracy: 0.5, name)
+            XCTAssertEqual(inTheList[at].height, onTheForm[at].height, accuracy: 0.5, name)
+        }
+
+        // At the largest text not even two fit beside each other: each has a line of its own, over the whole width.
+        let largest = list(.accessibility5).filter { $0.label.hasPrefix(says) }.map(\.object.accessibilityFrame)
+        XCTAssertEqual(rows(largest), Array(repeating: 1, count: 8))
+        XCTAssertTrue(largest.allSatisfy { abs($0.width - (390 - 2 * ConnectionMetrics.inset)) < 1 }, "\(largest.map(\.width))")
+
+        // A tap chooses, as before.
+        XCTAssertTrue(list(.large).filter { $0.label.hasPrefix(says) }[1].activate())
+        try await Task.sleep(for: .milliseconds(200))
+        let now = model.groups(SettingsModel.family, all: true).flatMap(\.settings)
+            .first { $0.key == "accounts.home.provider" }?.value
+        XCTAssertEqual(now, .text("openai"))
+    }
+
+    /// Rows are made even, and a view that does not fit beside the one before goes on in a next row.
+    func testRowsThatWrapAreEven() {
+        // Eight of 100 in a room for three: three rows are needed, so three, three and two.
+        XCTAssertEqual(RowsThatWrap.rows(Array(repeating: 100, count: 8), in: 330, 8), [[0, 1, 2], [3, 4, 5], [6, 7]])
+        // Room for all: one row.
+        XCTAssertEqual(RowsThatWrap.rows([100, 100, 100], in: 330, 8), [[0, 1, 2]])
+        // When even rows do not fit, as many as fit: three narrow ones, then a wide one.
+        XCTAssertEqual(RowsThatWrap.rows([50, 50, 50, 300, 50], in: 330, 8), [[0, 1, 2], [3], [4]])
+        // One that is wider than the room still gets a row of its own.
+        XCTAssertEqual(RowsThatWrap.rows([400, 100], in: 330, 8), [[0], [1]])
+        XCTAssertEqual(RowsThatWrap.rows([], in: 330, 8), [])
+        // What it asks for is room for the two widest neighbours.
+        XCTAssertEqual(RowsThatWrap.roomForTwo([CGSize(width: 100, height: 44), CGSize(width: 60, height: 44),
+                                                CGSize(width: 120, height: 44)], 8), 188)
     }
 
     /// A new account is a page of its own, one step down.

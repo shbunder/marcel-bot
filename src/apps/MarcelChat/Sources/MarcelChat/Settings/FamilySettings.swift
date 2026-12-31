@@ -182,38 +182,142 @@ struct NewAccountForm: View {
     }
 }
 
-/// Choices side by side, on as many lines as they need: the names of the AI companies.
-struct FlowOfChoices: View {
-    var choices: [String]
-    var chosen: String
-    var choose: (String) -> Void
+/// One choice as a button, dark when it is the chosen one. The same in the list of settings and on the page of a
+/// new account.
+struct ChoiceChip: View {
+    var word: String
+    var isOn: Bool
+    /// Under each other a choice takes the whole width and as many lines as it needs; side by side it stays on one.
+    var wide: Bool
+    /// What VoiceOver reads, when that is more than the word.
+    var label: String?
+    var tap: () -> Void
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        // Rows of at most four: eight companies make two rows on a phone.
-        let rows = stride(from: 0, to: choices.count, by: 4).map { Array(choices[$0..<min($0 + 4, choices.count)]) }
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: 8) {
-                    ForEach(row, id: \.self) { choice in
-                        let isOn = choice == chosen
-                        Button { choose(choice) } label: {
-                            Text(choice)
-                                .font(.subheadline.weight(isOn ? .semibold : .regular))
-                                .foregroundStyle((isOn ? Neutral.background(scheme) : Neutral.text(scheme)).color)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: PixelMetrics.minTapTarget)
-                                .background((isOn ? Neutral.text(scheme) : ConnectionColors.surface(scheme)).color,
-                                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isOn ? .isSelected : [])
-                    }
+        Button(action: tap) {
+            Text(word)
+                .font(.body.weight(isOn ? .semibold : .regular))
+                .foregroundStyle((isOn ? Neutral.background(scheme) : Neutral.text(scheme)).color)
+                // Side by side a choice stays on one line; under each other it may take more, and large text does.
+                .lineLimit(wide ? nil : 1)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: wide ? .infinity : nil, minHeight: PixelMetrics.minTapTarget, alignment: wide ? .leading : .center)
+                .background((isOn ? Neutral.text(scheme) : ConnectionColors.surface(scheme)).color,
+                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label ?? word)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Many choices side by side, on as many lines as they need: the names of the AI companies, on the page of a new
+/// account and in the family's list. Each is as large as any other choice. Where not even two fit beside each other,
+/// at the largest text, they stand under each other, each over the whole width.
+struct FlowOfChoices: View {
+    var choices: [String]
+    var isOn: (String) -> Bool
+    /// What a choice is called on screen: the file's own word unless the app has one.
+    var word: (String) -> String = { $0 }
+    /// The line the choices stand under, for VoiceOver to read with each of them; nil when they need none.
+    var says: String?
+    var choose: (String) -> Void
+
+    /// Up to this many choices are few: the list shows those on one line or under each other, as it always did.
+    static let few = 4
+
+    init(choices: [String], chosen: String, choose: @escaping (String) -> Void) {
+        self.init(choices: choices, isOn: { $0 == chosen }, choose: choose)
+    }
+
+    init(choices: [String], isOn: @escaping (String) -> Bool, word: @escaping (String) -> String = { $0 },
+         says: String? = nil, choose: @escaping (String) -> Void) {
+        self.choices = choices
+        self.isOn = isOn
+        self.word = word
+        self.says = says
+        self.choose = choose
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            RowsThatWrap(spacing: 8) { ForEach(choices, id: \.self) { chip($0, wide: false) } }
+            VStack(spacing: 8) { ForEach(choices, id: \.self) { chip($0, wide: true) } }
+        }
+    }
+
+    private func chip(_ choice: String, wide: Bool) -> some View {
+        let word = word(choice)
+        return ChoiceChip(word: word, isOn: isOn(choice), wide: wide,
+                          label: says.map { $0 + ": " + word }) { choose(choice) } // not shown: two texts joined for VoiceOver
+    }
+}
+
+/// Lays views out side by side and goes on to a next row when one does not fit. The rows are made even: eight that
+/// need three rows stand three, three and two, not three, four and one.
+struct RowsThatWrap: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? Self.roomForTwo(sizes, spacing)
+        let rows = Self.rows(sizes.map(\.width), in: width, spacing)
+        return CGSize(width: rows.map { Self.width(of: $0, sizes, spacing) }.max() ?? 0,
+                      height: Self.height(of: rows, sizes, spacing))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        var y = bounds.minY
+        for row in Self.rows(sizes.map(\.width), in: bounds.width, spacing) {
+            var x = bounds.minX
+            for at in row {
+                subviews[at].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sizes[at]))
+                x += sizes[at].width + spacing
+            }
+            y += (row.map { sizes[$0].height }.max() ?? 0) + spacing
+        }
+    }
+
+    /// What it asks for when it may be as wide as it likes: room for the two widest neighbours beside each other.
+    /// With less than that there are no rows, only a column, and whoever lays this out can choose a real column.
+    static func roomForTwo(_ sizes: [CGSize], _ spacing: CGFloat) -> CGFloat {
+        zip(sizes, sizes.dropFirst()).map { $0.width + spacing + $1.width }.max() ?? sizes.first?.width ?? 0
+    }
+
+    /// Which views stand in which row, by their place in the list. First as many in a row as fit, to know how many
+    /// rows are needed; then the same number of rows with as few in each as that takes, when those fit too.
+    static func rows(_ widths: [CGFloat], in room: CGFloat, _ spacing: CGFloat) -> [[Int]] {
+        func filled(atMost: Int) -> [[Int]] {
+            var rows: [[Int]] = [], used: CGFloat = 0
+            for (at, width) in widths.enumerated() {
+                if let last = rows.last, last.count < atMost, used + spacing + width <= room + 0.5 {
+                    rows[rows.count - 1].append(at)
+                    used += spacing + width
+                } else {
+                    rows.append([at])
+                    used = width
                 }
             }
+            return rows
         }
+        let full = filled(atMost: .max)
+        guard full.count > 1 else { return full }
+        let even = filled(atMost: Int((Double(widths.count) / Double(full.count)).rounded(.up)))
+        return even.count == full.count ? even : full
+    }
+
+    private static func width(of row: [Int], _ sizes: [CGSize], _ spacing: CGFloat) -> CGFloat {
+        row.reduce(0) { $0 + sizes[$1].width } + spacing * CGFloat(max(row.count - 1, 0))
+    }
+
+    private static func height(of rows: [[Int]], _ sizes: [CGSize], _ spacing: CGFloat) -> CGFloat {
+        rows.reduce(0) { $0 + ($1.map { sizes[$0].height }.max() ?? 0) } + spacing * CGFloat(max(rows.count - 1, 0))
     }
 }
 
