@@ -499,15 +499,28 @@ def test_words_or_a_fence_around_the_recipe_are_left_out_and_not_paid_for_twice(
     assert artist.asked == 1
 
 
-def test_one_try_has_a_time_limit_of_its_own_for_both_questions_together() -> None:
+async def passes(seconds: float, monkeypatch: pytest.MonkeyPatch) -> None:
+    """This much time passes at once on the clock of the loop that runs this, and what was due by then happens.
+
+    A test that says how long something took sets the clock itself: a real wait takes as long as a busy computer
+    likes."""
+    loop = asyncio.get_running_loop()
+    before = loop.time
+    monkeypatch.setattr(loop, 'time', lambda: before() + seconds)
+    # Twice: in the first turn of the loop what is due is put in line behind this, in the second it has happened.
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+
+
+def test_one_try_has_a_time_limit_of_its_own_for_both_questions_together(monkeypatch: pytest.MonkeyPatch) -> None:
     assert Settings().max_seconds_per_drawing == 180
     assert Settings().max_seconds_per_drawing < Settings().max_seconds_per_turn
-    with start_marcel(Settings(max_seconds_per_drawing=0.5)) as marcel:
+    with start_marcel(Settings(max_seconds_per_drawing=50)) as marcel:
         artist = Artist(marcel, 'No recipe.', json.dumps(FROG))
 
         async def slowly(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
             artist.sent.append((list(messages), info))
-            await asyncio.sleep(0.35)
+            await passes(30, monkeypatch)
             return ModelResponse(parts=[TextPart('No recipe.' if artist.asked == 1 else json.dumps(FROG))])
 
         marcel.drawings.agent.model = FunctionModel(slowly, model_name='slow-artist')
