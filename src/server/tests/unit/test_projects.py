@@ -10,6 +10,7 @@ import time
 from collections.abc import AsyncIterator, Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -23,6 +24,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, Tool
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai_harness.spend_limits import SpendLimits, Spent
 
+from marcel_server.at_the_limit import ASKED
 from marcel_server.config import Settings
 from marcel_server.export import export
 from marcel_server.family import hash_token
@@ -31,13 +33,26 @@ from marcel_server.outside import is_outside
 from marcel_server.project_runs import ProjectRuns
 from marcel_server.projects import Project, Projects
 from marcel_server.sidekick import LONGEST_RESULT, Reach, build_sidekick
-from tests.support.app_driver import SIDEKICK_MODEL, AppDriver, WhoIsAskedFor, reply_text, turn_body
+from tests.support.app_driver import (
+    SIDEKICK_MODEL,
+    AppDriver,
+    WhoIsAskedFor,
+    events_in,
+    reply_text,
+    start_marcel,
+    turn_body,
+)
+from tests.support.cached_steps import PRICED_MODEL
+from tests.support.computer_zone import computer_on
 from tests.support.contract import example, form
 from tests.support.stand_in_device import StandInDevice
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
 BEN = {'Authorization': 'Bearer ben-app-token'}
 ANNS_PHONE = 'a1' * 32
+
+TINY = Decimal('0.000001')
+"""A limit that one priced step goes over."""
 
 
 def until(holds: Callable[[], object], *, within: float = 20.0) -> None:
@@ -697,6 +712,46 @@ def test_what_the_sidekick_spends_is_counted_where_the_members_assistant_counts(
     say(marcel, made, 'Hello', BEN)
 
     assert counted() > before
+
+
+def test_the_sidekick_stops_at_the_days_limit_with_the_sentence_and_the_question(marcel: AppDriver) -> None:
+    """As the member's assistant does: the step done is kept and said, and a yes is asked for before going on."""
+    made = new_project(marcel, who=BEN)
+    marcel.family.change('ben', daily_budget_usd=TINY)
+    requests = 0
+
+    async def works(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaToolCalls]:
+        nonlocal requests
+        requests += 1
+        yield {0: DeltaToolCall(name='list_files', json_args=json.dumps({'folder': 'Garden plans'}))}
+
+    # Priced, so the first step spends the day's limit.
+    marcel.sidekicks.agent.model = FunctionModel(stream_function=works, model_name=PRICED_MODEL)
+
+    answer = post_turn(marcel, made, 'List it all', BEN)
+
+    assert answer.status_code == 200, answer.text
+    assert reply_text(answer.text).startswith("You have reached today's spending limit, so I stopped here.")
+    outcome = events_in(answer.text)[-1]['outcome']
+    assert outcome['type'] == 'interrupt', outcome
+    [question] = outcome['interrupts']
+    assert question['metadata']['card']['says'] == [{'words': ASKED}]
+    # The model was not asked a second time.
+    assert requests == 1
+
+
+def test_the_sidekick_is_told_the_hour_where_the_family_lives_not_where_the_computer_stands() -> None:
+    with computer_on('UTC'), start_marcel(Settings(timezone='Asia/Tokyo')) as marcel:
+        made = new_project(marcel)
+        before = datetime.now(ZoneInfo('Asia/Tokyo'))
+        say(marcel, made, 'What day is it?')
+        after = datetime.now(ZoneInfo('Asia/Tokyo'))
+        instructions, _ = marcel.model.sent[-1]
+
+    assert instructions is not None
+    [told] = [line for line in instructions.splitlines() if 'Asia/Tokyo' in line]
+    hours = {moment.strftime('%Y-%m-%dT%H:00') for moment in (before, after)}
+    assert any(hour in told for hour in hours), told
 
 
 # MARK: Reading the folders a Mac lends
