@@ -3,7 +3,6 @@ import dataclasses
 import json
 import logging
 import os
-import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -47,6 +46,7 @@ from marcel_server.push import ApplePush, Outcome, PushAddress, PushAddresses
 from marcel_server.spending import SqliteSpendStore
 from marcel_server.which_model import Models
 from tests.support.app_driver import AN_IPHONE, events_in, impatient, nothing_else_moves, reply_text, turn_body
+from tests.support.computer_zone import computer_on
 from tests.support.contract import example
 
 ANN = {'Authorization': 'Bearer ann-token'}
@@ -1167,7 +1167,7 @@ def test_the_assembled_backend_shows_the_owner_the_familys_file_and_that_the_key
 
 @pytest.mark.parametrize(('hour', 'sound'), [(1, True), (15, False)], ids=['by day there', 'at night there'])
 def test_a_notification_of_the_assembled_backend_is_silent_in_the_members_quiet_hours_and_sounds_outside_them(
-    data_dir: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, hour: int, sound: bool
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, hour: int, sound: bool
 ) -> None:
     """Quiet hours themselves are tested in test_own_settings.py and test_push.py; here, that the server hands the
     members' own settings to what tells a phone, and reads the hours on the family's clock, not the computer's."""
@@ -1179,17 +1179,15 @@ def test_a_notification_of_the_assembled_backend_is_silent_in_the_members_quiet_
             return Outcome.SENT
 
     # The computer is on UTC and the family lives nine hours ahead: 01:00 here is their morning, 15:00 their midnight.
-    monkeypatch.setenv('TZ', 'UTC')
-    time.tzset()
-    request.addfinalizer(time.tzset)
-    monkeypatch.setattr(main, 'apple_push', lambda settings: Apple())
-    monkeypatch.setattr(FamilyFile, 'now', lambda self: datetime(2030, 1, 1, hour, 0, tzinfo=UTC))
-    backend = assemble(Settings(data_dir=data_dir, timezone='Asia/Tokyo'), toolsets=[])
-    assert backend.push is not None
-    [ann] = FamilyFile(data_dir / 'family.json').members()
-    backend.push.addresses.keep('ann', PushAddress('a' * 64, sandbox=True), token_sha256=hash_token('ann-token'))
+    with computer_on('UTC'):
+        monkeypatch.setattr(main, 'apple_push', lambda settings: Apple())
+        monkeypatch.setattr(FamilyFile, 'now', lambda self: datetime(2030, 1, 1, hour, 0, tzinfo=UTC))
+        backend = assemble(Settings(data_dir=data_dir, timezone='Asia/Tokyo'), toolsets=[])
+        assert backend.push is not None
+        [ann] = FamilyFile(data_dir / 'family.json').members()
+        backend.push.addresses.keep('ann', PushAddress('a' * 64, sandbox=True), token_sha256=hash_token('ann-token'))
 
-    # Ann changed nothing: quiet from 22:00 to 07:00, as every member has it from the start.
-    assert asyncio.run(backend.push.answered(ann)) is True
+        # Ann changed nothing: quiet from 22:00 to 07:00, as every member has it from the start.
+        assert asyncio.run(backend.push.answered(ann)) is True
 
-    assert sounded == [sound]
+        assert sounded == [sound]

@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import time as computer
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
@@ -23,6 +22,7 @@ from tests.support.app_driver import (
     start_marcel,
     turn_body,
 )
+from tests.support.computer_zone import computer_on
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
 
@@ -381,15 +381,10 @@ def test_the_familys_new_day_is_their_next_midnight_also_across_a_change_of_the_
     assert new_day(kiritimati, late) == datetime(2026, 3, 31, tzinfo=kiritimati)
 
 
-def test_the_app_reads_the_same_moment_whatever_zone_this_computer_is_on(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_app_reads_the_same_moment_whatever_zone_this_computer_is_on() -> None:
     """On a computer set to UTC, its own zone and UTC are the same, and nothing would tell them apart."""
-    monkeypatch.setenv('TZ', 'Asia/Tokyo')
-    computer.tzset()
-    try:
+    with computer_on('Asia/Tokyo'):
         assert as_the_app_reads_it(datetime(2026, 3, 29, 22, tzinfo=UTC)) == '2026-03-29T22:00:00Z'
-    finally:
-        monkeypatch.undo()
-        computer.tzset()
 
 
 def test_any_other_error_says_no_time_to_try_again(marcel: AppDriver) -> None:
