@@ -144,10 +144,12 @@ public struct ProjectNotes: View {
         }
     }
 
-    /// Nothing asks for a second yes: nothing is lost but the question.
+    /// Nothing asks for a second yes: nothing is lost but the question. The pill's word is as small as the note it
+    /// stands beside.
     private func cancelButton(_ waiting: Waiting) -> some View {
         RowAction(String(localized: "Cancel", bundle: .module),
                   says: String(localized: "Cancel: \(waiting.what)", bundle: .module), on: .page) { cancel(waiting) }
+            .font(.footnote)
     }
 
     private func fold(_ title: String, _ action: @escaping () -> Void) -> some View {
