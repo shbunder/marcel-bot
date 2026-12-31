@@ -1210,7 +1210,7 @@ def in_dutch(t: Tester) -> None:
     t.no_english("look and name")
     t.tap("Terug")
     t.tap_first("Deze telefoon")
-    t.see("Deze telefoon loskoppelen")
+    t.see("Meld deze iPhone af")
     t.no_english("this phone")
     t.tap("Terug")
     t.tap_first("Verbindingen")
@@ -1527,10 +1527,10 @@ def disconnect(t: Tester) -> None:
     t.see(f"Heard 1. Last: {SAID_BEFORE_DISCONNECTING}")
     t.open_your_marcel()
     t.tap("This phone")
-    t.see(f"Home server, http://127.0.0.1:{t.backend.gate.port}")
-    t.tap("Disconnect this phone")
-    t.see("Disconnect this phone?")
-    t.tap("Disconnect")
+    t.see(f"Server, http://127.0.0.1:{t.backend.gate.port}")
+    t.tap("Sign this iPhone out")
+    t.see("Sign this iPhone out?")
+    t.tap("Sign out")
     t.see("Welcome to Marcel")
     # The backend was told: it lets the phone's token in no longer (MAR-261).
     waited = 0.0
@@ -2393,9 +2393,9 @@ JOURNEYS = [
     ),
     Journey(
         "disconnect", "Disconnecting this phone", "Paired, in the conversation",
-        "Say something, then avatar, This phone, check the home server, Disconnect this phone, Disconnect; close and "
+        "Say something, then avatar, This phone, check the server, Sign this iPhone out, Sign out; close and "
         "open the app",
-        "The backend's address beside Home server, then the welcome screen, also after opening again; the backend lets the "
+        "The backend's address beside Server, then the welcome screen, also after opening again; the backend lets the "
         "phone in no longer, and the app's Caches folder holds nothing of what was said or of the token", disconnect,
     ),
     Journey(

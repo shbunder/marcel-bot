@@ -71,7 +71,7 @@ final class ConnectionsListTests: XCTestCase {
         let rows = model.groups.flatMap(\.rows)
 
         XCTAssertEqual(rows.map(\.secondLine), [
-            "Stopped on 12 December", "No sign-in needed", "About notes", "About vault",
+            "Stopped on 12 December", "No sign-in needed", Sample.about("notes"), Sample.about("vault"),
             "The owner sets it up for the family first",
         ])
         XCTAssertEqual(rows.map(\.trailing), [.signIn, .chevron, .chevron, .chevron, .chevron])
@@ -96,7 +96,7 @@ final class ConnectionsListTests: XCTestCase {
         XCTAssertEqual(model.groups.map(\.label), ["Available"])
         let rows = model.groups.last!.rows
         XCTAssertEqual(rows.map(\.id), ["vault", "paused", "passkey"])
-        XCTAssertEqual(rows.map(\.secondLine), ["About vault", "About paused", "About passkey"])
+        XCTAssertEqual(rows.map(\.secondLine), ["vault", "paused", "passkey"].map(Sample.about))
         XCTAssertEqual(rows.map(\.isDimmed), [false, true, true])
         XCTAssertEqual(rows.map(\.trailing), [.chevron, .chevron, .chevron])
     }

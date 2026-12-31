@@ -132,7 +132,7 @@ final class YourMarcelPageTests: XCTestCase {
     func testThisPhoneHasNotificationsFaceIDItsPlaceTheWidgetAndTheHomeServer() {
         let rows = ThisPhoneRow.rows(notifications: .on, phone: phone)
         XCTAssertEqual(rows.map(\.title),
-                       ["Notifications", "Face ID", "Say where this phone is", "Home Screen widget", "Home server"])
+                       ["Notifications", "Face ID", "Say where this phone is", "Home Screen widget", "Server"])
         XCTAssertEqual(rows.map(\.value), ["On", "", "", "", "marcel.example"])
     }
 
@@ -234,8 +234,8 @@ final class YourMarcelPageTests: XCTestCase {
         XCTAssertEqual(faceID?.activate(), true)
         XCTAssertFalse(settings.faceID, "a double tap turns Face ID off")
         XCTAssertTrue(labels.contains("Home Screen widget"))
-        XCTAssertTrue(labels.contains("Home server, marcel.example"), "\(found)")
-        XCTAssertEqual(found.first { $0.label == "Disconnect this phone" }?.isButton, true)
+        XCTAssertTrue(labels.contains("Server, marcel.example"), "\(found)")
+        XCTAssertEqual(found.first { $0.label == "Sign this iPhone out" }?.isButton, true)
     }
 
     /// The avatar says where it leads: no more menu or Settings.

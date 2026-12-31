@@ -373,7 +373,7 @@ struct SettingView: View {
                 risks
             }
             if setting.changed, setting.canChange, kept == nil {
-                small(String(localized: "Back to normal: \(named(setting.normal))", bundle: .module)) { send(.none) }
+                backToNormal
             }
         }
         .disabled(isSaving)
@@ -540,7 +540,22 @@ struct SettingView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// A small button without a colour: "Save", "Back to normal".
+    /// The way back to the normal value, as grey words: there for who looks for it, quiet for who does not. Still a
+    /// button, to a finger (as high as any) and to VoiceOver.
+    private var backToNormal: some View {
+        Button { send(.none) } label: {
+            Text("Back to normal: \(named(setting.normal))", bundle: .module)
+                .font(.subheadline)
+                .foregroundStyle(Neutral.quiet(scheme).color)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: PixelMetrics.minTapTarget, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// A small button without a colour: "Save", "Try again".
     private func small(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .buttonStyle(.plain)

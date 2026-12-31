@@ -26,7 +26,7 @@ final class ConnectionPageTests: XCTestCase {
         let page = page(Sample.vault)
 
         XCTAssertEqual(page.title, "Vault")
-        XCTAssertEqual(page.subtitle, "About vault")
+        XCTAssertEqual(page.subtitle, "Your passwords, kept locked")
         XCTAssertEqual(page.tools, [
             .init(summary: "I look at what is in your vault", how: "Without asking"),
             .init(summary: "I put an item in your vault", how: "Asks you first"),
@@ -131,7 +131,7 @@ final class ConnectionPageTests: XCTestCase {
         for connection in [Sample.make("paused", .unknown("paused")),
                            Sample.make("passkey", .off, kind: .unknown("passkey"))] {
             let page = page(connection)
-            XCTAssertEqual(page.subtitle, "About \(connection.id)")
+            XCTAssertEqual(page.subtitle, Sample.about(connection.id))
             XCTAssertEqual(page.body, .notInThisVersion("This version of the app cannot switch it on yet."))
             XCTAssertEqual(page.buttons, [])
         }

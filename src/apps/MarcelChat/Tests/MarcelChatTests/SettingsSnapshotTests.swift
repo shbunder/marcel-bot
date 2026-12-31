@@ -196,6 +196,22 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(now, .text("openai"))
     }
 
+    /// "Back to normal" is grey words under the setting, not a pill. It is still a button, to VoiceOver and to a
+    /// finger, and it still puts the normal value back.
+    func testBackToNormalIsQuietWordsAndStillAButton() async throws {
+        let model = await demo()
+        let found = VoiceOverTree.elements(of: Screen { SettingsListContent(model: model, projects: projects, back: {}) })
+        let back = try XCTUnwrap(found.first { $0.label == "Back to normal: “Plain”" }, "\(found)")
+        XCTAssertTrue(back.isButton)
+        XCTAssertGreaterThanOrEqual(back.object.accessibilityFrame.height, PixelMetrics.minTapTarget)
+
+        XCTAssertTrue(back.activate())
+        try await Task.sleep(for: .milliseconds(200))
+        let tone = model.shown(SettingsModel.mine).first { $0.key == "marcel.tone" }
+        XCTAssertEqual(tone?.changed, false)
+        XCTAssertEqual(tone?.value, .text("plain"))
+    }
+
     /// Rows are made even, and a view that does not fit beside the one before goes on in a next row.
     func testRowsThatWrapAreEven() {
         // Eight of 100 in a room for three: three rows are needed, so three, three and two.

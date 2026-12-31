@@ -73,6 +73,17 @@ final class DevicesSnapshotTests: XCTestCase {
         check(DevicesContent(model: await devices(), back: {}) {}, "Devices")
     }
 
+    /// "Sign out" beside a device is the pill of every small action in a row: VoiceOver reads which device, and a
+    /// finger has the height it needs though the pill shows less.
+    func testSignOutBesideADeviceIsAButtonThatSaysWhichAndIsHighEnoughToPress() async throws {
+        let model = await devices()
+        let found = VoiceOverTree.elements(of: Screen { DevicesContent(model: model, back: {}) {} })
+        let signOut = try XCTUnwrap(found.first { $0.label == "Sign Ann's MacBook out" }, "\(found)")
+        XCTAssertTrue(signOut.isButton)
+        XCTAssertGreaterThanOrEqual(signOut.object.accessibilityFrame.height, PixelMetrics.minTapTarget)
+        XCTAssertEqual(RowAction.pill, 30, "the pill itself is as on the Mac")
+    }
+
     func testLettingADeviceInStartsWithItsCode() async {
         check(LetInContent(model: await devices(), back: {}), "LetInCode", variants: [.light, .dark])
     }

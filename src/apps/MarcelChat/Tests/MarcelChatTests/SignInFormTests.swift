@@ -27,7 +27,7 @@ final class SignInFormTests: XCTestCase {
         let form = try await form(Sample.vault)
 
         XCTAssertEqual(form.title, "Sign in to Vault")
-        XCTAssertEqual(form.subtitle, "About vault")
+        XCTAssertEqual(form.subtitle, "Your passwords, kept locked")
         XCTAssertEqual(form.sections, [.init(label: nil, fields: [Sample.username, Sample.password])])
         XCTAssertEqual(form.lock, "Your sign-in goes straight to your family's Marcel at home and is kept locked "
             + "there. The AI never sees it.")

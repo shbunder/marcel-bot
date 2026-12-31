@@ -69,9 +69,23 @@ enum Sample {
                      fields: [Connection.Field] = [username, password], icon: String? = nil,
                      stopped: Connection.Stop? = nil, reads: [Connection.Tool] = [],
                      writes: [Connection.Tool] = []) -> Connection {
-        Connection(id: id, name: id.capitalized, description: "About \(id)", audience: "adults", icon: icon,
+        Connection(id: id, name: id.capitalized, description: about(id), audience: "adults", icon: icon,
                    state: state, stopped: stopped, reads: reads, writes: writes,
                    signIn: Connection.SignIn(kind: kind, fields: kind == .form ? fields : []))
+    }
+
+    /// What a connection is, in a line as a server would give it: a picture shows what a member reads.
+    static func about(_ id: String) -> String {
+        switch id {
+        case "vault": "Your passwords, kept locked"
+        case "bank": "What came in and went out of your accounts"
+        case "media": "Films and series at home"
+        case "mail": "Your mail, read for you"
+        case "notes": "Your notes"
+        case "paused": "Not in use for now"
+        case "passkey": "Signs in without a password"
+        default: "What \(id.capitalized) knows, for your Marcel"
+        }
     }
 
     /// The calendar list of an ICS connection, as the kit answers it (MarcelCore's Fixtures/calendars.json).

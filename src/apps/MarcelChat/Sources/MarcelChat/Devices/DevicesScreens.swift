@@ -86,11 +86,8 @@ struct DeviceRow: View {
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             if let signOut {
-                Button(String(localized: "Sign out", bundle: .module), action: signOut)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Neutral.text(scheme).color)
-                    .padding(.vertical, 8)
-                    .accessibilityLabel(String(localized: "Sign \(device.name) out", bundle: .module))
+                RowAction(String(localized: "Sign out", bundle: .module),
+                          says: String(localized: "Sign \(device.name) out", bundle: .module), action: signOut)
             }
         }
         .padding(.horizontal, 16)

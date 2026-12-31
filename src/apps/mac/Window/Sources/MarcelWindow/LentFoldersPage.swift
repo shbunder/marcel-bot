@@ -145,13 +145,8 @@ struct LentFolderRow: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            Button(String(localized: "Take back", bundle: .module), action: takeBack)
-                .buttonStyle(.plain)
-                .foregroundStyle(WindowLook.text(scheme))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 30)
-                .background(WindowLook.sheet(scheme), in: Capsule())
-                .accessibilityLabel(String(localized: "Take \(folder.name) back", bundle: .module))
+            RowAction(String(localized: "Take back", bundle: .module),
+                      says: String(localized: "Take \(folder.name) back", bundle: .module), action: takeBack)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

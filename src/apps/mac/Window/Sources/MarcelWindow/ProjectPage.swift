@@ -73,14 +73,9 @@ struct ProjectPageContent: View {
                     RowCard(items: project.waiting) { waiting in
                         HStack(spacing: 12) {
                             row("clock", waiting.what, Self.waits(waiting, devices))
-                            Button(String(localized: "Cancel", bundle: .module)) { cancel(waiting) }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(WindowLook.text(scheme))
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 30)
-                                .background(WindowLook.sheet(scheme), in: Capsule())
+                            RowAction(String(localized: "Cancel", bundle: .module),
+                                      says: String(localized: "Cancel: \(waiting.what)", bundle: .module)) { cancel(waiting) }
                                 .padding(.trailing, 16)
-                                .accessibilityLabel(String(localized: "Cancel: \(waiting.what)", bundle: .module))
                         }
                     }
                 }
