@@ -207,7 +207,7 @@ final class SettingsSnapshotTests: XCTestCase {
 
         XCTAssertTrue(back.activate())
         try await Task.sleep(for: .milliseconds(200))
-        let tone = model.shown(SettingsModel.mine).first { $0.key == "tone" }
+        let tone = model.shown(SettingsModel.mine).first { $0.key == "marcel.tone" }
         XCTAssertEqual(tone?.changed, false)
         XCTAssertEqual(tone?.value, .text("plain"))
     }
