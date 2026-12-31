@@ -1069,6 +1069,30 @@ def test_the_helpers_of_the_assembled_backend_count_where_marcel_counts_and_work
     assert isinstance(models, Models)
 
 
+@pytest.mark.parametrize(
+    ('where', 'name'), [(main, 'build_agent'), (main.AvatarDrawings, 'of')], ids=['a look on the web', 'a drawing']
+)
+def test_a_look_on_the_web_and_a_drawing_go_by_the_members_account_in_the_assembled_backend(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, where: Any, name: str
+) -> None:
+    """A look on the web and a drawing of an avatar run with a model of their own. Which one is tested where they
+    are made; here, that the server hands both what says whose account answers. Without it both would run on the
+    first account, and on its bill, whoever asks."""
+    handed: list[Any] = []
+    real = getattr(where, name)
+
+    def noting(*given: Any, **named: Any) -> Any:
+        handed.append(named['models'] if 'models' in named else given[-1])
+        return real(*given, **named)
+
+    monkeypatch.setattr(where, name, noting)
+
+    backend = assemble(Settings(data_dir=data_dir), toolsets=[])
+
+    assert handed == [backend.app.state.jobs.models]
+    assert isinstance(handed[0], Models)
+
+
 def test_what_a_member_chose_for_marcel_says_which_model_answers_in_the_assembled_backend(
     data_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
