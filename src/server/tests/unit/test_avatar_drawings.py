@@ -5,7 +5,7 @@ import base64
 import json
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from decimal import Decimal
@@ -30,13 +30,13 @@ from pydantic_ai.usage import RequestUsage
 from pydantic_ai_harness.spend_limits import SpendLimits
 
 from marcel_server import avatar_drawings
-from marcel_server.avatar_drawings import EXAMPLES, Drawing, Drawings, instructions, reads_pictures
+from marcel_server.avatar_drawings import EXAMPLES, AvatarDrawings, Drawing, Drawings, instructions, reads_pictures
 from marcel_server.config import NoSpendingAllowedError, Settings
 from marcel_server.family import LARGEST_RECIPE
 from marcel_server.no_key import KeyMissingError, sentence
 from marcel_server.which_model import Answers, What, when_it_cannot_answer
 from tests.support import app_driver
-from tests.support.app_driver import AppDriver, WhoIsAskedFor, start_marcel
+from tests.support.app_driver import AppDriver, WhoIsAskedFor, move_the_loops_clock, start_marcel
 from tests.support.cached_steps import PRICED_MODEL
 from tests.support.contract import example, form, repository
 
@@ -100,6 +100,24 @@ class Artist:
         assert isinstance(last, ModelRequest)
         [prompt] = [part for part in last.parts if isinstance(part, UserPromptPart)]
         return [prompt.content] if isinstance(prompt.content, str) else list(prompt.content)
+
+
+def asked_for(marcel: AppDriver, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """What was asked of the drawings from here on, one entry as soon as a request is in: it makes its drawing, or
+    waits for the one being made. A test that needs a second request to be in waits for its entry, not for a time."""
+    drawings = type(marcel.drawings)
+    one = drawings._one
+    seen: list[str] = []
+
+    async def counted(
+        self: AvatarDrawings, member_id: str, what: str, asked: str, make: Coroutine[Any, Any, Drawing]
+    ) -> Drawing:
+        # No turn of the loop lies between this and the wait for the drawing, so the artist cannot answer in between.
+        seen.append(what)
+        return await one(self, member_id, what, asked, make)
+
+    monkeypatch.setattr(drawings, '_one', counted)
+    return seen
 
 
 def draw(marcel: AppDriver, who: dict[str, str] = ANN, /, **body: object) -> Response:
@@ -499,20 +517,18 @@ def test_words_or_a_fence_around_the_recipe_are_left_out_and_not_paid_for_twice(
     assert artist.asked == 1
 
 
-async def passes(seconds: float, monkeypatch: pytest.MonkeyPatch) -> None:
+async def passes(seconds: float) -> None:
     """This much time passes at once on the clock of the loop that runs this, and what was due by then happens.
 
     A test that says how long something took sets the clock itself: a real wait takes as long as a busy computer
     likes."""
-    loop = asyncio.get_running_loop()
-    before = loop.time
-    monkeypatch.setattr(loop, 'time', lambda: before() + seconds)
+    move_the_loops_clock(seconds)
     # Twice: in the first turn of the loop what is due is put in line behind this, in the second it has happened.
     await asyncio.sleep(0)
     await asyncio.sleep(0)
 
 
-def test_one_try_has_a_time_limit_of_its_own_for_both_questions_together(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_one_try_has_a_time_limit_of_its_own_for_both_questions_together() -> None:
     assert Settings().max_seconds_per_drawing == 180
     assert Settings().max_seconds_per_drawing < Settings().max_seconds_per_turn
     with start_marcel(Settings(max_seconds_per_drawing=50)) as marcel:
@@ -520,7 +536,7 @@ def test_one_try_has_a_time_limit_of_its_own_for_both_questions_together(monkeyp
 
         async def slowly(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
             artist.sent.append((list(messages), info))
-            await passes(30, monkeypatch)
+            await passes(30)
             return ModelResponse(parts=[TextPart('No recipe.' if artist.asked == 1 else json.dumps(FROG))])
 
         marcel.drawings.agent.model = FunctionModel(slowly, model_name='slow-artist')
@@ -619,13 +635,15 @@ def test_the_same_request_again_gets_the_same_drawing_and_the_model_is_not_asked
     assert artist.asked == 1
 
 
-def test_two_equal_requests_at_one_moment_make_one_model_request(marcel: AppDriver) -> None:
+def test_two_equal_requests_at_one_moment_make_one_model_request(
+    marcel: AppDriver, monkeypatch: pytest.MonkeyPatch
+) -> None:
     artist = Artist(marcel, held=True)
+    asked = asked_for(marcel, monkeypatch)
     with ThreadPoolExecutor() as both:
         first, second = both.submit(draw, marcel), both.submit(draw, marcel)
-        until(lambda: artist.asked)
         # Both are in: the second waits for the first one's drawing.
-        time.sleep(0.2)
+        until(lambda: artist.asked and len(asked) == 2)
         artist.go_on.set()
 
         answers = [first.result(), second.result()]
@@ -673,13 +691,14 @@ def left_halfway(marcel: AppDriver, artist: Artist) -> None:
 
 
 def test_a_connection_that_closes_halfway_does_not_stop_the_drawing_and_the_same_request_waits_for_it(
-    marcel: AppDriver,
+    marcel: AppDriver, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     artist = Artist(marcel, held=True)
     left_halfway(marcel, artist)
+    asked = asked_for(marcel, monkeypatch)
     with ThreadPoolExecutor() as background:
         repeated = background.submit(draw, marcel)
-        time.sleep(0.2)
+        until(lambda: asked)
         artist.go_on.set()
 
         answer = repeated.result()
@@ -728,14 +747,16 @@ def test_a_next_try_repeated_after_its_answer_was_lost_gets_the_drawing_as_it_st
     assert artist.asked == 0
 
 
-def test_a_next_try_repeated_while_it_is_being_made_waits_for_it(marcel: AppDriver) -> None:
+def test_a_next_try_repeated_while_it_is_being_made_waits_for_it(
+    marcel: AppDriver, monkeypatch: pytest.MonkeyPatch
+) -> None:
     drawing = made(marcel)
     artist = Artist(marcel, held=True)
+    asked = asked_for(marcel, monkeypatch)
     with ThreadPoolExecutor() as both:
         first = both.submit(again, marcel, drawing['id'])
         second = both.submit(again, marcel, drawing['id'])
-        until(lambda: artist.asked)
-        time.sleep(0.2)
+        until(lambda: artist.asked and len(asked) == 2)
         artist.go_on.set()
 
         answers = [first.result(), second.result()]
