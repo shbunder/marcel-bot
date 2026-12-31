@@ -85,10 +85,11 @@ struct ListOrFile: View {
         Button(title, action: action)
             .buttonStyle(.plain)
             .font(.subheadline.weight(isOn ? .semibold : .regular))
-            .foregroundStyle(isOn ? WindowLook.text(scheme) : WindowLook.quiet(scheme))
+            // The chosen one is dark, as every chosen word is.
+            .foregroundStyle(isOn ? WindowLook.sheet(scheme) : WindowLook.quiet(scheme))
             .padding(.horizontal, 14)
             .frame(minHeight: 30)
-            .background(isOn ? Neutral.field(scheme).color : .clear, in: Capsule())
+            .background(isOn ? WindowLook.text(scheme) : .clear, in: Capsule())
             .contentShape(Capsule())
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }

@@ -541,7 +541,8 @@ struct SettingView: View {
     }
 
     /// The way back to the normal value, as grey words: there for who looks for it, quiet for who does not. Still a
-    /// button, to a finger (as high as any) and to VoiceOver.
+    /// button to VoiceOver, and as high to press as a small action in a row: what a finger needs on the iPhone, the
+    /// Mac's own height on the Mac, where more would leave a gap under every changed setting.
     private var backToNormal: some View {
         Button { send(.none) } label: {
             Text("Back to normal: \(named(setting.normal))", bundle: .module)
@@ -549,7 +550,7 @@ struct SettingView: View {
                 .foregroundStyle(Neutral.quiet(scheme).color)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: PixelMetrics.minTapTarget, alignment: .leading)
+                .frame(minHeight: RowAction.reach, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
