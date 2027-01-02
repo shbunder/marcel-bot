@@ -1186,17 +1186,22 @@ async def _connections_of(service: KitService | None, member: Member) -> tuple[s
     answer, or its answer cannot be read: then nothing is promised."""
     if service is None:
         return None, False
-    relayed = await service.screens('/connections', member=member.id, role=member.role)
+    named = _named_connections(await service.screens('/connections', member=member.id, role=member.role))
+    return next((name for name, state in named if state == 'on'), None), bool(named)
+
+
+def _named_connections(relayed: Relayed) -> list[tuple[str, object]]:
+    """The connections in the connection service's answer that have a name, each with its state. None of them from
+    a refusal or from an answer that cannot be read."""
     try:
         listed = json.loads(relayed.content)['connections'] if relayed.status == 200 else []
     except (ValueError, TypeError, KeyError):
-        return None, False
-    named = [
+        return []
+    return [
         (name, connection.get('state'))
         for connection in (listed if isinstance(listed, list) else [])
         if isinstance(connection, dict) and isinstance(name := connection.get('name'), str) and name
     ]
-    return next((name for name, state in named if state == 'on'), None), bool(named)
 
 
 def _deps(
