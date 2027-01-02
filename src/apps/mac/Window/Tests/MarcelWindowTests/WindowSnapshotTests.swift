@@ -12,8 +12,11 @@ import XCTest
 final class WindowSnapshotTests: XCTestCase {
     static let size = CGSize(width: 1180, height: 720)
     static let app = ThisApp(name: "Marcel Sample", version: "1.0 (a1b2c3d)", server: URL(string: "http://127.0.0.1:1"))
-    /// A day that is past: on the day itself the window would say "Today", and the pictures would differ.
+    /// The day of the made-up conversation: Thursday 15 January 2026.
     static let asked = Date(timeIntervalSince1970: 1_768_478_400)
+    /// The day the pictures are drawn on, whatever day the test runs: two days later in the same year, so that the
+    /// day line is the date without "Today" and without a year. With the real day the pictures changed at New Year.
+    static let drawnOn = asked.addingTimeInterval(2 * 24 * 3600)
 
     private func model(list: Bool = true, talk: Bool = true) -> WindowModel {
         let window = WindowModel(marcel: .marcel(name: "Marcel"), memory: Remembered())
@@ -38,10 +41,11 @@ final class WindowSnapshotTests: XCTestCase {
     }
 
     private func window(_ model: WindowModel, _ phone: PhoneModel, newDevice: NewDeviceModel? = nil,
-                        lending: LentFoldersModel? = nil) -> MarcelWindow {
+                        lending: LentFoldersModel? = nil) -> some View {
         MarcelWindow(model: model, phone: phone,
                      lending: lending ?? LentFoldersModel(store: MadeUpFolders(), pretending: .on), app: Self.app,
                      signIn: NeverAnswers(), newDevice: newDevice)
+            .environment(\.dayLinesCountFrom, Self.drawnOn)
     }
 
     func testNotSignedIn() {
