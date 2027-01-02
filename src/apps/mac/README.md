@@ -116,7 +116,11 @@ Under Marcel's place, "Settings" shows your own settings (docs/contract.md, "Set
 project's settings stand on its own page, under what waits: its name, what it is for, and its sidekick's name,
 tone and AI. Changing a project is done there, and what it is for stands there only.
 
-Each setting has the server's own line above it, as in the file it comes from, and is changed right there:
+Each setting is one line of a list: its short name on the left ("Tone", "Light or dark"), which the server gives,
+and its value on the right, grey when it is the normal one and dark when it was changed. A long value is cut on
+its line; at the largest text it stands under the name instead. A tap opens the setting where it stands, and the
+one that was open closes; leaving the page closes it too. Open, it shows the server's own line, as in the file it
+comes from, and under it:
 
 - **A choice** (the look, the language, the tone, which AI): the choices side by side, the chosen one dark. The
   choices the app knows have its own words ("Same as this device", "Nederlands", "Playful", "Quick"); a value it
@@ -127,19 +131,25 @@ Each setting has the server's own line above it, as in the file it comes from, a
 - **Words, a number or times**: a field. "Save" appears once it differs from what is saved; Return saves too. A
   number is digits with at most one comma or point and two digits behind it; anything else is sent as typed, and
   the server says what is wrong. An empty number is "No limit", and says so before it is saved.
-- **Yes or no**: a switch. **Some of a list**: the choices, each on or off.
-- **One that only shows how things are** has no control. One whose value this version of the app cannot read says
-  so, and stays in the list.
+- **Yes or no**: two choices, "Yes" and "No", the chosen one dark. **Some of a list**: the choices, each on or
+  off.
+- **One that only shows how things are** has its line and no control. One whose value this version of the app
+  cannot read says so, and stays in the list.
 
-**A page is quiet.** It shows what was changed, under "Changed", each with "Back to normal" in grey words; and what a wrong
-value can do harm with (cost money, show something to somebody else, send something), which is always on a page.
-The rest is there when you look for it: "And 4 more" under the list, or the field that finds a setting. Under a
-setting stands what needs saying about it: a mistake, in the server's words, and what a wrong value can do.
+Under those stands what a wrong value can do (cost money, show something to somebody else, send something), and,
+for a setting that was changed, "Back to normal" in grey words.
 
-**The field on top** (⌘K) finds a setting by the words of its line, its name in the file, its value or its
-choices, in the file's words and in the words on the buttons ("nl" and "Nederlands"), in your own file and in
-every project's. What it finds is in the middle, each under the name of its file, to change right
-there. Escape empties the field; so does going to another place.
+**A page is quiet.** It shows a line for what was changed, first, and for what a wrong value can do harm with,
+which is always on a page. The rest is there when you look for it: "And 4 more" under the list, or the field that
+finds a setting. What needs you is open without a tap, and a tap does not close it: a mistake, in the server's
+words; a value that was not saved; one somebody else saved meanwhile; words in a field that are not saved yet; and
+a setting that only shows how things are and is not as it should be, such as an account whose key is not on the
+server.
+
+**The field on top** (⌘K) finds a setting by its short name, the words of its line, its key in the file, its
+value or its choices, in the file's words and in the words on the buttons ("nl" and "Nederlands"), in your own
+file and in every project's. What it finds is in the middle, a line each under the name of its file, to open and
+change right there. Escape empties the field; so does going to another place.
 
 **As a file.** "As a list" and "As a file" show the same settings: the file is JSON with the server's line above
 each setting, as the server writes it from the values. Type in it and "Save the file" sends the whole text. What
@@ -150,7 +160,7 @@ another page or the field on top, and when the file changes elsewhere meanwhile.
 the one you started from, what was saved stands under what you typed, and two buttons say what becomes of both;
 nothing is sent until you choose.
 
-**Not saved.** A switch or a choice whose save did not arrive goes back to what the server has, and says beside it
+**Not saved.** A choice whose save did not arrive goes back to what the server has, and says beside it
 what was not saved and why, with "Try again". A field keeps your words, with the reason beside it.
 
 **Saved by somebody else meanwhile.** Only when somebody else changed this very setting. What you gave stays, what
@@ -167,9 +177,9 @@ conversation and a sidekick's on its project at once, and what is saved on anoth
 
 **The family's settings** follow your own on the same page, for the owner and parents only (the server names
 the file `family` for nobody else).
-The page shows first what most parents change, for each member: how many dollars they may spend in a day ("No
-limit" when empty) and whether Marcel may search the web for them, each with what a wrong value can do; and
-whatever was changed. "And 9 more" shows the rest on the same page, in the server's own order:
+The page shows first what most parents change, under each member's name: how many dollars they may spend in a
+day ("No limit" when empty) and whether Marcel may search the web for them; and whatever was changed. A line's
+name says what, not whose ("Dollars a day"): VoiceOver says the member or the account with it. "And 9 more" shows the rest on the same page, in the server's own order:
 
 - **An account**, under its name: which AI company it is with, the model behind each of its three levels, whether
   it costs nothing, and whether the server has its key, which is only shown.
@@ -276,7 +286,7 @@ Pressing Run in Xcode does not work: the app's names arrive with the build (see 
 
 ## Tests
 
-`make -C src/apps/mac test` runs the window's 68 tests: what the window shows and remembers, what it lends, what
+`make -C src/apps/mac test` runs the window's 69 tests: what the window shows and remembers, what it lends, what
 it reads about itself, and forty-four pictures of the window in light and dark (not signed in, waiting with its
 code, a conversation, the lent folders, the devices, letting a device in, a project, making a project, a folder
 the form refused, a delete that failed, the settings as a list and as a file, a mistake at its line, a file saved

@@ -97,8 +97,8 @@ public enum SettingWords {
     }
 }
 
-/// One file of settings as a list: what was changed first, then the rest. Each setting has the server's one line
-/// above it, as in the file itself, and is changed right there.
+/// One file of settings as a list: what was changed first, then the rest. Each setting is one line of a card, with
+/// its short name and its value, and opens where it stands.
 public struct SettingsFileContent: View {
     var name: String
     var model: SettingsModel
@@ -115,22 +115,13 @@ public struct SettingsFileContent: View {
 
     public var body: some View {
         let shown = showsAll ? model.shown(name) : model.onThePage(name)
-        let changed = shown.filter(\.changed)
-        let rest = shown.filter { !$0.changed }
         let more = model.foundBySearchOnly(name).count
         VStack(alignment: .leading, spacing: 20) {
             if let problem = model.problem(of: name) { WarningBox(text: problem) }
             ForEach(Array(model.mistakes(in: name).enumerated()), id: \.offset) { _, mistake in
                 WarningBox(text: mistake.says)
             }
-            if !changed.isEmpty {
-                GroupLabel(text: String(localized: "Changed", bundle: .module))
-                ForEach(changed) { SettingView(setting: $0, file: name, model: model) }
-            }
-            if !rest.isEmpty {
-                if !changed.isEmpty { GroupLabel(text: String(localized: "Not changed", bundle: .module)) }
-                ForEach(rest) { SettingView(setting: $0, file: name, model: model) }
-            }
+            if !shown.isEmpty { SettingRows(settings: shown, file: name, model: model) }
             if more > 0 {
                 Button(showsAll ? String(localized: "Show fewer", bundle: .module)
                     : String(localized: "And \(more) more", bundle: .module)) { showsAll.toggle() }
@@ -142,6 +133,17 @@ public struct SettingsFileContent: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Settings as the lines of one grey card, as the rows of "Your Marcel" and of "Devices" are.
+struct SettingRows: View {
+    var settings: [Setting]
+    var file: String
+    var model: SettingsModel
+
+    var body: some View {
+        RowCard(items: settings) { SettingView(setting: $0, file: file, model: model) }
     }
 }
 
@@ -192,7 +194,7 @@ public struct FindASettingField: View {
     }
 }
 
-/// What the field found: each setting under the name of the file it is in, to change right there.
+/// What the field found: each setting under the name of the file it is in, to open and change right there.
 public struct SettingsFoundContent: View {
     var words: String
     var model: SettingsModel
@@ -223,9 +225,13 @@ public struct SettingsFoundContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(files, id: \.self) { file in
-                GroupLabel(text: Self.title(of: file, projects: projects))
-                ForEach(found.filter { $0.file == file }) { one in
-                    SettingView(setting: one.setting, file: file, model: model)
+                VStack(alignment: .leading, spacing: 10) {
+                    GroupLabel(text: Self.title(of: file, projects: projects))
+                    // In the family's file a short name says what, not whose: each stands under whom it is about.
+                    ForEach(SettingsModel.groups(of: found.filter { $0.file == file }.map(\.setting))) { group in
+                        if let title = group.title { AboutLabel(text: title) }
+                        SettingRows(settings: group.settings, file: file, model: model)
+                    }
                 }
             }
         }
@@ -291,6 +297,7 @@ public struct SettingsListContent: View {
         }
         // The field looks in every file: they are read once somebody types.
         .task(id: words.isEmpty) { if !words.isEmpty { await model.openAll() } }
+        .onDisappear { model.leftThePage() }
     }
 
     /// What the family's file is called, on its row and above its page.
@@ -331,30 +338,107 @@ public struct SettingsOfAProjectContent: View {
                          subtitle: isFamily ? nil : String(localized: "Settings", bundle: .module), back: back)
             SettingsListOf(name: file, model: model, showsAll: showsAll, addAccount: addAccount)
         }
+        .onDisappear { model.leftThePage() }
     }
 }
 
-/// One setting: what it says, its value to change, and under it what needs saying: a mistake, a value that was not
-/// saved, a value somebody else saved meanwhile, a risk, and the way back to normal.
+/// One setting as a line of a list: its short name, and its value in grey, dark when it was changed. A tap opens it
+/// where it stands: the server's line of explanation, the choices or the field, and under them what needs saying: a
+/// mistake, a value that was not saved, a value somebody else saved meanwhile, a risk, and the way back to normal.
+/// Which one is open is the model's to say: one at a time, and always what needs the member.
 struct SettingView: View {
     var setting: Setting
     var file: String
     var model: SettingsModel
     @State private var draft = ""
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var key: String { setting.key }
+    private var isOpen: Bool { model.showsOpen(key, in: file) }
     private var kept: SettingsModel.Kept? { model.kept(key, in: file) }
     private var isSaving: Bool { model.isSaving(key, in: file) }
     /// What a field holds: what the member gave or is typing while that is not saved, else what the server has.
     private var inTheField: SettingValue { kept?.becomes ?? model.draft(key, in: file) ?? setting.value }
-    /// What a switch or a choice shows: what the server has, and what the member gave only while it is on its way.
+    /// What a choice shows: what the server has, and what the member gave only while it is on its way.
     private var chosen: SettingValue { model.chosen(key, in: file) ?? setting.value }
 
     private func words(_ value: SettingValue) -> String { SettingWords.words(value, key: key, kind: setting.kind) }
     private func named(_ value: SettingValue) -> String { SettingWords.named(value, key: key, kind: setting.kind) }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            line
+            if isOpen {
+                opened
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 14)
+                    .environment(\.ground, .card)
+                    .disabled(isSaving)
+            }
+        }
+        .onChange(of: inTheField, initial: true) { _, now in
+            // A field somebody is typing in is theirs: only what the model holds for it puts other words there.
+            if SettingWords.value(typed: draft, kind: setting.kind) != now { draft = SettingWords.typed(now) }
+        }
+        .onChange(of: draft) { _, _ in
+            if let typed = typedNow { model.typed(key, typed, in: file) }
+        }
+    }
+
+    // MARK: The line
+
+    /// The line of a setting: its name, its value, and a mark that it opens. At normal text sizes always one line: a
+    /// long value is cut. At the largest sizes the value stands under the name, on as many lines as it needs.
+    private var line: some View {
+        Button { model.tapped(key, in: file) } label: {
+            HStack(spacing: 12) {
+                if textSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        nameText
+                        valueText
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                } else {
+                    nameText.fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                    Spacer(minLength: 0)
+                    valueText.lineLimit(1).truncationMode(.tail)
+                }
+                Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Neutral.quiet(scheme).color)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: PixelMetrics.minTapTarget + 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spoken)
+        .accessibilityValue(words(setting.value))
+    }
+
+    /// What VoiceOver calls the line. In the family's file a name says what, not whose: whom it is about goes first.
+    private var spoken: String {
+        setting.about.map { $0 + ", " + setting.name } ?? setting.name // not shown: two texts joined for VoiceOver
+    }
+
+    private var nameText: some View { Text(setting.name).foregroundStyle(Neutral.text(scheme).color) }
+
+    /// The value as the server has it. Dark when it is another than the normal one: what was changed is told by
+    /// that, and by standing first.
+    @ViewBuilder private var valueText: some View {
+        let value = words(setting.value)
+        if !value.isEmpty {
+            Text(value).foregroundStyle((setting.changed ? Neutral.text(scheme) : Neutral.quiet(scheme)).color)
+        }
+    }
+
+    // MARK: Open
+
+    private var opened: some View {
         VStack(alignment: .leading, spacing: 8) {
             control
             // What is wrong stands right under the value it is about.
@@ -376,23 +460,18 @@ struct SettingView: View {
                 backToNormal
             }
         }
-        .disabled(isSaving)
-        .onChange(of: inTheField, initial: true) { _, now in
-            // A field somebody is typing in is theirs: only what the model holds for it puts other words there.
-            if SettingWords.value(typed: draft, kind: setting.kind) != now { draft = SettingWords.typed(now) }
-        }
-        .onChange(of: draft) { _, _ in
-            if let typed = typedNow { model.typed(key, typed, in: file) }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: The control, by kind
 
     @ViewBuilder private var control: some View {
         if setting.value == .unreadable {
-            shownOnly(String(localized: "This version of the app cannot show this value.", bundle: .module))
+            label
+            quiet(String(localized: "This version of the app cannot show this value.", bundle: .module))
         } else if !setting.canChange {
-            shownOnly(words(setting.value))
+            // It only shows how things are: its value stands on the line, its sentence here.
+            label
         } else {
             switch setting.kind {
             case .yesNo: yesNo
@@ -401,22 +480,6 @@ struct SettingView: View {
             case .text, .number, .time, .other: typed
             }
         }
-    }
-
-    /// A setting that only shows how things are: its line, and its value in grey.
-    private func shownOnly(_ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            label
-            Text(value)
-                .foregroundStyle(Neutral.quiet(scheme).color)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .frame(minHeight: ConnectionMetrics.field)
-                .background(ConnectionColors.surface(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private var label: some View {
@@ -449,19 +512,18 @@ struct SettingView: View {
         }
     }
 
+    /// Yes or no, as two choices: the chosen one dark, as every other choice is.
     private var yesNo: some View {
-        let isOn = Binding(get: { chosen == .yesNo(true) }, set: { send(.yesNo($0)) })
-        return Toggle(isOn: isOn) {
-            Text(setting.says)
-                .foregroundStyle(Neutral.text(scheme).color)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            label
+            HStack(spacing: 8) {
+                ForEach([true, false], id: \.self) { yes in
+                    let word = words(.yesNo(yes))
+                    ChoiceChip(word: word, isOn: chosen == .yesNo(yes), wide: false,
+                               label: setting.says + ": " + word) { send(.yesNo(yes)) } // not shown: two texts joined for VoiceOver
+                }
+            }
         }
-        .toggleStyle(MemberSwitch())
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .frame(minHeight: ConnectionMetrics.field)
-        .background(ConnectionColors.surface(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityValue(words(chosen))
     }
 
     /// The choices side by side, or under each other where they do not fit. More than four, such as the eight AI
@@ -556,7 +618,7 @@ struct SettingView: View {
         .buttonStyle(.plain)
     }
 
-    /// A small button without a colour: "Save", "Try again".
+    /// A small button without a colour: "Save", "Try again". In the page's own grey: it stands on the card.
     private func small(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .buttonStyle(.plain)
@@ -564,7 +626,7 @@ struct SettingView: View {
             .foregroundStyle(Neutral.text(scheme).color)
             .padding(.horizontal, 14)
             .frame(minHeight: 32)
-            .background(ConnectionColors.surface(scheme).color, in: Capsule())
+            .background(Neutral.background(scheme).color, in: Capsule())
             .contentShape(Capsule())
     }
 

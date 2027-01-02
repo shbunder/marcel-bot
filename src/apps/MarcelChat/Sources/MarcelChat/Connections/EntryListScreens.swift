@@ -241,6 +241,7 @@ public struct EntryField: View {
     var isFixed = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.fieldsDrawnStill) private var still
+    @Environment(\.ground) private var ground
 
     public init(label: String, text: Binding<String>, example: String? = nil, help: String = "",
                 isSecret: Bool = false, isLink: Bool = false, isFixed: Bool = false) {
@@ -268,8 +269,7 @@ public struct EntryField: View {
                 .foregroundStyle((isFixed ? Neutral.quiet(scheme) : Neutral.text(scheme)).color)
                 .padding(.horizontal, 16)
                 .frame(minHeight: ConnectionMetrics.field)
-                .background(ConnectionColors.surface(scheme).color,
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(ground.field(scheme).color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityLabel(label)
             if !help.isEmpty {
                 Text(help)

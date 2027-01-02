@@ -1171,9 +1171,11 @@ def first_answer(t: Tester) -> None:
     t.see("Step 2 of 3")
     t.tap("Continue")
     t.tap("Start talking")
-    # The first win (MAR-6): the conversation starts with the assistant's own line. This family has nothing to
-    # connect, so it does not point to Connections: that page would be empty.
+    # The first win (MAR-6): the conversation starts with the assistant's two lines: who it is, and that its picture
+    # can be tapped. This family has nothing to connect, so it does not point to Connections: that page would be
+    # empty.
     t.see("Hi, I'm Marcel, your own assistant.")
+    t.see("tap my picture at the top")
     t.not_see("open Connections")
     t.send("Hello from the tester")
     t.see("You said: Hello from the tester")
@@ -2233,32 +2235,40 @@ TONE_SAYS = "How your assistant talks to you: plain, warm or playful"
 
 
 def settings_tone(t: Tester) -> None:
-    """Step 7: a setting is found by its words, changed, and saved on the server; it shows where the same value is
-    shown by another door, "Your Marcel"; and what was changed then stands on the page by itself."""
+    """Step 7: a setting is found by its words, opened, changed, and saved on the server; it shows where the same
+    value is shown by another door, "Your Marcel"; and what was changed then stands on the page by itself."""
     t.paired()
     t.open_your_marcel()
     t.see("Behaviour, Plain")
     t.tap("Settings")
     # Quiet: a setting that was not changed and can do no harm is not on the page. It is there when looked for.
     t.see("Find a setting")
-    t.not_see(TONE_SAYS)
+    t.not_see("Tone")
     t.tap("Find a setting")
     t.type("talks")
-    # Found in the member's own file, read from the server: under the server's own line.
+    # Found in the member's own file by a word of its sentence: one line, with its short name. Closed, it shows
+    # nothing else.
+    t.see("Tone")
+    t.not_see(TONE_SAYS)
+    t.tap("Tone")
+    # Open: the server's own line above the choices.
     t.see(TONE_SAYS)
     t.tap(f"{TONE_SAYS}: Playful")  # the choice in the app's own word
     # Saved: it has its way back now.
     t.see("Back to normal: “Plain”")
     t.tap("Empty the field")
     # What was changed stands on the page by itself.
-    t.see(TONE_SAYS)
+    t.see("Tone")
     t.tap("Back")
     # A tone has one value, whichever door changed it.
     t.see("Behaviour, Playful")
-    # And back to normal, from the settings: it is off the page again.
+    # And back to normal, from the settings: a line again after the page was left, and then off the page.
     t.tap("Settings")
+    t.see("Tone")
+    t.not_see("Back to normal")
+    t.tap("Tone")
     t.tap("Back to normal: “Plain”")
-    t.gone(TONE_SAYS)
+    t.gone("Tone")
     t.tap("Back")
     t.see("Behaviour, Plain")
 
@@ -2276,19 +2286,23 @@ def family_settings(t: Tester) -> None:
     # The stand-in's member runs this Marcel: the server names the family's file for them.
     t.tap("The family's settings")
     # First what most parents change: who may spend what, and the web. The accounts are not in sight yet.
-    t.not_see("Which AI company the account \"home\" is with")
-    # Taking the web away from a member: the switch, with what a wrong value can do beside it.
-    t.scroll_down_to(WEB_SAYS)
+    t.not_see("AI company")
+    # Taking the web away from a member: one line until it is opened, then yes or no with what a wrong value can do
+    # under them.
+    t.scroll_down_to("Tess, May use the web")
+    t.not_see("A wrong value here can show something of a member to somebody else.")
+    t.tap("Tess, May use the web")
+    t.see(WEB_SAYS)
     t.see("A wrong value here can show something of a member to somebody else.")
     t.not_see("Back to normal: “Yes”")
-    t.tap(WEB_SAYS)
+    t.tap(f"{WEB_SAYS}: No")
     t.scroll_down_to("Back to normal: “Yes”")
     t.tap("Back to normal: “Yes”")
     t.gone("Back to normal: “Yes”")
     # One tap further, on the same page: the accounts, each under its name.
     t.scroll_down_to("And ")
     t.tap_first("And ")
-    t.scroll_down_to("Which AI company the account \"home\" is with")
+    t.scroll_down_to("home, AI company")
     # A new account is a page of its own, and it is taken away again after one question.
     t.scroll_down_to("Add an account…")
     t.tap("Add an account…")
@@ -2322,8 +2336,9 @@ JOURNEYS = [
     Journey(
         "first-answer", "From a fresh install to a first answer", "The app never installed",
         'Copy a message with the link, tap Paste once, "Create your Marcel" as offered, say "Hello from the tester"',
-        'First Marcel\'s own line, "Hi, I\'m Marcel, your own assistant. …", without a pointer to Connections, since '
-        'this family has nothing to connect; then "Heard 1. Last: Hello from the tester"', first_answer,
+        'First Marcel\'s two lines, "Hi, I\'m Marcel, your own assistant. …" and that its picture can be tapped, '
+        'without a pointer to Connections, since this family has nothing to connect; then "Heard 1. Last: Hello from '
+        'the tester"', first_answer,
     ),
     Journey(
         "refused-links", "A link that does not work is explained", "The app never installed",
@@ -2544,20 +2559,21 @@ JOURNEYS = [
     Journey(
         "settings-tone", "A setting is found, changed under Settings, and shows where the same value is shown elsewhere",
         "Paired, in the conversation",
-        'Avatar, Settings, type "talks" in "Find a setting", tap "Playful" under the line it found, empty the field, '
-        'Back; Settings, "Back to normal", Back',
-        'The setting is not on the page before; found, it stands under the server\'s own line; after the tap "Back to '
-        'normal: “Plain”" under it, on the page by itself, and "Your Marcel" says "Behaviour, Playful"; after "Back '
-        'to normal" it is off the page and "Your Marcel" says "Behaviour, Plain" again', settings_tone,
+        'Avatar, Settings, type "talks" in "Find a setting", open "Tone", which it found, tap "Playful", empty the '
+        'field, Back; Settings, open "Tone", "Back to normal", Back',
+        'The setting is not on the page before; found, it is one line, "Tone"; open, the server\'s own line stands '
+        'above its choices; after the tap "Back to normal: “Plain”" under them, the line on the page by itself, and '
+        '"Your Marcel" says "Behaviour, Playful"; back on Settings it is a closed line again; after "Back to normal" '
+        'it is off the page and "Your Marcel" says "Behaviour, Plain" again', settings_tone,
     ),
     Journey(
         "family-settings", "The family's settings: a member's web switched, an AI account made and taken away",
         "Paired, in the conversation, as the member who runs this Marcel",
-        'Avatar, Settings, "The family\'s settings"; the switch of the web for Tess, "Back to normal"; "And … more"; '
+        'Avatar, Settings, "The family\'s settings"; open "May use the web" of Tess, "No", "Back to normal"; "And … more"; '
         '"Add an account…", name work, openai, "Add the account"; anthropic, "Add the account"; "Take “work” away…", '
         '"Take it away"',
-        'First the web\'s switch with its risk line, and no account in sight; "Back to '
-        'normal: “Yes”" after the tap; after "And … more" the account "home" under the server\'s own lines; a new '
+        'First one line for the web, without its risk line, and no account in sight; open, yes and no with the risk '
+        'line under them; "Back to normal: “Yes”" after "No"; after "And … more" the lines of the account "home"; a new '
         'account on a page of its own, with the server\'s own sentence for the models it needs; then the account "work" '
         'with its own "Take “work” away…"; one question that says '
         '"No member uses this account now."; then "work" is gone and "home" is still there', family_settings,

@@ -58,14 +58,9 @@ public struct FamilySettingsContent: View {
                 WarningBox(text: mistake.says)
             }
             ForEach(model.groups(file, all: showsAll)) { group in
-                VStack(alignment: .leading, spacing: 14) {
-                    if let title = group.title {
-                        Text(title)
-                            .font(.headline)
-                            .foregroundStyle(Neutral.text(scheme).color)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    ForEach(group.settings) { SettingView(setting: $0, file: file, model: model) }
+                VStack(alignment: .leading, spacing: 10) {
+                    if let title = group.title { AboutLabel(text: title) }
+                    SettingRows(settings: group.settings, file: file, model: model)
                     if showsAll, let account = group.account {
                         small(String(localized: "Take “\(account)” away…", bundle: .module)) { takingAway = account }
                     }
@@ -182,6 +177,20 @@ struct NewAccountForm: View {
     }
 }
 
+/// Whom or what a group of settings is about, above their card: the name of a member or of an account, in bold.
+struct AboutLabel: View {
+    var text: String
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Text(text)
+            .font(.headline)
+            .foregroundStyle(Neutral.text(scheme).color)
+            .padding(.leading, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// One choice as a button, dark when it is the chosen one. The same in the list of settings and on the page of a
 /// new account.
 struct ChoiceChip: View {
@@ -193,6 +202,7 @@ struct ChoiceChip: View {
     var label: String?
     var tap: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.ground) private var ground
 
     var body: some View {
         Button(action: tap) {
@@ -206,7 +216,7 @@ struct ChoiceChip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .frame(maxWidth: wide ? .infinity : nil, minHeight: PixelMetrics.minTapTarget, alignment: wide ? .leading : .center)
-                .background((isOn ? Neutral.text(scheme) : ConnectionColors.surface(scheme)).color,
+                .background((isOn ? Neutral.text(scheme) : ground.field(scheme)).color,
                             in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }

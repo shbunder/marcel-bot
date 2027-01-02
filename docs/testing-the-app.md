@@ -204,7 +204,7 @@ simulator's language, and the stand-in model answers in English: neither is the 
 
 | # | Journey | Starts | Does | Must be on screen |
 |---|---|---|---|---|
-| 1 | first-answer | The app never installed | Copy a message with the link, tap Paste once, "Create your Marcel" as offered, say "Hello from the tester" | First Marcel's own line, "Hi, I'm Marcel, your own assistant. …", without a pointer to Connections, since this family has nothing to connect; then "Heard 1. Last: Hello from the tester" |
+| 1 | first-answer | The app never installed | Copy a message with the link, tap Paste once, "Create your Marcel" as offered, say "Hello from the tester" | First Marcel's two lines, "Hi, I'm Marcel, your own assistant. …" and that its picture can be tapped, without a pointer to Connections, since this family has nothing to connect; then "Heard 1. Last: Hello from the tester" |
 | 2 | refused-links | The app never installed | Type a link with a made-up code, then a plain-http link to another machine | "This link no longer works. Ask for a new one." with the link still in the field, then "This link starts with http://, which is not safe. …" |
 | 3 | your-own-marcel | Just paired | Tap the yellow duck in the grid, name it Juno, choose Playful, then tap the avatar | "Message Juno…" in the field and "Hi, I'm Juno, …" as the first message; "Your Marcel" shows Juno, "Look and name, Duck" and "Behaviour, Playful" |
 | 4 | comes-back | Paired, in the conversation | Say "Remember this", close and open the app, say "And this"; type "Not sent yet", go to the home screen, a job's note arrives, tap the icon | Both earlier lines, then "Heard 2. Last: And this"; after the icon the note "The bins go out tonight.", and "Not sent yet" still in the field |
@@ -233,8 +233,8 @@ simulator's language, and the stand-in model answers in English: neither is the 
 | 27 | project-waits | Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off | Projects, Garden, say "How much are the stones in quote.txt?"; close and open the app, Projects, Garden; the Mac comes back | "“Garden plans” is on MacBook, which is off now."; "Garden plans is on a Mac that is off. I read quote.txt once it is on."; "Waits: Read quote.txt", also after opening again, with "something waits for a Mac" in the list; then "quote.txt says: Stones: 1,240 euros" once, and nothing waits |
 | 28 | project-cancel | Paired, in the conversation; a project Garden with a folder on a Mac the stand-in plays, which is off | Projects, Garden, say "How much are the stones in quote.txt?", Cancel; the Mac comes back | "Waits: Read quote.txt" goes at Cancel, with no second question; the backend keeps nothing waiting; with the Mac back, "Reads “Garden plans” on MacBook." and no answer about the file |
 | 29 | stop-in-a-side-chat | Paired, in the conversation | Side chats, New side chat, say "Tell me a long story", tap Stop while it answers, say "A short one then", Back to side chats, Back to the conversation | The side chat says it was stopped and takes the next message: "Heard 2. Last: A short one then"; the main conversation has no stopped reply |
-| 30 | settings-tone | Paired, in the conversation | Avatar, Settings, type "talks" in "Find a setting", tap "Playful" under the line it found, empty the field, Back; Settings, "Back to normal", Back | The setting is not on the page before; found, it stands under the server's own line; after the tap "Back to normal: “Plain”" under it, on the page by itself, and "Your Marcel" says "Behaviour, Playful"; after "Back to normal" it is off the page and "Your Marcel" says "Behaviour, Plain" again |
-| 31 | family-settings | Paired, in the conversation, as the member who runs this Marcel | Avatar, Settings, "The family's settings"; the switch of the web for Tess, "Back to normal"; "And … more"; "Add an account…", name work, openai, "Add the account"; anthropic, "Add the account"; "Take “work” away…", "Take it away" | First the web's switch with its risk line, and no account in sight; "Back to normal: “Yes”" after the tap; after "And … more" the account "home" under the server's own lines; a new account on a page of its own, with the server's own sentence for the models it needs; then the account "work" with its own "Take “work” away…"; one question that says "No member uses this account now."; then "work" is gone and "home" is still there |
+| 30 | settings-tone | Paired, in the conversation | Avatar, Settings, type "talks" in "Find a setting", open "Tone", which it found, tap "Playful", empty the field, Back; Settings, open "Tone", "Back to normal", Back | The setting is not on the page before; found, it is one line, "Tone"; open, the server's own line stands above its choices; after the tap "Back to normal: “Plain”" under them, the line on the page by itself, and "Your Marcel" says "Behaviour, Playful"; back on Settings it is a closed line again; after "Back to normal" it is off the page and "Your Marcel" says "Behaviour, Plain" again |
+| 31 | family-settings | Paired, in the conversation, as the member who runs this Marcel | Avatar, Settings, "The family's settings"; open "May use the web" of Tess, "No", "Back to normal"; "And … more"; "Add an account…", name work, openai, "Add the account"; anthropic, "Add the account"; "Take “work” away…", "Take it away" | First one line for the web, without its risk line, and no account in sight; open, yes and no with the risk line under them; "Back to normal: “Yes”" after "No"; after "And … more" the lines of the account "home"; a new account on a page of its own, with the server's own sentence for the models it needs; then the account "work" with its own "Take “work” away…"; one question that says "No member uses this account now."; then "work" is gone and "home" is still there |
 
 "Paired, in the conversation" means: a fresh install, paired with a new stand-in server through `-MarcelPairingLink`, through
 "Create your Marcel" as offered.
@@ -358,3 +358,26 @@ xcrun simctl location <the simulator's id> set 50.85034,4.35171
 
 Open the app again: `GET /devices` shows `where_am_i`. Put another app in front and the phone is `off` within a
 second.
+
+## On a real iPhone
+
+The simulator has no camera, so scanning a code is tried on a real iPhone, with the test Marcel (`EDITION=test`)
+and its installed server (`docs/install-server.md`). Never with the real Marcel. The stand-in server of this page
+cannot be used from a phone: it listens on the Mac itself only.
+
+1. **An address the phone reaches.** It must begin with `https://`: the app refuses plain `http://` to another
+   computer. It is `MARCEL_PUBLIC_URL` in the secrets file of the test server; a pairing link is made with it.
+2. **The test app on the phone**: `make install-iphone-app EDITION=test` (`src/apps/ios/README.md`, "On an iPhone").
+3. **A code to scan.** Whoever runs the server types one of these in a terminal on that computer:
+
+   ```sh
+   marcel-bot-test members add "Tess"            # a new member
+   marcel-bot-test members another-phone tess    # one more phone for a member who is there
+   ```
+
+   It prints the pairing link and, under it, the same link as a code to scan. The code shows only in a terminal
+   that is wide enough, not in a file or another program.
+4. **On the phone**: "Scan the code" on the welcome screen, with the camera on the terminal.
+
+A pairing link works once and is a key to that member's Marcel. Make a new one for every try, and keep it out of a
+chat, a log and a picture. Scanning with a real camera was not tried from this repository yet.

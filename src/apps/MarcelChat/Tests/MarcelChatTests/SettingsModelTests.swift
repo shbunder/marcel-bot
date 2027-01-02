@@ -1344,6 +1344,111 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(moved, ["mine"])
     }
 
+    // MARK: One row open
+
+    /// A page shows each setting as one line. A tap opens one; a tap on another closes the first; a tap on the open
+    /// one closes it.
+    func testOneSettingIsOpenAtATime() async {
+        await model.reload()
+        await model.openAll()
+        XCTAssertFalse(model.showsOpen("marcel.tone", in: "mine"))
+
+        model.tapped("marcel.tone", in: "mine")
+        XCTAssertTrue(model.showsOpen("marcel.tone", in: "mine"))
+        XCTAssertFalse(model.showsOpen("look", in: "mine"))
+
+        model.tapped("look", in: "mine")
+        XCTAssertTrue(model.showsOpen("look", in: "mine"))
+        XCTAssertFalse(model.showsOpen("marcel.tone", in: "mine"), "one at a time")
+
+        // The same key in another file is another setting.
+        model.tapped("name", in: "projects/prj_garden")
+        XCTAssertFalse(model.showsOpen("look", in: "mine"))
+        XCTAssertTrue(model.showsOpen("name", in: "projects/prj_garden"))
+
+        model.tapped("name", in: "projects/prj_garden")
+        XCTAssertFalse(model.showsOpen("name", in: "projects/prj_garden"), "a tap on the open one closes it")
+
+        // Leaving the page closes what was open: coming back, every setting is a line again.
+        model.tapped("look", in: "mine")
+        model.leftThePage()
+        XCTAssertFalse(model.showsOpen("look", in: "mine"))
+    }
+
+    /// What needs the member is open without a tap, and a tap does not close it: a value that was not saved, a
+    /// mistake, a value somebody else saved meanwhile, and what is being typed.
+    func testWhatNeedsTheMemberIsOpenByItself() async {
+        await model.reload()
+        await model.open("mine")
+
+        // Not saved: the server was out of reach.
+        client.nextSaveFails = SettingsError.outOfReach
+        await model.change("marcel.name", to: .text("Juno"), in: "mine")
+        XCTAssertTrue(model.showsOpen("marcel.name", in: "mine"))
+        model.tapped("look", in: "mine")
+        XCTAssertTrue(model.showsOpen("marcel.name", in: "mine"), "opening another leaves it open")
+        model.tapped("marcel.name", in: "mine")
+        model.tapped("marcel.name", in: "mine")
+        XCTAssertTrue(model.showsOpen("marcel.name", in: "mine"), "a tap does not close it")
+        model.letGo("marcel.name", in: "mine")
+        model.tapped("look", in: "mine")
+        XCTAssertFalse(model.showsOpen("marcel.name", in: "mine"), "let go: a row as any other")
+
+        // A mistake in the server's words.
+        client.nextSaveFails = SettingsError.mistakes([SettingsMistake(line: 0, key: "marcel.tone", says: "No such tone.")])
+        await model.change("marcel.tone", to: .text("loud"), in: "mine")
+        XCTAssertTrue(model.showsOpen("marcel.tone", in: "mine"))
+
+        // Saved elsewhere meanwhile: a choice between two.
+        client.elsewhere("language", is: .text("nl"), in: "mine")
+        await model.change("language", to: .text("en"), in: "mine")
+        XCTAssertNotNil(model.kept("language", in: "mine")?.theirs)
+        XCTAssertTrue(model.showsOpen("language", in: "mine"))
+    }
+
+    /// Words in a field that were not saved keep their row open: they are not lost behind a closed line.
+    func testWhatIsBeingTypedKeepsItsRowOpen() async {
+        await model.reload()
+        await model.open("mine")
+        model.tapped("marcel.name", in: "mine")
+        model.typed("marcel.name", .text("Ju"), in: "mine")
+        model.tapped("look", in: "mine")
+        XCTAssertTrue(model.showsOpen("marcel.name", in: "mine"))
+        XCTAssertTrue(model.showsOpen("look", in: "mine"))
+
+        model.typed("marcel.name", .text("Marcel"), in: "mine")
+        XCTAssertFalse(model.showsOpen("marcel.name", in: "mine"), "typed back to what is saved: nothing to keep")
+    }
+
+    /// A setting that only shows how things are, and is not as it should be, is open by itself: its sentence says what
+    /// to do. Such as an account whose key is not on the server.
+    func testASettingThatOnlyShowsAndIsNotNormalIsOpenByItself() async {
+        client.files_ = ["mine", "family"]
+        client.put(SettingsFile(name: "family", version: 1, text: "{}", settings: [
+            Setting(key: "accounts.home.has_key", name: "Key on the server", says: "Whether the server has the key of \"home\"",
+                    value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
+            Setting(key: "accounts.work.has_key", name: "Key on the server",
+                    says: "The server has no key for \"work\": put MARCEL_KEY_WORK in the server's secrets file",
+                    value: .yesNo(false), normal: .yesNo(true), changed: true, kind: .yesNo, fixed: true),
+        ]))
+        await model.reload()
+        await model.open("family")
+
+        XCTAssertTrue(model.showsOpen("accounts.work.has_key", in: "family"))
+        XCTAssertFalse(model.showsOpen("accounts.home.has_key", in: "family"))
+    }
+
+    /// The field finds a setting by the short name on its row too.
+    func testASettingIsFoundByTheNameOnItsRow() async {
+        var file = mine
+        file.settings[3].name = "Tone of voice"
+        client.put(file)
+        await model.reload()
+        await model.openAll()
+
+        XCTAssertEqual(model.find("voice").map(\.id), ["mine marcel.tone"])
+    }
+
     private func until(_ done: @escaping @MainActor () -> Bool) async {
         for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
     }
