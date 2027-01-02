@@ -180,8 +180,7 @@ def test_a_conversation_with_the_introduction_and_a_cut_off_line_is_read_back_wh
             restarted.say('ann', text)
             sent = restarted.model.sent[-1][1]
             assert framed(sent, 'marcel.introduction') == [
-                # Two lines, so the library gives the frame's tags lines of their own.
-                f'<pyai:data kind="marcel.introduction">\n{first["content"]}\n</pyai:data>'
+                f'<pyai:data kind="marcel.introduction">{first["content"]}</pyai:data>'
             ]
             assert framed(sent, 'marcel.cut_off') == [
                 f'<pyai:data kind="marcel.cut_off">{line["content"]["text"]}</pyai:data>'

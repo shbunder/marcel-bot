@@ -599,15 +599,28 @@ def introduced(marcel: AppDriver, language: dict[str, str]) -> str:
 def test_the_introduction_is_in_the_language_of_the_phone_that_finished_create_your_marcel(marcel: AppDriver) -> None:
     assert introduced(marcel, DUTCH) == (
         'Hoi, ik ben Marcel, je eigen assistent. Ik onthoud wat je me vertelt, en ik vraag het voor ik iets voor je '
-        'verander.\n'
-        'Om te beginnen: tik op je iPhone bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met '
-        'alles wat je daar verbindt.'
+        'verander.'
     )
 
 
 def test_the_introduction_in_english_is_as_it_was(marcel: AppDriver) -> None:
     assert introduced(marcel, ENGLISH) == introduction.words('Marcel', None)
-    assert introduction.words('Marcel', None).startswith("Hi, I'm Marcel, your own assistant.")
+    assert introduction.words('Marcel', None) == (
+        "Hi, I'm Marcel, your own assistant. I remember what you tell me, and I ask before I change anything for you."
+    )
+
+
+def test_the_pointer_to_connections_is_there_in_both_languages_when_something_can_be_connected() -> None:
+    assert introduction.words('Pip', None, can_connect=True).endswith(
+        '\nOne thing to start with: on your iPhone, tap my picture at the top and open Connections, and I can help '
+        'with whatever you connect there.'
+    )
+    assert introduction.words('Pip', None, 'nl', can_connect=True).endswith(
+        '\nOm te beginnen: tik op je iPhone bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met '
+        'alles wat je daar verbindt.'
+    )
+    # One that is on comes first: then there is something to ask about right away.
+    assert 'Connections' not in introduction.words('Pip', 'Agenda', can_connect=True)
 
 
 def test_the_introduction_names_a_connection_that_is_on_in_dutch() -> None:

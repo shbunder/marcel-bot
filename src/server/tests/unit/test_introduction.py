@@ -1,5 +1,6 @@
-"""The first win (MAR-6): when a member finishes "Create your Marcel", their own assistant introduces itself in two
-lines and offers one useful thing. Fixed words, written by the server, with no model call, and only once."""
+"""The first win (MAR-6): when a member finishes "Create your Marcel", their own assistant introduces itself, and
+offers one useful thing when there is one to offer. Fixed words, written by the server, with no model call, and only
+once."""
 
 import json
 from collections.abc import Generator
@@ -18,11 +19,15 @@ from tests.support.app_driver import AppDriver, start_marcel
 ANN = {'Authorization': 'Bearer ann-app-token'}
 BEN = {'Authorization': 'Bearer ben-app-token'}
 
+WHO = "Hi, I'm Marcel, your own assistant. I remember what you tell me, and I ask before I change anything for you."
+"""All it says when the family has nothing to connect, or nobody can tell: no pointer to a page that may be empty."""
+
 NOTHING_CONNECTED = (
-    "Hi, I'm Marcel, your own assistant. I remember what you tell me, and I ask before I change anything for you.\n"
+    f'{WHO}\n'
     'One thing to start with: on your iPhone, tap my picture at the top and open Connections, and I can help with '
     'whatever you connect there.'
 )
+"""With something this member can connect, and nothing on yet."""
 
 
 def _introduce(marcel: AppDriver, headers: dict[str, str] = ANN) -> httpx2.Response:
@@ -35,7 +40,7 @@ def _messages(marcel: AppDriver, headers: dict[str, str] = ANN) -> list[dict[str
     return response.json()['messages']
 
 
-def test_finishing_create_your_marcel_starts_the_conversation_with_two_lines_from_the_assistant(
+def test_finishing_create_your_marcel_starts_the_conversation_with_the_assistants_own_words(
     marcel: AppDriver,
 ) -> None:
     response = _introduce(marcel)
@@ -44,8 +49,8 @@ def test_finishing_create_your_marcel_starts_the_conversation_with_two_lines_fro
     [shown] = _messages(marcel)
     assert response.json() == shown
     assert shown['role'] == 'assistant'
-    assert shown['content'] == NOTHING_CONNECTED
-    assert len(str(shown['content']).splitlines()) == 2
+    # A family without a connection service: nothing to point to, so one line.
+    assert shown['content'] == WHO
 
 
 def test_the_app_is_given_the_moment_it_was_said_with_its_time_zone(marcel: AppDriver) -> None:
@@ -130,7 +135,7 @@ def test_the_introduction_stays_the_first_message_on_every_load(marcel: AppDrive
 
     first, *_ = _messages(marcel)
 
-    assert first['content'] == NOTHING_CONNECTED
+    assert first['content'] == WHO
 
 
 # With a connection service
@@ -208,21 +213,19 @@ def test_a_connection_named_in_a_refusal_is_not_offered(marcel_with_a_kit: AppDr
     _introduce(marcel_with_a_kit)
 
     [shown] = _messages(marcel_with_a_kit)
-    assert shown['content'] == NOTHING_CONNECTED
+    assert shown['content'] == WHO
 
 
 @pytest.mark.parametrize(
     'content',
     [
         b'{"connections": [{"id": "vault", "name": "Vault", "state": "off"}]}',
-        b'{"connections": []}',
-        b'not json',
-        b'{"connections": "none"}',
-        b'{"connections": null}',
-        b'{"connections": [{"id": "vault", "state": "on"}, 7]}',
+        # One it cannot read beside one it can: there is still something to connect.
+        b'{"connections": [7, {"id": "vault", "name": "Vault", "state": "off"}]}',
+        b'{"connections": [{"id": "vault", "name": "Vault"}]}',
     ],
 )
-def test_with_nothing_on_or_an_answer_it_cannot_read_it_points_to_connections(
+def test_with_something_to_connect_and_nothing_on_it_points_to_connections(
     marcel_with_a_kit: AppDriver, listing: Listing, content: bytes
 ) -> None:
     listing.content = content
@@ -231,16 +234,53 @@ def test_with_nothing_on_or_an_answer_it_cannot_read_it_points_to_connections(
 
     [shown] = _messages(marcel_with_a_kit)
     assert shown['content'] == NOTHING_CONNECTED
+    assert len(str(shown['content']).splitlines()) == 2
 
 
-def test_a_service_that_does_not_answer_still_gets_the_member_their_introduction(
+@pytest.mark.parametrize(
+    'content',
+    [
+        b'{"connections": []}',
+        b'not json',
+        b'{"connections": "none"}',
+        b'{"connections": null}',
+        b'{"connections": [{"id": "vault", "state": "on"}, 7]}',
+        b'{"connections": [{"id": "vault", "name": "", "state": "off"}]}',
+    ],
+)
+def test_with_nothing_to_connect_or_an_answer_it_cannot_read_it_does_not_point_to_connections(
+    marcel_with_a_kit: AppDriver, listing: Listing, content: bytes
+) -> None:
+    """That page would say "No connections yet": no promise that may be empty."""
+    listing.content = content
+
+    _introduce(marcel_with_a_kit)
+
+    [shown] = _messages(marcel_with_a_kit)
+    assert shown['content'] == WHO
+
+
+def test_a_service_that_does_not_answer_still_gets_the_member_their_introduction_without_the_pointer(
     marcel_with_a_kit: AppDriver, listing: Listing
 ) -> None:
     listing.fails = httpx2.ConnectError('closed')
 
     assert _introduce(marcel_with_a_kit).status_code == 201
     [shown] = _messages(marcel_with_a_kit)
-    assert shown['content'] == NOTHING_CONNECTED
+    assert shown['content'] == WHO
+
+
+def test_the_pointer_to_connections_is_in_the_members_language(marcel_with_a_kit: AppDriver, listing: Listing) -> None:
+    listing.content = b'{"connections": [{"id": "vault", "name": "Vault", "state": "off"}]}'
+
+    response = marcel_with_a_kit.client.post('/assistant/introduction', headers=ANN | {'Accept-Language': 'nl'})
+
+    assert response.json()['content'] == (
+        'Hoi, ik ben Marcel, je eigen assistent. Ik onthoud wat je me vertelt, en ik vraag het voor ik iets voor je '
+        'verander.\n'
+        'Om te beginnen: tik op je iPhone bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met '
+        'alles wat je daar verbindt.'
+    )
 
 
 def test_a_member_with_another_name_for_their_assistant_is_introduced_by_it(marcel: AppDriver) -> None:

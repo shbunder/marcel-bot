@@ -1164,12 +1164,14 @@ def _introduction(
         Answers 201 with the message as `/conversation` shows it from now on, or 204 when the conversation has begun
         already: then nothing is written, so it is written only once."""
         member = _member_for(family, credentials)
-        connected = await _connected(service, member)
+        connected, can_connect = await _connections_of(service, member)
         if turns.running(member.id):
             return Response(status_code=204)
         # No wait between the check above and being kept busy, so no turn starts in between.
         with turns.kept_busy(member.id):
-            entry = await introduce(conversations, member.id, words(member.assistant.name, connected, language))
+            entry = await introduce(
+                conversations, member.id, words(member.assistant.name, connected, language, can_connect=can_connect)
+            )
         if entry is None:
             return Response(status_code=204)
         [shown] = history.for_the_app([entry])['messages']
@@ -1178,25 +1180,23 @@ def _introduction(
     return door
 
 
-async def _connected(service: KitService | None, member: Member) -> str | None:
-    """The name of the first of the member's connections that is on, as the connection service lists it. None when
-    there is none, no service, or an answer that cannot be read: the introduction then points to Connections."""
+async def _connections_of(service: KitService | None, member: Member) -> tuple[str | None, bool]:
+    """What the introduction can offer this member, as the connection service lists their connections: the name of
+    the first that is on, and whether there is one at all to put on. Neither when there is no service, it does not
+    answer, or its answer cannot be read: then nothing is promised."""
     if service is None:
-        return None
+        return None, False
     relayed = await service.screens('/connections', member=member.id, role=member.role)
     try:
         listed = json.loads(relayed.content)['connections'] if relayed.status == 200 else []
     except (ValueError, TypeError, KeyError):
-        return None
-    on = (
-        name
+        return None, False
+    named = [
+        (name, connection.get('state'))
         for connection in (listed if isinstance(listed, list) else [])
-        if isinstance(connection, dict)
-        and connection.get('state') == 'on'
-        and isinstance(name := connection.get('name'), str)
-        and name
-    )
-    return next(on, None)
+        if isinstance(connection, dict) and isinstance(name := connection.get('name'), str) and name
+    ]
+    return next((name for name, state in named if state == 'on'), None), bool(named)
 
 
 def _deps(
