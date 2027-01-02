@@ -14,6 +14,11 @@ main conversation and `POST /projects/{id}/agent/stop` for a project: what was w
 `204`, also when nothing runs there. `404` for a side chat that is not there or is another member's. No other
 conversation stops with it, and stopping the main conversation stops no side chat.
 
+A message in a side chat takes what a message in the main conversation takes: photos and files of the same kinds, sizes
+and number, refused with the same sentences, and given back after a reload by the same addresses. A side chat is named
+after the first words typed in it; until then, as for one begun with only a photo, its `title` in `GET /side-chats` is
+`null`, and an app shows something of its own in its place.
+
 ## Signing in
 
 The first device of a member signs in with the pairing link the server's owner made (`POST /pair`, open). The body also
