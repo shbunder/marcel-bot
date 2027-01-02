@@ -154,6 +154,8 @@ class Setting:
     """One setting of a file: its key, its one line of explanation, and what it takes."""
 
     key: str
+    # What it is in a few words, for the row of a page; `says` is the whole sentence.
+    name: Said
     says: Said
     normal: object
     kind: str
@@ -170,6 +172,7 @@ class Setting:
         normal = value if self.needed else self.normal
         return {
             'key': self.key,
+            'name': self.name.in_(language),
             'says': self.says.in_(language),
             'value': value,
             'normal': normal,
@@ -190,6 +193,7 @@ MODELS = ('auto', 'quick', 'normal', 'deep')
 SETTINGS = (
     Setting(
         'look',
+        Said('Light or dark', 'Licht of donker'),
         Said('Light, dark, or the same as your device', 'Licht, donker, of zoals je toestel'),
         DEVICE,
         'choice',
@@ -198,6 +202,7 @@ SETTINGS = (
     ),
     Setting(
         'language',
+        Said('Language', 'Taal'),
         Said(
             'The language Marcel writes in: English (en), Dutch (nl), or the same as your device',
             'De taal waarin Marcel schrijft: Engels (en), Nederlands (nl), of zoals je toestel',
@@ -209,6 +214,7 @@ SETTINGS = (
     ),
     Setting(
         'quiet_hours',
+        Said('No sound between', 'Geen geluid tussen'),
         Said('No sound between these times, or off', 'Geen geluid tussen deze tijdstippen, of off'),
         '22:00-07:00',
         'time',
@@ -216,6 +222,7 @@ SETTINGS = (
     ),
     Setting(
         'marcel.name',
+        Said("Assistant's name", 'Naam van je assistent'),
         Said('What your assistant is called', 'Hoe je assistent heet'),
         Assistant().name,
         'text',
@@ -223,6 +230,7 @@ SETTINGS = (
     ),
     Setting(
         'marcel.tone',
+        Said('Tone', 'Toon'),
         Said(
             'How your assistant talks to you: plain, warm or playful',
             'Hoe je assistent met je praat: plain, warm of playful',
@@ -234,6 +242,7 @@ SETTINGS = (
     ),
     Setting(
         'marcel.model',
+        Said('Which AI Marcel uses', 'Welke AI Marcel gebruikt'),
         Said(
             'Which AI Marcel uses: auto, quick, normal, deep, or an exact model',
             'Welke AI Marcel gebruikt: auto, quick, normal, deep, of een exact model',

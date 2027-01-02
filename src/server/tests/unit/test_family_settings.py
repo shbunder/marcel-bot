@@ -19,6 +19,7 @@ from marcel_server.projects import MOST_TRIES
 from marcel_server.which_model import Models
 from tests.support.app_driver import AppDriver, start_marcel
 from tests.support.contract import example, form
+from tests.support.setting_names import well_named
 from tests.unit.test_job_runs import BINS, NOW, job_notes
 from tests.unit.test_projects import (
     a_mac,
@@ -234,6 +235,48 @@ def test_what_can_cost_money_or_share_something_says_so(marcel: AppDriver) -> No
         'dollars_a_day': ['money'],
         'web': ['share'],
     }
+
+
+def test_every_setting_has_a_short_name_in_both_languages_without_whose_it_is(marcel: AppDriver) -> None:
+    # Two accounts and every member: the same name comes back under each, and never twice under one.
+    changed(marcel, WORK)
+    english, dutch = family(marcel), family(marcel, ANN | DUTCH)
+
+    well_named(english['settings'])
+    well_named(dutch['settings'])
+    # Whose it is stands above it, in `about`: the name is the same for every account and for every member.
+    for shown in (english, dutch):
+        by_kind: dict[str, set[str]] = {}
+        for each in shown['settings']:
+            by_kind.setdefault(each['key'].rpartition('.')[2], set()).add(each['name'])
+        assert all(len(names) == 1 for names in by_kind.values()), by_kind
+    names = {setting['key'].rpartition('.')[2]: setting['name'] for setting in english['settings']}
+    assert names == {
+        'provider': 'AI company',
+        'quick': 'Model for quick work',
+        'normal': 'Model for normal work',
+        'deep': 'Model for deep work',
+        'free': 'Costs nothing',
+        'has_key': 'Key on the server',
+        'account': 'AI account',
+        'levels': 'Levels they may use',
+        'dollars_a_day': 'Dollars a day',
+        'web': 'May use the web',
+    }
+    assert {setting['key'].rpartition('.')[2]: setting['name'] for setting in dutch['settings']} == {
+        'provider': 'AI-bedrijf',
+        'quick': 'Model voor snel werk',
+        'normal': 'Model voor gewoon werk',
+        'deep': 'Model voor diep werk',
+        'free': 'Kost niets',
+        'has_key': 'Sleutel op de server',
+        'account': 'AI-account',
+        'levels': 'Toegestane niveaus',
+        'dollars_a_day': 'Dollar per dag',
+        'web': 'Mag het web gebruiken',
+    }
+    # An account without its key says what to do in `says`; its name stays what it is.
+    assert setting(marcel, 'accounts.work.has_key')['name'] == 'Key on the server'
 
 
 def test_it_is_written_in_the_language_of_who_reads(marcel: AppDriver) -> None:

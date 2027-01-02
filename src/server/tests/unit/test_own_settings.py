@@ -19,6 +19,7 @@ from marcel_server.push import ANSWERED, PushAddress
 from marcel_server.settings_text import MistakesError
 from tests.support.app_driver import FAMILY, AppDriver, start_marcel
 from tests.support.contract import example
+from tests.support.setting_names import well_named
 from tests.unit.test_push import _apple
 
 ANN = {'Authorization': 'Bearer ann-app-token'}
@@ -134,6 +135,31 @@ def test_what_a_setting_says_is_in_the_members_language(marcel: AppDriver) -> No
     assert '  // Licht, donker, of zoals je toestel\n  "look": "device",' in dutch['text']
     assert all(setting['says'] for setting in dutch['settings'])
     assert all(setting.says.en != setting.says.nl for setting in SETTINGS)
+
+
+def test_every_setting_has_a_short_name_in_both_languages(marcel: AppDriver) -> None:
+    english, dutch = mine(marcel), marcel.client.get('/settings/mine', headers=ANN | DUTCH).json()
+
+    well_named(english['settings'])
+    well_named(dutch['settings'])
+    assert [setting['name'] for setting in english['settings']] == [
+        'Light or dark',
+        'Language',
+        'No sound between',
+        "Assistant's name",
+        'Tone',
+        'Which AI Marcel uses',
+    ]
+    assert [setting['name'] for setting in dutch['settings']] == [
+        'Licht of donker',
+        'Taal',
+        'Geen geluid tussen',
+        'Naam van je assistent',
+        'Toon',
+        'Welke AI Marcel gebruikt',
+    ]
+    # The file keeps the whole sentence above each line, not the name.
+    assert '// Light or dark\n' not in english['text']
 
 
 # MARK: Changing some
@@ -604,8 +630,8 @@ async def test_a_notification_without_sound_asks_apple_for_none(key: ec.Elliptic
 
 def test_a_fixed_setting_cannot_be_changed_and_may_be_left_out_of_the_text() -> None:
     settings = [
-        Setting('look', SETTINGS[0].says, 'device', 'choice', SETTINGS[0].check),
-        Setting('has_key', SETTINGS[0].says, False, 'yes_no', lambda _key, value: value, fixed=True),
+        Setting('look', SETTINGS[0].name, SETTINGS[0].says, 'device', 'choice', SETTINGS[0].check),
+        Setting('has_key', SETTINGS[0].name, SETTINGS[0].says, False, 'yes_no', lambda _key, value: value, fixed=True),
     ]
     now = {'look': 'dark', 'has_key': True}
 
