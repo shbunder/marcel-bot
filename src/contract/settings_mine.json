@@ -4,6 +4,7 @@
   "settings": [
     {
       "key": "look",
+      "name": "Light or dark",
       "says": "Light, dark, or the same as your device",
       "value": "dark",
       "normal": "device",
@@ -20,6 +21,7 @@
     },
     {
       "key": "language",
+      "name": "Language",
       "says": "The language Marcel writes in: English (en), Dutch (nl), or the same as your device",
       "value": "device",
       "normal": "device",
@@ -36,6 +38,7 @@
     },
     {
       "key": "quiet_hours",
+      "name": "No sound between",
       "says": "No sound between these times, or off",
       "value": "22:00-07:00",
       "normal": "22:00-07:00",
@@ -48,6 +51,7 @@
     },
     {
       "key": "marcel.name",
+      "name": "Assistant's name",
       "says": "What your assistant is called",
       "value": "Marcel",
       "normal": "Marcel",
@@ -60,6 +64,7 @@
     },
     {
       "key": "marcel.tone",
+      "name": "Tone",
       "says": "How your assistant talks to you: plain, warm or playful",
       "value": "warm",
       "normal": "plain",
@@ -76,6 +81,7 @@
     },
     {
       "key": "marcel.model",
+      "name": "Which AI Marcel uses",
       "says": "Which AI Marcel uses: auto, quick, normal, deep, or an exact model",
       "value": "auto",
       "normal": "auto",

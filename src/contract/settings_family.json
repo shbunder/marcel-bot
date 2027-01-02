@@ -4,6 +4,7 @@
   "settings": [
     {
       "key": "accounts.home.provider",
+      "name": "AI company",
       "says": "Which AI company the account \"home\" is with",
       "value": "anthropic",
       "normal": "anthropic",
@@ -27,6 +28,7 @@
     },
     {
       "key": "accounts.home.quick",
+      "name": "Model for quick work",
       "says": "The model of \"home\" for quick work: small things in the background, and talks set to quick",
       "value": "claude-haiku-5-5",
       "normal": "claude-haiku-5-5",
@@ -41,6 +43,7 @@
     },
     {
       "key": "accounts.home.normal",
+      "name": "Model for normal work",
       "says": "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
       "value": "claude-sonnet-5-6",
       "normal": "claude-sonnet-5-6",
@@ -55,6 +58,7 @@
     },
     {
       "key": "accounts.home.deep",
+      "name": "Model for deep work",
       "says": "The model of \"home\" for deep work, for who may ask for the best",
       "value": "claude-opus-5-6",
       "normal": "claude-opus-5-6",
@@ -69,6 +73,7 @@
     },
     {
       "key": "accounts.home.free",
+      "name": "Costs nothing",
       "says": "\"home\" costs nothing, so what it answers counts in nobody's limit",
       "value": false,
       "normal": false,
@@ -83,6 +88,7 @@
     },
     {
       "key": "accounts.home.has_key",
+      "name": "Key on the server",
       "says": "Whether the server has the key of \"home\"",
       "value": true,
       "normal": true,
@@ -95,6 +101,7 @@
     },
     {
       "key": "accounts.work.provider",
+      "name": "AI company",
       "says": "Which AI company the account \"work\" is with",
       "value": "openai",
       "normal": "openai",
@@ -118,6 +125,7 @@
     },
     {
       "key": "accounts.work.quick",
+      "name": "Model for quick work",
       "says": "The model of \"work\" for quick work: small things in the background, and talks set to quick",
       "value": "gpt-5-mini",
       "normal": "gpt-5-mini",
@@ -132,6 +140,7 @@
     },
     {
       "key": "accounts.work.normal",
+      "name": "Model for normal work",
       "says": "The model of \"work\" for normal work: Marcel, the sidekicks and jobs",
       "value": "gpt-5",
       "normal": "gpt-5",
@@ -146,6 +155,7 @@
     },
     {
       "key": "accounts.work.deep",
+      "name": "Model for deep work",
       "says": "The model of \"work\" for deep work, for who may ask for the best",
       "value": "gpt-5-pro",
       "normal": "gpt-5-pro",
@@ -160,6 +170,7 @@
     },
     {
       "key": "accounts.work.free",
+      "name": "Costs nothing",
       "says": "\"work\" costs nothing, so what it answers counts in nobody's limit",
       "value": false,
       "normal": false,
@@ -174,6 +185,7 @@
     },
     {
       "key": "accounts.work.has_key",
+      "name": "Key on the server",
       "says": "The server has no key for \"work\": put MARCEL_KEY_WORK in the server's secrets file",
       "value": false,
       "normal": true,
@@ -186,6 +198,7 @@
     },
     {
       "key": "people.ann.account",
+      "name": "AI account",
       "says": "Which AI account Ann uses",
       "value": "home",
       "normal": "home",
@@ -203,6 +216,7 @@
     },
     {
       "key": "people.ann.levels",
+      "name": "Levels they may use",
       "says": "Which levels Ann may use: quick, normal, deep",
       "value": [
         "quick",
@@ -229,6 +243,7 @@
     },
     {
       "key": "people.ann.dollars_a_day",
+      "name": "Dollars a day",
       "says": "How many dollars Ann may spend in a day; empty is no limit",
       "value": null,
       "normal": null,
@@ -243,6 +258,7 @@
     },
     {
       "key": "people.ann.web",
+      "name": "May use the web",
       "says": "Marcel may search the web and read pages for Ann",
       "value": true,
       "normal": true,
@@ -257,6 +273,7 @@
     },
     {
       "key": "people.ben.account",
+      "name": "AI account",
       "says": "Which AI account Ben uses",
       "value": "home",
       "normal": "home",
@@ -274,6 +291,7 @@
     },
     {
       "key": "people.ben.levels",
+      "name": "Levels they may use",
       "says": "Which levels Ben may use: quick, normal, deep",
       "value": [
         "quick",
@@ -299,6 +317,7 @@
     },
     {
       "key": "people.ben.dollars_a_day",
+      "name": "Dollars a day",
       "says": "How many dollars Ben may spend in a day; empty is no limit",
       "value": 2,
       "normal": null,
@@ -313,6 +332,7 @@
     },
     {
       "key": "people.ben.web",
+      "name": "May use the web",
       "says": "Marcel may search the web and read pages for Ben",
       "value": true,
       "normal": true,

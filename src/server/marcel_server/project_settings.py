@@ -52,11 +52,25 @@ def _goal(key: str, value: object) -> object:
 
 SETTINGS = (
     Setting(
-        'name', Said('What the project is called', 'Hoe het project heet'), None, 'text', _project_name, needed=True
+        'name',
+        Said('Name', 'Naam'),
+        Said('What the project is called', 'Hoe het project heet'),
+        None,
+        'text',
+        _project_name,
+        needed=True,
     ),
-    Setting('goal', Said('What the project is for', 'Waarvoor het project dient'), '', 'text', _goal),
+    Setting(
+        'goal',
+        Said('What it is for', 'Waarvoor het dient'),
+        Said('What the project is for', 'Waarvoor het project dient'),
+        '',
+        'text',
+        _goal,
+    ),
     Setting(
         'sidekick.name',
+        Said("Sidekick's name", 'Naam van de sidekick'),
         Said('What the sidekick of this project is called', 'Hoe de sidekick van dit project heet'),
         None,
         'text',
@@ -65,6 +79,7 @@ SETTINGS = (
     ),
     Setting(
         'sidekick.tone',
+        Said("Sidekick's tone", 'Toon van de sidekick'),
         Said(
             'How the sidekick talks to you: plain, warm or playful',
             'Hoe de sidekick met je praat: plain, warm of playful',
@@ -76,6 +91,7 @@ SETTINGS = (
     ),
     Setting(
         'sidekick.model',
+        Said('Which AI', 'Welke AI'),
         Said(
             'Which AI the sidekick uses: auto, quick, normal, deep, or an exact model',
             'Welke AI de sidekick gebruikt: auto, quick, normal, deep, of een exact model',

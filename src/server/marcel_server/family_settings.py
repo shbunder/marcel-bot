@@ -38,6 +38,20 @@ _HAS_KEY = 'has_key'
 _OF_A_MEMBER = ('account', 'levels', 'dollars_a_day', 'web')
 MONEY, SHARE = ('money',), ('share',)
 
+_NAMES = {
+    'provider': Said('AI company', 'AI-bedrijf'),
+    'quick': Said('Model for quick work', 'Model voor snel werk'),
+    'normal': Said('Model for normal work', 'Model voor gewoon werk'),
+    'deep': Said('Model for deep work', 'Model voor diep werk'),
+    'free': Said('Costs nothing', 'Kost niets'),
+    _HAS_KEY: Said('Key on the server', 'Sleutel op de server'),
+    'account': Said('AI account', 'AI-account'),
+    'levels': Said('Levels they may use', 'Toegestane niveaus'),
+    'dollars_a_day': Said('Dollars a day', 'Dollar per dag'),
+    'web': Said('May use the web', 'Mag het web gebruiken'),
+}
+"""What each setting is in a few words. Without the account or the member: `about` names that above it."""
+
 _SAYS_OF_AN_ACCOUNT = {
     'provider': Said('Which AI company the account "{name}" is with', 'Bij welk AI-bedrijf het account "{name}" is'),
     'quick': Said(
@@ -206,6 +220,7 @@ def _settings_of_an_account(account: Account, has_key: bool) -> list[tuple[Setti
         (
             Setting(
                 f'{key}provider',
+                _NAMES['provider'],
                 says['provider'].format(name=name),
                 None,
                 'choice',
@@ -221,12 +236,16 @@ def _settings_of_an_account(account: Account, has_key: bool) -> list[tuple[Setti
     for level in LEVELS:
         usual = _usual(account.provider, level)
         text = says[level].format(name=name)
-        setting = Setting(f'{key}{level}', text, usual, 'text', _nothing, risks=MONEY, needed=usual is None, about=name)
+        setting = Setting(
+            f'{key}{level}', _NAMES[level], text, usual, 'text', _nothing, risks=MONEY, needed=usual is None, about=name
+        )
         found.append((setting, getattr(account, level)))
-    free = Setting(f'{key}free', says['free'].format(name=name), False, 'yes_no', _nothing, risks=MONEY, about=name)
+    free = Setting(
+        f'{key}free', _NAMES['free'], says['free'].format(name=name), False, 'yes_no', _nothing, risks=MONEY, about=name
+    )
     # Without its key the line says what to do: an app shows the sentence, not the comment in the text.
     of_its_key = says[_HAS_KEY].format(name=name) if has_key else _NO_KEY_OF.format(name=name, variable=key_of(name))
-    theirs = Setting(f'{key}{_HAS_KEY}', of_its_key, True, 'yes_no', _nothing, fixed=True, about=name)
+    theirs = Setting(f'{key}{_HAS_KEY}', _NAMES[_HAS_KEY], of_its_key, True, 'yes_no', _nothing, fixed=True, about=name)
     return [*found, (free, account.free), (theirs, has_key)]
 
 
@@ -246,18 +265,50 @@ def _settings_of_a_member(member_id: str, person: _Person, accounts: Sequence[Ac
     names = tuple(account.name for account in accounts)
     return [
         (
-            Setting(f'{key}account', says['account'], names[0], 'choice', _nothing, names, risks=MONEY, about=name),
+            Setting(
+                f'{key}account',
+                _NAMES['account'],
+                says['account'],
+                names[0],
+                'choice',
+                _nothing,
+                names,
+                risks=MONEY,
+                about=name,
+            ),
             person.account,
         ),
         (
-            Setting(f'{key}levels', says['levels'], list(LEVELS), 'choices', _nothing, LEVELS, risks=MONEY, about=name),
+            Setting(
+                f'{key}levels',
+                _NAMES['levels'],
+                says['levels'],
+                list(LEVELS),
+                'choices',
+                _nothing,
+                LEVELS,
+                risks=MONEY,
+                about=name,
+            ),
             list(person.levels),
         ),
         (
-            Setting(f'{key}dollars_a_day', says['dollars_a_day'], None, 'number', _nothing, risks=MONEY, about=name),
+            Setting(
+                f'{key}dollars_a_day',
+                _NAMES['dollars_a_day'],
+                says['dollars_a_day'],
+                None,
+                'number',
+                _nothing,
+                risks=MONEY,
+                about=name,
+            ),
             _number(person.dollars_a_day),
         ),
-        (Setting(f'{key}web', says['web'], True, 'yes_no', _nothing, risks=SHARE, about=name), person.web),
+        (
+            Setting(f'{key}web', _NAMES['web'], says['web'], True, 'yes_no', _nothing, risks=SHARE, about=name),
+            person.web,
+        ),
     ]
 
 

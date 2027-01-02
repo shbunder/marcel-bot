@@ -12,6 +12,7 @@ from marcel_server.config import Settings
 from marcel_server.project_settings import SETTINGS
 from tests.support.app_driver import AppDriver, WhoIsAskedFor, start_marcel
 from tests.support.contract import example
+from tests.support.setting_names import well_named
 from tests.unit.test_projects import (
     a_mac,
     conversation,
@@ -166,6 +167,29 @@ def test_a_name_has_no_normal_value_and_the_rest_has(marcel: AppDriver) -> None:
     assert all(setting.says.en != setting.says.nl for setting in SETTINGS)
     dutch = marcel.client.get(f'/settings/projects/{made}', headers=ANN | DUTCH).json()
     assert dutch['settings'][0]['says'] == 'Hoe het project heet'
+
+
+def test_every_setting_has_a_short_name_in_both_languages(marcel: AppDriver) -> None:
+    made = new_project(marcel)
+    english = file(marcel, made)
+    dutch = marcel.client.get(f'/settings/projects/{made}', headers=ANN | DUTCH).json()
+
+    well_named(english['settings'])
+    well_named(dutch['settings'])
+    assert [setting['name'] for setting in english['settings']] == [
+        'Name',
+        'What it is for',
+        "Sidekick's name",
+        "Sidekick's tone",
+        'Which AI',
+    ]
+    assert [setting['name'] for setting in dutch['settings']] == [
+        'Naam',
+        'Waarvoor het dient',
+        'Naam van de sidekick',
+        'Toon van de sidekick',
+        'Welke AI',
+    ]
 
 
 # MARK: Changing some settings
