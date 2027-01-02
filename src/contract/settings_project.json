@@ -4,6 +4,7 @@
   "settings": [
     {
       "key": "name",
+      "name": "Name",
       "says": "What the project is called",
       "value": "Garden",
       "normal": "Garden",
@@ -16,6 +17,7 @@
     },
     {
       "key": "goal",
+      "name": "What it is for",
       "says": "What the project is for",
       "value": "A new terrace before summer",
       "normal": "",
@@ -28,6 +30,7 @@
     },
     {
       "key": "sidekick.name",
+      "name": "Sidekick's name",
       "says": "What the sidekick of this project is called",
       "value": "Moss",
       "normal": "Moss",
@@ -40,6 +43,7 @@
     },
     {
       "key": "sidekick.tone",
+      "name": "Sidekick's tone",
       "says": "How the sidekick talks to you: plain, warm or playful",
       "value": "warm",
       "normal": "plain",
@@ -56,6 +60,7 @@
     },
     {
       "key": "sidekick.model",
+      "name": "Which AI",
       "says": "Which AI the sidekick uses: auto, quick, normal, deep, or an exact model",
       "value": "auto",
       "normal": "auto",

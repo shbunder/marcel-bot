@@ -340,10 +340,14 @@ Its keys come and go with the accounts and the members:
 - `text` is JSON with comments: every setting, with its one line of explanation above it. The server writes it from the
   values, so the list, the search and the file can never differ. A key with a dot is nested: `marcel.model` is `model`
   inside `marcel`. A comment the member adds is not kept. In what the member types, a comma after the last one is no mistake.
-- A setting is `{"key", "says", "value", "normal", "changed", "kind", "choices", "risks", "fixed", "about"}`. `kind` is `text`,
+- A setting is `{"key", "name", "says", "value", "normal", "changed", "kind", "choices", "risks", "fixed", "about"}`. `kind` is `text`,
   `number`, `yes_no`, `choice`, `choices` or `time`. `choices` is a list for a `choice` and for `choices`, else `null`.
   For a `model` the choices are those this member may use; an exact model the member may use is taken as well. A screen
   of settings begins with those that are `changed`. `says` is in the member's language.
+- `name` is what the setting is, in a few words: at most 30 characters, no full stop, in the member's language, never
+  empty. An app shows `name` on the row of a setting, and `says` when the row is open. In `family` it leaves out the
+  member or the account, which `about` names above it. No two settings under one `about` in one file have the same
+  `name`. The comment above a setting in `text` stays the sentence of `says`.
 - `about` is whose setting it is, in `family`: the name of the member, or the name of the account. An app puts it
   above that member's or that account's settings. It is a name to show and not an id: the id is in the `key`. `null`
   for every setting of `mine` and of a project.
