@@ -276,6 +276,72 @@ def test_a_side_chat_keeps_a_photo_in_the_inbox_too(marcel: AppDriver) -> None:
     assert [path.read_bytes() for path in inbox(marcel)] == [PHOTO]
 
 
+def side_chats(marcel: AppDriver) -> list[dict[str, Any]]:
+    return get(marcel, '/side-chats').json()['side_chats']
+
+
+def test_a_photo_and_a_pdf_reach_the_model_in_a_side_chat(marcel: AppDriver) -> None:
+    side_chat = marcel.start_side_chat('ann')
+
+    response = send(marcel, text('What does this say?'), photo(), pdf(), path=f'/side-chats/{side_chat}/agent')
+
+    assert response.status_code == 200, response.text
+    assert [(file.media_type, file.data) for file in sent_files(marcel)] == [
+        ('image/jpeg', PHOTO),
+        ('application/pdf', PDF),
+    ]
+    assert reply_text(response.text) == 'Heard 1. Last: What does this say? [image/jpeg] [application/pdf]'
+
+
+def test_in_a_side_chat_they_come_back_after_a_reload_by_the_same_address(marcel: AppDriver) -> None:
+    side_chat = marcel.start_side_chat('ann')
+    send(marcel, text('What does this say?'), photo(), pdf(), path=f'/side-chats/{side_chat}/agent')
+    # The same photo in the main conversation: one address for it, wherever it was sent.
+    send(marcel, text('And here?'), photo())
+
+    [said] = [
+        message for message in get(marcel, f'/side-chats/{side_chat}').json()['messages'] if message['role'] == 'user'
+    ]
+    words, image, document = said['content']
+
+    assert words == {'type': 'text', 'text': 'What does this say?'}
+    assert (image['type'], image['source']['type'], image['source']['mimeType']) == ('image', 'url', 'image/jpeg')
+    assert (document['type'], document['source']['mimeType']) == ('document', 'application/pdf')
+    assert get(marcel, image['source']['value']).content == PHOTO
+    assert get(marcel, document['source']['value']).content == PDF
+    assert shown_parts(marcel)[1]['source']['value'] == image['source']['value']
+    # Ben cannot read it by that address.
+    assert get(marcel, image['source']['value'], 'ben').status_code == 404
+    # Read again, it is the same.
+    [again] = [
+        message for message in get(marcel, f'/side-chats/{side_chat}').json()['messages'] if message['role'] == 'user'
+    ]
+    assert again == said
+
+
+def test_a_side_chat_that_begins_with_only_a_photo_has_no_title_until_words_are_typed(marcel: AppDriver) -> None:
+    side_chat = marcel.start_side_chat('ann')
+
+    response = send(marcel, photo(), path=f'/side-chats/{side_chat}/agent')
+
+    assert response.status_code == 200, response.text
+    assert [file.data for file in sent_files(marcel)] == [PHOTO]
+    [listed] = side_chats(marcel)
+    assert (listed['id'], listed['title']) == (side_chat, None)
+
+    send(marcel, text('Is the milk still good?'), path=f'/side-chats/{side_chat}/agent')
+
+    assert side_chats(marcel)[0]['title'] == 'Is the milk still good?'
+
+
+def test_a_side_chat_is_named_after_the_words_beside_its_first_photo(marcel: AppDriver) -> None:
+    side_chat = marcel.start_side_chat('ann')
+
+    send(marcel, photo(), text('The fridge today'), path=f'/side-chats/{side_chat}/agent')
+
+    assert side_chats(marcel)[0]['title'] == 'The fridge today'
+
+
 def test_they_go_into_the_backups(marcel: AppDriver, tmp_path: Path) -> None:
     send(marcel, text('Keep this safe'), photo())
     [kept] = inbox(marcel)
