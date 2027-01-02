@@ -215,7 +215,7 @@ sizes a row that does not fit wraps; the animals keep their size. The name, at m
 with the same answer said its way, the chosen one dark as a chosen word in the settings is; VoiceOver reads each as one button ("Plain. Short and to the point. For example: …"),
 and says "Selected" only for the chosen one. Each step is saved on the backend as it is left (`PATCH /assistant`), so an app
 closed halfway loses nothing. After the last step the app asks the backend for the assistant's introduction
-(`POST /assistant/introduction`, MAR-6), so the conversation opens on its two lines; when that does not come, the
+(`POST /assistant/introduction`, MAR-6), so the conversation opens on its first words; when those do not come, the
 conversation opens all the same. When a step cannot be saved, the reason shows and "Do this later" goes on to the
 conversation. A second phone, or a backend that does not name the assistant, goes straight to the conversation.
 

@@ -1,8 +1,10 @@
 """The first win (MAR-6): the member's own assistant introduces itself when they finish "Create your Marcel".
 
-Two lines in fixed words, written by the server with no model call: who it is with the two things to know about it
-(ADR-025), then one useful thing to do (with nothing connected: a pointer to Connections). Written once, as the very
-first message of an empty conversation; a conversation that has begun gets none.
+Fixed words, written by the server with no model call: who it is with the two things to know about it (ADR-025),
+then one useful thing to do when there is one: a connection that is on to ask about, or else a pointer to Connections
+when the member can connect something there. With nothing to connect, or when nobody can tell, it says who it is and
+no more: the page it would point to might be empty. Written once, as the very first message of an empty conversation;
+a conversation that has begun gets none.
 
 It is kept as a part of its own in a request, not as a reply of the model: the model's conversation then still starts
 with something said to it, and it reads the words as its own introduction. The app is shown it as Marcel's message.
@@ -55,13 +57,15 @@ _CONNECTED = Said(
 )
 
 
-def words(name: str, connected: str | None, language: Language = ENGLISH) -> str:
-    """The two lines, in the assistant's own name, in the member's language (MAR-250). `connected`: the name of a
-    connection that is on, if there is one."""
+def words(name: str, connected: str | None, language: Language = ENGLISH, *, can_connect: bool = False) -> str:
+    """Its words, in the assistant's own name, in the member's language (MAR-250). `connected`: the name of a
+    connection that is on, if there is one. `can_connect`: the member is offered a connection they can put on."""
     who = _WHO.in_(language).replace('{name}', name)
-    if connected is None:
+    if connected is not None:
+        return f'{who}\n{_CONNECTED.in_(language).replace("{connected}", connected)}'
+    if can_connect:
         return f'{who}\n{_NOTHING_CONNECTED.in_(language)}'
-    return f'{who}\n{_CONNECTED.in_(language).replace("{connected}", connected)}'
+    return who
 
 
 async def introduce(conversations: MemberConversations, member_id: str, text: str) -> ConversationEntry | None:

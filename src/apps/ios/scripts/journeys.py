@@ -1171,9 +1171,10 @@ def first_answer(t: Tester) -> None:
     t.see("Step 2 of 3")
     t.tap("Continue")
     t.tap("Start talking")
-    # The first win (MAR-6): the conversation starts with the assistant's two lines; nothing is connected yet.
+    # The first win (MAR-6): the conversation starts with the assistant's own line. This family has nothing to
+    # connect, so it does not point to Connections: that page would be empty.
     t.see("Hi, I'm Marcel, your own assistant.")
-    t.see("open Connections")
+    t.not_see("open Connections")
     t.send("Hello from the tester")
     t.see("You said: Hello from the tester")
     t.see_once_above("Hi, I'm Marcel, your own assistant.", "Hello from the tester")
@@ -2321,8 +2322,8 @@ JOURNEYS = [
     Journey(
         "first-answer", "From a fresh install to a first answer", "The app never installed",
         'Copy a message with the link, tap Paste once, "Create your Marcel" as offered, say "Hello from the tester"',
-        'First Marcel\'s two lines, "Hi, I\'m Marcel, your own assistant. …" with a pointer to Connections, then '
-        '"Heard 1. Last: Hello from the tester"', first_answer,
+        'First Marcel\'s own line, "Hi, I\'m Marcel, your own assistant. …", without a pointer to Connections, since '
+        'this family has nothing to connect; then "Heard 1. Last: Hello from the tester"', first_answer,
     ),
     Journey(
         "refused-links", "A link that does not work is explained", "The app never installed",
