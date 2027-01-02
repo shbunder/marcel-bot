@@ -295,10 +295,11 @@ Its keys come and go with the accounts and the members:
 | `accounts.<name>.provider` | `choice` | `anthropic`, `openai`, `google`, `groq`, `mistral`, `cohere`, `xai` or `bedrock` | None |
 | `accounts.<name>.quick`, `.normal`, `.deep` | `text` | The model behind that level, as `"claude-sonnet-5-6"` | The provider's usual model, or none |
 | `accounts.<name>.free` | `yes_no` | Whether the account costs nothing. `says` says it as what is so when it is on: `"home" costs nothing, so what it answers counts in nobody's limit` | `false` |
-| `accounts.<name>.has_key` | `yes_no` | Whether the server has the account's key. `fixed` | `true` |
+| `accounts.<name>.has_key` | `yes_no` | Whether the server has the account's key. `fixed`: the key is given with `PUT /keys/…`, see "AI keys" | `true` |
 | `people.<id>.account` | `choice` | The name of an account | The first account |
 | `people.<id>.levels` | `choices` | Some of `quick`, `normal`, `deep`, at least one | All three |
 | `people.<id>.dollars_a_day` | `number` | Above 0, at most 1000000, at most two decimals; `null` is no limit. `says` calls it empty, as a page shows it: `How many dollars Ann may spend in a day; empty is no limit`. Only the comment in the text names `null`, where somebody types it | `null` |
+| `people.<id>.own_accounts` | `yes_no` | Whether this member may add AI accounts of their own, see "AI keys". Only for a member who is no parent; `says`: `Ben may add AI accounts of his own, with his own key` | `false` |
 | `people.<id>.web` | `yes_no` | Whether Marcel may search the web and read pages for this member. `says` says it as what is so when it is on: `Marcel may search the web and read pages for Ann` | `true` |
 
 - **An account** has a name of 1 to 20 small letters or digits that starts with a letter. Setting
@@ -310,19 +311,20 @@ Its keys come and go with the accounts and the members:
   holds its provider, its three levels and `free`: all five risk `money`.
 - **A setting without a normal value** (a provider, and a level of a provider whose usual models the server does not
   know) shows its own value as `normal`, as a project's name does, and cannot be put back with `null`.
-- **Its key** is in the server's secrets file, as `MARCEL_KEY_<NAME>`, the name in capitals. The provider's own
-  variable, such as `ANTHROPIC_API_KEY`, counts for the account `home` and for no other; `MARCEL_KEY_HOME` goes before
-  it. No part of a key is ever in an answer, and neither is where the secrets file is. `has_key` is in `settings`
-  only; in `text` it is a comment inside the account: `// has its key: yes`, or
-  `// has its key: no, put MARCEL_KEY_WORK in the server's secrets file`. Its normal is `true`, so a key that is not
-  there stands with the changed settings, where a screen begins. When the key is not there, `says` of `has_key`
-  says what to do, as the comment does: `The server has no key for "work": put MARCEL_KEY_WORK in the server's
-  secrets file`. With its key, `says` is the question as for any setting.
+- **Its key** is given in the app, see "AI keys", or stands in the server's secrets file as `MARCEL_KEY_<NAME>`, the
+  name in capitals. The provider's own variable, such as `ANTHROPIC_API_KEY`, counts for the account `home` and for no
+  other; `MARCEL_KEY_HOME` goes before it, and a key given in the app goes before both. No part of a key is ever in an
+  answer, and neither is where a key is kept. `has_key` is in `settings` only; in `text` it is a comment inside the
+  account: `// has its key: yes`, or `// has its key: no, add it in the app`. Its normal is `true`, so a key that is
+  not there stands with the changed settings, where a screen begins. When the key is not there, `says` of `has_key`
+  says what to do: `"work" has no key yet. Add it here.`, in Dutch `"work" heeft nog geen sleutel. Voeg hem hier
+  toe.` An app lets the row of `has_key` be the place where a key is given, replaced and removed, so "here" is true.
+  With its key, `says` is the question as for any setting.
 - **A model** is written without its provider. One the price list does not know is a mistake that names it, unless the
   account is `free`: what a free account answers counts in nobody's limit.
-- **A member** has their four settings from the day they are in the family, under their id; `says` names them by their
+- **A member** has their settings from the day they are in the family, under their id; `says` names them by their
   name. A key of an id that is no member is a mistake. `account`, `levels` and `dollars_a_day` risk `money` and `web`
-  risks `share`, so in typed text every member is there with all four. What a new member has is the normal value.
+  risks `share`, and so does `own_accounts`, so in typed text every member is there with all of theirs. What a new member has is the normal value.
 - `dollars_a_day` is the member's one daily limit: the owner's command changes the same value, and the `version` of
   `family` with it. Roles are not in the file.
 - A parent may change every line, their own and the owner's too.
@@ -373,8 +375,8 @@ Its keys come and go with the accounts and the members:
   is in the member's language. `409`: somebody saved in between; read it again.
 - A file that is not there, or not this member's: `404`.
 - **Two homes that disagree:** for taste (`tone`, `model`) the closest one wins, for a limit the strictest one.
-- A protection, such as asking before paying, is not a setting. A key or password is never in a file: `family` only says
-  whether an account has its key. Marcel can propose a change; only the member's own tap saves it.
+- A protection, such as asking before paying, is not a setting. A key or password is never in a settings file: `family`
+  and `mine` only say whether an account has its key. Marcel can propose a change; only the member's own tap saves it.
 
 ## Which AI
 
@@ -383,7 +385,9 @@ Its keys come and go with the accounts and the members:
 - `"auto"`, the normal value: the server picks a level by the kind of work, once for a conversation and not for each message.
   Marcel and the sidekicks get `normal`, small work in the background gets `quick`.
 - `"quick"`, `"normal"` or `"deep"`: always that level;
-- an exact model, such as `"anthropic:claude-opus-5-6"`.
+- an exact model of an account the member may use: `"<account>/<model>"`, such as `"home/claude-opus-5-6"`, or
+  `"mine.<account>/<model>"` for an account of their own. The older `"anthropic:claude-opus-5-6"` is still taken, and
+  means that model at the account the member's levels go by.
 
 In `family`, parents name one or more AI accounts, each with a provider and the model behind each level, and choose the
 account, the allowed levels and the daily limit of each member. In the file's text:
@@ -407,8 +411,9 @@ account, the allowed levels and the daily limit of each member. In the file's te
   `deep` they stay `normal`. An exact model changes nothing for them.
 - A choice the family does not allow is not offered. One made before, and a level the work would get, falls to the
   nearest level below that the member may use, and only when there is none below to the nearest above. An exact model
-  is one of the member's account's provider; it counts as the level it stands behind, and one behind no level is only
-  for a member who may use `deep`.
+  is one of an account the member may use; it counts as the level it stands behind in that account, and one behind no
+  level is only for a member who may use `deep`. `choices` of a `model` are the four levels; an app asks
+  `GET /keys` for the accounts whose models may be named.
 - An exact model the price list does not know is a mistake at the save, on its line, unless the member's account is
   `free`: the daily limit could not count it. One saved before, when the list or the account was another, counts as
   `auto` for as long as that holds.
@@ -420,3 +425,48 @@ account, the allowed levels and the daily limit of each member. In the file's te
   `"Marcel kan nu niet antwoorden: de AI-accounts van de familie kunnen op de server niet gelezen worden."`. The
   server's log says which file and where. Once the file can be read again, the next request is answered.
 - A Claude plan is not an account here: it is one person's own, and comes with the workers.
+
+## AI keys
+
+A key is what an AI company gives to who pays. It reaches the server once, through the app, and never comes back.
+
+| Request | Answer |
+|---|---|
+| `GET /keys` | `{"accounts": [{"account", "provider", "has_key", "own", "models": {"quick", "normal", "deep"}}]}`: every account this member may use. `account` as a model names it, `"home"` or `"mine.work"` |
+| `PUT /keys/family/{account}` | Body `{"key"}`. Gives or replaces the key of a family account. Owner and parents; `404` for others. `204` |
+| `DELETE /keys/family/{account}` | Takes the key given in the app away. `204`, also when there was none |
+| `PUT /keys/mine/{account}`, `DELETE /keys/mine/{account}` | The same for an account of the member's own |
+
+- **Before a key is kept** the server asks the company whether it works, with a request that costs nothing. A key the
+  company refuses: `422` with `{"detail": "That key does not work at <company>. Nothing was changed."}`. A company that
+  does not answer: `503` with `{"detail": "<company> could not be reached to check the key. Nothing was changed. Try
+  again in a moment."}`. Either way nothing is kept, and a key that was there stays. What is no key by its form (under
+  20 or over 500 signs, a space, a line break): `422`, as a wrong one. At most ten tries an hour for one member: `429`.
+- **A key counts at once**, without a restart, from the next message. Giving or removing one makes the `version` of
+  its settings file one higher and is told on the stream as any change of that file, without the key.
+- **A key taken away** leaves the account. When the secrets file holds a key for a family account, that one counts
+  again, and `has_key` stays true: only who runs the server can take that one away.
+- **Where it is kept:** in one file beside the server's secrets file, readable by the server's own user only, outside
+  the data folder. So no backup and no export holds a key, and after a move to another computer each key is given
+  again. Who runs the server can read that file, as they can read the secrets file.
+- **Never again in sight.** No answer, event, notification, log line, settings file, export or backup holds a key or
+  a part of one, not its last signs either. A sentence of the company about a key is never passed on: the server says
+  its own. A request that brings a key is answered without repeating what it brought, also when its body is not what
+  this page says. A key typed in a conversation or as the name of a model is still refused, as before.
+- **An account of one's own.** A parent, the owner, and a member whose `own_accounts` is on, may have accounts in
+  `mine`: `accounts.<name>.provider`, `.quick`, `.normal`, `.deep` and `.has_key`, with the rules of a family account,
+  and without `free`. `"accounts.<name>": null` takes one away, with its key. Nobody else is shown such an account, its
+  name, or that it exists: not in `family`, not in another member's `GET /keys`, not in a sentence. Turning
+  `own_accounts` off keeps the member's accounts and their keys, unused, until it is on again or they take them away.
+- **Which account the levels go by:** `account` in `mine`, a `choice` of `family` (normal: the account the parents
+  chose in `people.<id>.account`) and the member's own accounts. `auto`, `quick`, `normal` and `deep` mean that
+  account's models. An account without a key is not offered, and one chosen before counts as `family`.
+- **What counts in the daily limit.** What a family account answers counts in the member's `dollars_a_day`, as
+  before. What an own account answers is that person's own bill: for a parent and the owner it counts in no limit of
+  the family. For a member who is no parent it counts as well: their `dollars_a_day`, their `levels` and `web` hold
+  for every account they use, so an own key is no way around what a parent set. The server counts and logs every
+  answer either way, and says on whose account it was.
+- **When a model cannot answer now**, the next level down of the same account answers, as before: never another
+  account, also not from an own one to the family's.
+- **`bedrock`** has no single key: its account keeps its key in the secrets file only, and `PUT` for it answers `422`
+  with `{"detail": "A Bedrock account is set up on the server, not in the app."}`.
