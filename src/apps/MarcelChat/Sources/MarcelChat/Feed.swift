@@ -66,10 +66,10 @@ enum Feed {
 }
 
 extension EnvironmentValues {
-    /// The moment the day lines of a conversation count from: which day is "Today" and "Yesterday", and which year
-    /// needs no saying. Nil: now. A picture in a test gives a moment of its own, so that it is the same on whichever
-    /// day it is drawn.
-    @Entry public var dayLinesCountFrom: Date? = nil
+    /// The moment a screen counts days from: which day is "Today" and "Yesterday" above a day's messages, which year
+    /// needs no saying, and whether a device was last seen today. Nil: now. A picture in a test gives a moment of its
+    /// own, so that it is the same on whichever day it is drawn.
+    @Entry public var countsDaysFrom: Date? = nil
 }
 
 /// "Today", "Yesterday", or the date: "Wednesday 9 December", with the year when it is another year.
