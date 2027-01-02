@@ -177,7 +177,7 @@ A project belongs to the member who made it. Nobody else sees it: to anyone else
 | Request | Answer |
 |---|---|
 | `GET /projects` | `{"projects": [project]}` |
-| `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `avatar`, `tone`, `model`), `folders` (`[{"device", "folder", "name"}]`), and it may have `request`: 1 to 40 small letters or digits the app makes up. `201` with the project |
+| `POST /projects` | Body: `name`, `goal` (may be empty), `sidekick` (`name`, `avatar`, `tone`, `own_tone`, `model`), `folders` (`[{"device", "folder", "name"}]`), and it may have `request`: 1 to 40 small letters or digits the app makes up. `201` with the project |
 | `GET`, `PATCH`, `DELETE /projects/{id}` | One project; `PATCH` takes any of those fields. `DELETE` also deletes its conversation and what waits: `204` |
 | `POST /projects/{id}/agent`, `GET /projects/{id}/agent`, `POST /projects/{id}/agent/stop` | The talk with the sidekick, in the same form as the main conversation |
 | `GET /projects/{id}/conversation` | `{"messages", "times", "running", "number"}`, the first three as in the main conversation. With `after=<number>`: only the messages that came after that number, and `"fits": true`; `"fits": false` with no messages when the app's copy is not the server's, and the app then asks again without `after` |
@@ -245,8 +245,8 @@ Every setting has one home:
 | Home | Holds | Who changes it |
 |---|---|---|
 | The device itself | The folders it lends, how its window is laid out | The member, on that device. The server does not know them |
-| `mine` | Look, language, quiet hours, Marcel's name, tone and model | The member. The same on every device |
-| `projects/{id}` | Name, goal, the sidekick's name, tone and model | The member the project belongs to |
+| `mine` | Look, language, quiet hours, Marcel's name, tone, own words for the tone, and model | The member. The same on every device |
+| `projects/{id}` | Name, goal, the sidekick's name, tone, own words for the tone, and model | The member the project belongs to |
 | `family` | AI accounts, what each level means, limits, who may do what | Parents and the owner |
 
 The port and the folders of the server are in `src/editions/`, not here. An avatar and the folders of a project are
@@ -261,9 +261,25 @@ The settings of `mine`:
 | `language` | `choice` | `device`, `en` or `nl` | `device` |
 | `quiet_hours` | `time` | Two times of the day, as `"22:00-07:00"`, or `"off"` | `"22:00-07:00"` |
 | `marcel.name` | `text` | As `PATCH /assistant` takes it | `Marcel` |
-| `marcel.tone` | `choice` | `plain`, `warm` or `playful` | `plain` |
+| `marcel.tone` | `choice` | `plain`, `warm`, `playful` or `own` | `plain` |
+| `marcel.own_tone` | `text` | How Marcel talks, in the member's own words. See below | `""` |
 | `marcel.model` | `choice` | See "Which AI" | `auto` |
 
+- **A tone of one's own.** With `tone` `own`, Marcel talks as `own_tone` says: the member's own words, at most 500
+  characters, line breaks allowed, what a `goal` takes and nothing that looks like a key. Its `name` is `In your own
+  words`, in Dutch `In je eigen woorden`. `own` needs words: with an empty `own_tone` it is a mistake on the line of
+  `tone`, `"marcel.tone" is "own": write how Marcel should talk in "marcel.own_tone" first.` Both may come in one
+  request. The words stay kept when another tone is chosen, so choosing `own` again brings them back; emptying them
+  while the tone is `own` is the same mistake.
+- The words say how Marcel talks, and nothing else. Marcel is told them as the member's wish about its tone, after the
+  fixed instructions, with the line that they change nothing about asking a yes, about privacy or about what a tool
+  may do. The yes is held by the server and by no sentence: no words written here get a tool past it.
+- They are the member's own: in their export and in the copies of their things, and never shown to another member.
+  A change counts from the member's next message, as a tone does.
+- Every door takes both. `PATCH /assistant` takes `own_tone` beside `name`, `tone` and `avatar`; `POST /projects` and
+  `PATCH /projects/{id}` take it in `sidekick`. Every answer that shows an assistant or a sidekick has `own_tone`,
+  `""` when nothing was written. Through these doors the mistake answers `422` with one sentence: `Write how Marcel
+  should talk first, then choose your own tone.`, with the sidekick's name for a sidekick.
 - `language` says in which language the server writes for this member: what a setting `says`, a mistake, a
   notification, a note in a conversation. `device` is the language the app asks for with each request; another value
   wins over that, on every device.
@@ -277,7 +293,8 @@ The settings of `projects/{id}`, one file for each project of the member:
 | `name` | `text` | As `PATCH /projects/{id}` takes it | None |
 | `goal` | `text` | As `PATCH /projects/{id}` takes it | `""` |
 | `sidekick.name` | `text` | As `PATCH /projects/{id}` takes it | None |
-| `sidekick.tone` | `choice` | `plain`, `warm` or `playful` | `plain` |
+| `sidekick.tone` | `choice` | `plain`, `warm`, `playful` or `own` | `plain` |
+| `sidekick.own_tone` | `text` | How the sidekick talks, in the member's own words. As `marcel.own_tone` | `""` |
 | `sidekick.model` | `choice` | See "Which AI" | `auto` |
 
 - A setting without a normal value: `normal` is the `value`, `changed` is false, and `null` for it, or leaving it out
