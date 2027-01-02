@@ -39,6 +39,7 @@ struct ConversationView: View {
     @Environment(\.memberLook) private var look
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.countsDaysFrom) private var countsDaysFrom
 
     /// The bottom of the feed, to scroll to as a reply grows.
     private static let end = "chat.end"
@@ -83,7 +84,7 @@ struct ConversationView: View {
                             guard model.olderCursor != nil else { return }
                             Task { await model.showEarlier() }
                         }
-                    ForEach(Feed.items(model.messages)) { item in
+                    ForEach(Feed.items(model.messages, now: countsDaysFrom ?? .now)) { item in
                         switch item {
                         case .day(let text, _): DayLineView(text: text)
                         case .message(let message):

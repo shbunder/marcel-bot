@@ -68,6 +68,7 @@ struct DeviceRow: View {
     var device: SignedInDevice
     var signOut: (() -> Void)?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.countsDaysFrom) private var countsDaysFrom
 
     var body: some View {
         HStack(spacing: 12) {
@@ -79,7 +80,7 @@ struct DeviceRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.name).foregroundStyle(Neutral.text(scheme).color)
                 // Two lines at most: when it was seen and whether it is on, and what it lends.
-                Text([Self.seen(device), Self.lends(device) ?? ""].filter { !$0.isEmpty }.joined(separator: "\n"))
+                Text([Self.seen(device, now: countsDaysFrom ?? Date()), Self.lends(device) ?? ""].filter { !$0.isEmpty }.joined(separator: "\n"))
                     .font(.subheadline).foregroundStyle(Neutral.quiet(scheme).color)
             }
             .fixedSize(horizontal: false, vertical: true)

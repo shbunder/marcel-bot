@@ -12,8 +12,11 @@ import XCTest
 final class WindowSnapshotTests: XCTestCase {
     static let size = CGSize(width: 1180, height: 720)
     static let app = ThisApp(name: "Marcel Sample", version: "1.0 (a1b2c3d)", server: URL(string: "http://127.0.0.1:1"))
-    /// A day that is past: on the day itself the window would say "Today", and the pictures would differ.
+    /// The day of the made-up conversation: Thursday 15 January 2026.
     static let asked = Date(timeIntervalSince1970: 1_768_478_400)
+    /// The day the pictures are drawn on, whatever day the test runs: two days later in the same year, so that the
+    /// day line is the date without "Today" and without a year. With the real day the pictures changed at New Year.
+    static let drawnOn = asked.addingTimeInterval(2 * 24 * 3600)
 
     private func model(list: Bool = true, talk: Bool = true) -> WindowModel {
         let window = WindowModel(marcel: .marcel(name: "Marcel"), memory: Remembered())
@@ -38,10 +41,11 @@ final class WindowSnapshotTests: XCTestCase {
     }
 
     private func window(_ model: WindowModel, _ phone: PhoneModel, newDevice: NewDeviceModel? = nil,
-                        lending: LentFoldersModel? = nil) -> MarcelWindow {
+                        lending: LentFoldersModel? = nil, drawnOn: Date = WindowSnapshotTests.drawnOn) -> some View {
         MarcelWindow(model: model, phone: phone,
                      lending: lending ?? LentFoldersModel(store: MadeUpFolders(), pretending: .on), app: Self.app,
                      signIn: NeverAnswers(), newDevice: newDevice)
+            .environment(\.countsDaysFrom, drawnOn)
     }
 
     func testNotSignedIn() {
@@ -64,6 +68,17 @@ final class WindowSnapshotTests: XCTestCase {
         let phone = await signedIn()
         XCTAssertEqual(phone.member?.chat.messages.count, 2)
         Snapshot.assert(window(model(), phone), named: "Conversation", size: Self.size)
+    }
+
+    /// The day above the messages follows the moment a picture gives, never the clock of the day the test runs. So
+    /// the same conversation is drawn twice more: on its own day it says "Today", and a year on it names the year.
+    /// Drawn by the clock, these two would fail on every day but one, and the others failed at New Year.
+    func testTheDayLineFollowsTheMomentOfThePictureNotTheClock() async {
+        let phone = await signedIn()
+        Snapshot.assert(window(model(), phone, drawnOn: Self.asked.addingTimeInterval(3600)),
+                        named: "ConversationOnItsOwnDay", size: Self.size, variants: [.light])
+        Snapshot.assert(window(model(), phone, drawnOn: Self.asked.addingTimeInterval(366 * 24 * 3600)),
+                        named: "ConversationAYearOn", size: Self.size, variants: [.light])
     }
 
     func testTheDevices() async throws {
