@@ -2,7 +2,7 @@
 
 One server, an iPhone app and a Mac app. Read `docs/principles.md`, `docs/plan.md` and `docs/contract.md` before you build.
 
-## The three principles
+## The four principles
 
 They are the core of the product and come before a feature. `docs/principles.md` says what each asks of a change.
 
@@ -11,9 +11,8 @@ They are the core of the product and come before a feature. `docs/principles.md`
    default can be changed.
 3. **Layered.** Simple in sight, everything within reach: talk first, then a few pages, then the field on top (⌘K) and
    the settings as a file. "Too busy" puts a choice one layer down; it never refuses it.
-
-Firm, whatever the settings say: a person's yes before something is sent, paid or shared, privacy between members, and
-honesty about what was done.
+4. **Trusted.** Firm, whatever the settings say: a person's yes before something is sent, paid or shared, privacy
+   between members, honesty about what was done, and a family that owns its data. It comes before the other three.
 
 ## Where things go
 
@@ -38,7 +37,7 @@ Nothing else at the top level.
 ## Working
 
 - Work in a branch, `server/...` or `apps/...`, and open a pull request. The coordinator merges it.
-- A pull request that changes what people see answers the five questions of `docs/principles.md` in a few lines.
+- A pull request that changes what people see answers the six questions of `docs/principles.md` in a few lines.
 - Test first. `make check` passes before you ask for a merge. Never lower a limit of a check.
 - **Install the test edition only** (`EDITION=test`). The real one is installed by the owner.
 - An older Marcel may run on the same computer: ports 7420 and 7421, folders `~/.marcel` and `~/.marcel-test`,

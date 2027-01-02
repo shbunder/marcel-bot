@@ -20,6 +20,9 @@ your question about the file is answered by itself once the Mac is back.
 
 Not in the first version: changing files on a Mac, tasks, flows, workers, GitHub, routines, the family's costs page, the web.
 
+Next after it, in this order: connections and side chats in the Mac app, then a page that shows what Marcel remembers,
+where you can take something away.
+
 ## Installing
 
 `make install-server`, `make install-mac-app` and `make install-iphone-app` are separate steps, on the same computer or not.

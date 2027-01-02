@@ -1,7 +1,7 @@
-# The three principles
+# The four principles
 
-Marcel is **calm**, **unopinionated** and **layered**. Every screen, setting and sentence is held against these three.
-They come before a feature: one that breaks them is made differently, or not at all.
+Marcel is **calm**, **unopinionated**, **layered** and **trusted**. Every screen, setting and sentence is held against
+these four. They come before a feature: one that breaks them is made differently, or not at all.
 
 ## 1. Calm
 
@@ -28,10 +28,9 @@ Marcel does not tell you how to work. It gives you good parts, and you put them 
 - **A choice we made is a default, and a default can be changed.** Someone who never changes one still gets a good
   Marcel: "it depends on you" is no reason to ask a question that a good default answers.
 - **Marcel does not push a method.** No streaks, no tips nobody asked for, no "you should". It proposes when you ask.
-- **Your words and your things stay yours.** Your names for things are used. What you made can be read and taken along.
+- **Your words stay yours.** Your names for things are used.
 
-Three things are firm and are not opinions about how you work: **your yes** before something is sent, paid or shared;
-**privacy** between the members of a family; and **honesty** about what Marcel did and did not do.
+What stands under "Trusted" is firm, and is no opinion about how you work.
 
 ## 3. Layered
 
@@ -52,9 +51,20 @@ look for it, and never need it to use the one above.
   send something.** Those are always on a page, with a line that says so.
 - **Each step up is small.** From the list to the file you see the same settings in the same words.
 
+## 4. Trusted
+
+What Marcel may do and see is yours to decide, and it says what it did. No setting takes these away.
+
+- **Your yes** before something is sent, paid or shared. The question shows the whole thing, word for word. It comes
+  only when it matters: a question asked too often is no longer read.
+- **Privacy** between the members of a family. What is yours is not shown to another member unless you share it.
+- **Honesty** about what Marcel did and did not do, also when it failed, stopped or does not know.
+- **Your family owns it.** Conversations, memory and settings are kept on the computer you chose, and can be read and
+  taken along. A device lends only what you choose, and you can take it back.
+
 ## When they pull against each other
 
-1. The three firm things above come first.
+1. Trusted comes first.
 2. Then calm decides **what is in sight**, and freedom decides **what is possible**. "It makes the screen too busy" is a
    reason to put a choice one layer down, never a reason to refuse it. "Somebody may want it" is a reason to make it
    possible, never a reason to put it in sight.
@@ -67,6 +77,7 @@ look for it, and never need it to use the one above.
 3. Did we decide something here that belongs to the person? Then where can they change it?
 4. In which layer does it belong, and how does somebody find it from the layer above?
 5. Does it ask for attention? What did it do to earn that?
+6. Can it send, pay or share something, or show it to somebody else? Then where is the person's yes?
 
 ## Where they come from
 
