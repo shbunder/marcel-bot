@@ -599,14 +599,16 @@ def introduced(marcel: AppDriver, language: dict[str, str]) -> str:
 def test_the_introduction_is_in_the_language_of_the_phone_that_finished_create_your_marcel(marcel: AppDriver) -> None:
     assert introduced(marcel, DUTCH) == (
         'Hoi, ik ben Marcel, je eigen assistent. Ik onthoud wat je me vertelt, en ik vraag het voor ik iets voor je '
-        'verander.'
+        'verander.\n'
+        'Tik op je iPhone bovenaan op mijn afbeelding om te veranderen hoe ik eruitzie en praat.'
     )
 
 
 def test_the_introduction_in_english_is_as_it_was(marcel: AppDriver) -> None:
     assert introduced(marcel, ENGLISH) == introduction.words('Marcel', None)
     assert introduction.words('Marcel', None) == (
-        "Hi, I'm Marcel, your own assistant. I remember what you tell me, and I ask before I change anything for you."
+        "Hi, I'm Marcel, your own assistant. I remember what you tell me, and I ask before I change anything for you.\n"
+        'On your iPhone, tap my picture at the top to change how I look and talk.'
     )
 
 
@@ -628,10 +630,12 @@ def test_the_introduction_names_a_connection_that_is_on_in_dutch() -> None:
 
     assert said == (
         'Hoi, ik ben Mar{cel}, je eigen assistent. Ik onthoud wat je me vertelt, en ik vraag het voor ik iets voor je '
-        'verander.\nAg{enda} is al verbonden, dus je kunt me er meteen iets over vragen.'
+        'verander.\nAg{enda} is al verbonden, dus je kunt me er meteen iets over vragen.\n'
+        'Tik op je iPhone bovenaan op mijn afbeelding om te veranderen hoe ik eruitzie en praat.'
     )
     assert introduction.words('Marcel', 'Agenda').endswith(
-        '\nAgenda is connected already, so you can ask me about it right away.'
+        '\nAgenda is connected already, so you can ask me about it right away.\n'
+        'On your iPhone, tap my picture at the top to change how I look and talk.'
     )
 
 
