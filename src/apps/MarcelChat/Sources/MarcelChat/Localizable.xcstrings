@@ -625,16 +625,6 @@
         }
       }
     },
-    "Changed": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gewijzigd"
-          }
-        }
-      }
-    },
     "Check what you filled in and try again.": {
       "localizations": {
         "nl": {
@@ -1520,16 +1510,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog niet gevraagd"
-          }
-        }
-      }
-    },
-    "Not changed": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Niet gewijzigd"
           }
         }
       }

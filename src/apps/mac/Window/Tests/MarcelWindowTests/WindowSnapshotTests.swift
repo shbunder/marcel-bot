@@ -264,7 +264,8 @@ final class WindowSnapshotTests: XCTestCase {
 
     // MARK: Settings
 
-    /// The member's own settings: what was changed first, each with the server's one line above it.
+    /// The member's own settings: one line each, what was changed first. A second picture has one of them open, one
+    /// that a wrong value can cost money with: the server's line, the choices, and what a wrong value can do.
     func testSettings() async throws {
         let phone = await signedIn()
         let member = try XCTUnwrap(phone.member)
@@ -275,6 +276,15 @@ final class WindowSnapshotTests: XCTestCase {
             window.signedIn = true
             window.open(.settings)
         })
+        Snapshot.assert(self.window(window, phone), named: "SettingsOneOpen", size: Self.size, before: {
+            window.signedIn = true
+            window.open(.settings)
+            // A page that goes away closes what was open on it: opened again for each picture.
+            if !member.settings.showsOpen("marcel.model", in: SettingsModel.mine) {
+                member.settings.tapped("marcel.model", in: SettingsModel.mine)
+            }
+        })
+        member.settings.leftThePage()
     }
 
     /// What can stand under a setting: a mistake in the server's words, the value somebody else saved meanwhile
@@ -282,19 +292,25 @@ final class WindowSnapshotTests: XCTestCase {
     /// and a value this version cannot show.
     func testWhatCanStandUnderASetting() async throws {
         let demo = DemoSettings(files: [SettingsFile(name: "family", version: 3, text: "", settings: [
-            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; empty is no limit",
+            Setting(key: "people.ben.dollars_a_day", name: "Dollars a day",
+                    says: "How many dollars Ben may spend in a day; empty is no limit",
                     value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]),
-            Setting(key: "accounts.home.normal", says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
+            Setting(key: "accounts.home.normal", name: "Model for normal work",
+                    says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
                     value: .text("claude-sonnet-5-6"), normal: .text("claude-sonnet-5-6"), changed: false, kind: .text,
                     risks: ["money"]),
-            Setting(key: "people.ben.web", says: "Marcel may search the web and read pages for Ben",
+            Setting(key: "people.ben.web", name: "May use the web",
+                    says: "Marcel may search the web and read pages for Ben",
                     value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, risks: ["share"]),
-            Setting(key: "accounts.home.has_key", says: "Whether the server has the key of \"home\"", value: .yesNo(true),
+            Setting(key: "accounts.home.has_key", name: "Key on the server",
+                    says: "Whether the server has the key of \"home\"", value: .yesNo(true),
                     normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
-            Setting(key: "people.ben.model", says: "Which AI Ben's Marcel uses: auto, quick, normal, deep, or an exact model",
+            Setting(key: "people.ben.model", name: "Which AI Marcel uses",
+                    says: "Which AI Ben's Marcel uses: auto, quick, normal, deep, or an exact model",
                     value: .text("anthropic:claude-opus-5-6"), normal: .text("auto"), changed: true, kind: .choice,
                     choices: ["auto", "quick", "normal"]),
-            Setting(key: "people.ben.pays", says: "Who pays for Ben", value: .unreadable, normal: .none, changed: false,
+            Setting(key: "people.ben.pays", name: "Who pays",
+                    says: "Who pays for Ben", value: .unreadable, normal: .none, changed: false,
                     kind: .text, risks: ["later"]),
         ])])
         let settings = SettingsModel(client: demo)

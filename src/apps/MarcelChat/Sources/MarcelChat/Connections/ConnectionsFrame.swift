@@ -232,11 +232,14 @@ public struct WideButton: View {
     @Environment(\.memberLook) private var look
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.ground) private var standsOn
 
     /// Large words take more lines: room around them, and corners that do not cut into them.
     private var isLarge: Bool { textSize.isAccessibilitySize }
+    /// Its own grey when it is not the main button: the other one than what it stands on.
+    private var plain: PixelColor { standsOn.field(scheme) }
     @ViewBuilder private var ground: some View {
-        let full = isMain ? look.button : ConnectionColors.surface(scheme)
+        let full = isMain ? look.button : plain
         let color = (isEnabled ? full : Self.offGround(full, scheme)).color
         if isLarge {
             RoundedRectangle(cornerRadius: 26, style: .continuous).fill(color)
@@ -273,7 +276,7 @@ public struct WideButton: View {
     }
 
     private var foreground: Color {
-        if !isEnabled { return Self.offWords(on: isMain ? look.button : ConnectionColors.surface(scheme), scheme).color }
+        if !isEnabled { return Self.offWords(on: isMain ? look.button : plain, scheme).color }
         return (isMain ? look.buttonText : Neutral.text(scheme)).color
     }
 

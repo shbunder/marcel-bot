@@ -21,6 +21,7 @@ struct SettingsPage: View {
             // For the owner and parents the server names the family's file too.
             if settings.files.contains(SettingsModel.family) { await settings.open(SettingsModel.family) }
         }
+        .onDisappear { settings.leftThePage() }
     }
 }
 
@@ -212,6 +213,7 @@ struct FoundPage: View {
             .frame(maxWidth: 520, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onDisappear { settings.leftThePage() }
         // The field looks in every file the member has.
         .task {
             await settings.reload()

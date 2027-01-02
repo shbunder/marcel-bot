@@ -28,6 +28,11 @@ final class SettingsSnapshotTests: XCTestCase {
         Project(id: "prj_taxes", name: "Taxes 2026", sidekick: Sidekick(name: "Abacus", avatar: "owl", tone: "plain", model: "auto")),
     ]
 
+    /// Opens a setting as a tap on its line does, unless it is open.
+    private func open(_ key: String, in file: String, of model: SettingsModel) {
+        if !model.showsOpen(key, in: file) { model.tapped(key, in: file) }
+    }
+
     private func demo() async -> SettingsModel {
         let model = SettingsModel(client: DemoSettings())
         await model.reload()
@@ -35,12 +40,26 @@ final class SettingsSnapshotTests: XCTestCase {
         return model
     }
 
-    /// The member's own settings, quiet: the field that finds a setting, what was changed, what a wrong value can do
-    /// harm with, and "And 4 more" for the rest; then a row for each project's settings.
+    /// The member's own settings, quiet: the field that finds a setting, then one line for each setting that was
+    /// changed or that a wrong value can do harm with, and "And 4 more" for the rest; then a row for each project's
+    /// settings. A second picture has one of them open.
     func testTheList() async {
         let model = await demo()
         Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, back: {}) },
                         named: "SettingsList", variants: [.light, .dark, .largestText], padding: 0)
+        // A page that goes away closes what was open on it, so it is opened again for each picture.
+        for variant in [Snapshot.Variant.light, .dark, .largestText] {
+            open("marcel.tone", in: SettingsModel.mine, of: model)
+            Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, back: {}) },
+                            named: "SettingsListOneOpen", variants: [variant], padding: 0)
+        }
+        // One that a wrong value can cost money with: the line that says so stands under its choices.
+        for variant in [Snapshot.Variant.light, .dark] {
+            open("marcel.model", in: SettingsModel.mine, of: model)
+            Snapshot.assert(Screen { SettingsListContent(model: model, projects: projects, back: {}) },
+                            named: "SettingsListOpenWithARisk", variants: [variant], padding: 0)
+        }
+        model.leftThePage()
         XCTAssertEqual(model.onThePage(SettingsModel.mine).map(\.key), ["marcel.tone", "marcel.model"])
         XCTAssertEqual(model.foundBySearchOnly(SettingsModel.mine).count, 4)
     }
@@ -71,19 +90,19 @@ final class SettingsSnapshotTests: XCTestCase {
     /// model that is none of the choices, and a value this version cannot show.
     func testWhatCanStandUnderASetting() async {
         let client = DemoSettings(files: [SettingsFile(name: "family", version: 3, text: "", settings: [
-            Setting(key: "people.ben.dollars_a_day", says: "How many dollars Ben may spend in a day; empty is no limit",
-                    value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]),
-            Setting(key: "accounts.home.normal", says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
+            Setting(key: "people.ben.dollars_a_day", name: "Dollars a day",
+                    says: "How many dollars Ben may spend in a day; empty is no limit", value: .number(2), normal: .none, changed: true, kind: .number, risks: ["money"]),
+            Setting(key: "accounts.home.normal", name: "Model for normal work", says: "The model of \"home\" for normal work: Marcel, the sidekicks and jobs",
                     value: .text("claude-sonnet-5-6"), normal: .text("claude-sonnet-5-6"), changed: false, kind: .text,
                     risks: ["money"]),
-            Setting(key: "people.ben.web", says: "Marcel may search the web and read pages for Ben",
+            Setting(key: "people.ben.web", name: "May use the web", says: "Marcel may search the web and read pages for Ben",
                     value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, risks: ["share"]),
-            Setting(key: "accounts.home.has_key", says: "Whether the server has the key of \"home\"", value: .yesNo(true),
-                    normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
-            Setting(key: "people.ben.model", says: "Which AI Ben's Marcel uses: auto, quick, normal, deep, or an exact model",
+            Setting(key: "accounts.home.has_key", name: "Key on the server", says: "Whether the server has the key of \"home\"",
+                    value: .yesNo(true), normal: .yesNo(true), changed: false, kind: .yesNo, fixed: true),
+            Setting(key: "people.ben.model", name: "Which AI Marcel uses", says: "Which AI Ben's Marcel uses: auto, quick, normal, deep, or an exact model",
                     value: .text("anthropic:claude-opus-5-6"), normal: .text("auto"), changed: true, kind: .choice,
                     choices: ["auto", "quick", "normal"]),
-            Setting(key: "people.ben.pays", says: "Who pays for Ben", value: .unreadable, normal: .none, changed: false,
+            Setting(key: "people.ben.pays", name: "Who pays", says: "Who pays for Ben", value: .unreadable, normal: .none, changed: false,
                     kind: .text, risks: ["later"]),
         ])])
         let model = SettingsModel(client: client)
@@ -104,8 +123,101 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(model.kept("people.ben.dollars_a_day", in: "family"), SettingsModel.Kept(
             mine: .number(10), becomes: .number(10), from: .number(2), theirs: .number(5),
             reason: "Somebody saved these settings in between. Read them again."))
+        // The three that need the member are open by themselves; the others are a line each.
+        XCTAssertEqual(model.shown("family").filter { model.showsOpen($0.key, in: "family") }.map(\.key),
+                       ["people.ben.dollars_a_day", "accounts.home.normal", "people.ben.web"])
         Snapshot.assert(Screen { SettingsFileContent(name: "family", model: model, showsAll: true) },
                         named: "SettingsUnderASetting", variants: [.light, .dark], padding: 0)
+        // Opened by a tap: a model that is none of the choices stands first among them, as it is.
+        model.tapped("people.ben.model", in: "family")
+        Snapshot.assert(Screen { SettingsFileContent(name: "family", model: model, showsAll: true) },
+                        named: "SettingsUnderASettingExactModel", variants: [.light], padding: 0)
+    }
+
+    // MARK: One line each
+
+    /// A setting is one line: its short name, and its value. Its choices, its sentence, what a wrong value can do and
+    /// the way back to normal are not on the page until a tap opens it, where it stands. Another tap opens another,
+    /// and the first closes. A choice is saved at the tap, and the setting stays open.
+    func testASettingIsOneLineAndATapOpensItWhereItStands() async throws {
+        let model = await demo()
+        let says = "How your assistant talks to you: plain, warm or playful"
+        var found = VoiceOverTree.elements(of: Screen { SettingsListContent(model: model, projects: projects, back: {}) })
+        func labels() -> [String] { found.map(\.label) }
+
+        let tone = try XCTUnwrap(found.first { $0.label == "Tone" }, "\(found)")
+        let which = try XCTUnwrap(found.first { $0.label == "Which AI Marcel uses" }, "\(found)")
+        XCTAssertTrue(tone.isButton)
+        XCTAssertEqual(tone.value, "Warm")
+        XCTAssertEqual(which.value, "Auto")
+        XCTAssertEqual(tone.object.accessibilityFrame.height, PixelMetrics.minTapTarget + 8, accuracy: 0.5, "one line")
+        XCTAssertEqual(which.object.accessibilityFrame.height, PixelMetrics.minTapTarget + 8, accuracy: 0.5, "one line")
+        // Closed: nothing else of a setting is on the page.
+        XCTAssertFalse(labels().contains { $0.hasPrefix("Back to normal") }, "\(found)")
+        XCTAssertFalse(labels().contains("A wrong value here can cost money."), "\(found)")
+        XCTAssertFalse(labels().contains { $0.hasPrefix(says) }, "\(found)")
+
+        // A tap opens the tone where it stands.
+        XCTAssertTrue(tone.activate())
+        try await Task.sleep(for: .milliseconds(200))
+        found = VoiceOverTree.onScreen()
+        XCTAssertTrue(labels().contains(says), "the server's sentence, above the choices: \(found)")
+        XCTAssertEqual(found.filter { $0.label.hasPrefix(says + ": ") }.map(\.label),
+                       [says + ": Plain", says + ": Warm", says + ": Playful"])
+        XCTAssertEqual(found.filter { $0.label.hasPrefix(says + ": ") && $0.isSelected }.map(\.label), [says + ": Warm"])
+        XCTAssertTrue(labels().contains("Back to normal: “Plain”"))
+        XCTAssertFalse(labels().contains("A wrong value here can cost money."), "of the other one, which is closed")
+
+        // A tap on another opens that one, and the first closes.
+        XCTAssertTrue(try XCTUnwrap(found.first { $0.label == "Which AI Marcel uses" }).activate())
+        try await Task.sleep(for: .milliseconds(200))
+        found = VoiceOverTree.onScreen()
+        XCTAssertTrue(labels().contains("A wrong value here can cost money."), "\(found)")
+        XCTAssertFalse(labels().contains { $0.hasPrefix("Back to normal") }, "the tone is closed, and this one is normal")
+        XCTAssertFalse(labels().contains { $0.hasPrefix(says) })
+
+        // A choice is saved at the tap. The setting stays open, now with its way back.
+        let quick = "Which AI Marcel uses: auto, quick, normal, deep, or an exact model: Quick"
+        XCTAssertTrue(try XCTUnwrap(found.first { $0.label == quick }, "\(found)").activate())
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(model.shown(SettingsModel.mine).first { $0.key == "marcel.model" }?.value, .text("quick"))
+        found = VoiceOverTree.onScreen()
+        XCTAssertTrue(labels().contains("Back to normal: “Auto”"), "\(found)")
+        XCTAssertEqual(found.first { $0.label == "Which AI Marcel uses" }?.value, "Quick")
+    }
+
+    /// Yes or no is two choices, the chosen one marked as every other choice. In the family's file VoiceOver says
+    /// whose setting a line is, since its short name does not. A long value stays on its one line.
+    func testYesOrNoIsTwoChoicesAndALineInTheFamilysFileSaysWhose() async throws {
+        let model = await parent()
+        let says = "Marcel may search the web and read pages for Ann"
+        var found = VoiceOverTree.elements(of: Screen {
+            SettingsOfAProjectContent(file: SettingsModel.family, model: model, back: {}) {}
+        })
+        let web = try XCTUnwrap(found.first { $0.label == "Ann, May use the web" }, "\(found)")
+        XCTAssertEqual(web.value, "Yes")
+        XCTAssertNotNil(found.first { $0.label == "Ben, May use the web" })
+
+        XCTAssertTrue(web.activate())
+        try await Task.sleep(for: .milliseconds(200))
+        found = VoiceOverTree.onScreen()
+        XCTAssertEqual(found.filter { $0.label.hasPrefix(says + ": ") }.map(\.label), [says + ": Yes", says + ": No"])
+        XCTAssertEqual(found.filter { $0.label.hasPrefix(says + ": ") && $0.isSelected }.map(\.label), [says + ": Yes"])
+        XCTAssertTrue(found.contains { $0.label == "A wrong value here can show something of a member to somebody else." })
+
+        XCTAssertTrue(try XCTUnwrap(found.first { $0.label == says + ": No" }).activate())
+        try await Task.sleep(for: .milliseconds(200))
+        let now = model.groups(SettingsModel.family, all: false).flatMap(\.settings).first { $0.key == "people.ann.web" }
+        XCTAssertEqual(now?.value, .yesNo(false))
+
+        // A project's goal is a sentence: cut on its line, whole in its field when open.
+        await model.open("projects/prj_garden")
+        found = VoiceOverTree.elements(of: Screen {
+            SettingsOfAProjectContent(file: "projects/prj_garden", model: model, projects: projects, showsAll: true, back: {})
+        })
+        let goal = try XCTUnwrap(found.first { $0.label == "What it is for" }, "\(found)")
+        XCTAssertEqual(goal.value, "A new terrace before summer")
+        XCTAssertEqual(goal.object.accessibilityFrame.height, PixelMetrics.minTapTarget + 8, accuracy: 0.5)
     }
 
     // MARK: The family's settings
@@ -149,8 +261,10 @@ final class SettingsSnapshotTests: XCTestCase {
         let model = await parent()
         let names = ["anthropic", "openai", "google", "groq", "mistral", "cohere", "xai", "bedrock"]
         let says = "Which AI company the account \"home\" is with: "
-        func list(_ size: DynamicTypeSize) -> [VoiceOverTree.Element] {
-            VoiceOverTree.elements(of: Screen {
+        // A page that goes away closes what was open on it: the setting is opened for each page that is drawn.
+        func list(_ size: DynamicTypeSize, open key: String = "accounts.home.provider") -> [VoiceOverTree.Element] {
+            open(key, in: SettingsModel.family, of: model)
+            return VoiceOverTree.elements(of: Screen {
                 SettingsOfAProjectContent(file: SettingsModel.family, model: model, showsAll: true, back: {}) {}
             }.environment(\.dynamicTypeSize, size))
         }
@@ -166,12 +280,13 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(companies.filter(\.isSelected).map(\.label), [says + "anthropic"])
         let inTheList = companies.map(\.object.accessibilityFrame)
         XCTAssertEqual(rows(inTheList), [3, 3, 2], "even rows, not eight lines and not three, four and one")
-        XCTAssertTrue(inTheList.allSatisfy { $0.maxX <= 390 - ConnectionMetrics.inset + 0.5 }, "none runs off the page")
+        XCTAssertTrue(inTheList.allSatisfy { $0.maxX <= 390 - ConnectionMetrics.inset - 16 + 0.5 }, "none runs off its card")
+        XCTAssertGreaterThanOrEqual(inTheList[1].height, PixelMetrics.minTapTarget)
 
         // As large as another choice of the list: "work", which is not chosen, as "openai" is not.
-        let work = try XCTUnwrap(all.first { $0.label == "Which AI account Ann uses: work" }).object.accessibilityFrame
+        let work = try XCTUnwrap(list(.large, open: "people.ann.account")
+            .first { $0.label == "Which AI account Ann uses: work" }).object.accessibilityFrame
         XCTAssertEqual(inTheList[1].height, work.height, accuracy: 0.5)
-        XCTAssertGreaterThanOrEqual(work.height, PixelMetrics.minTapTarget)
 
         // The page of a new account: the same rows, and each company as large as in the list.
         let form = VoiceOverTree.elements(of: Screen { NewAccountContent(model: model, back: {}, done: {}) })
@@ -186,7 +301,7 @@ final class SettingsSnapshotTests: XCTestCase {
         // At the largest text not even two fit beside each other: each has a line of its own, over the whole width.
         let largest = list(.accessibility5).filter { $0.label.hasPrefix(says) }.map(\.object.accessibilityFrame)
         XCTAssertEqual(rows(largest), Array(repeating: 1, count: 8))
-        XCTAssertTrue(largest.allSatisfy { abs($0.width - (390 - 2 * ConnectionMetrics.inset)) < 1 }, "\(largest.map(\.width))")
+        XCTAssertTrue(largest.allSatisfy { abs($0.width - (390 - 2 * ConnectionMetrics.inset - 32)) < 1 }, "\(largest.map(\.width))")
 
         // A tap chooses, as before.
         XCTAssertTrue(list(.large).filter { $0.label.hasPrefix(says) }[1].activate())
@@ -196,10 +311,11 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(now, .text("openai"))
     }
 
-    /// "Back to normal" is grey words under the setting, not a pill. It is still a button, to VoiceOver and to a
-    /// finger, and it still puts the normal value back.
+    /// "Back to normal" is grey words inside a setting that is open, not a pill. It is still a button, to VoiceOver
+    /// and to a finger, and it still puts the normal value back.
     func testBackToNormalIsQuietWordsAndStillAButton() async throws {
         let model = await demo()
+        open("marcel.tone", in: SettingsModel.mine, of: model)
         let found = VoiceOverTree.elements(of: Screen { SettingsListContent(model: model, projects: projects, back: {}) })
         let back = try XCTUnwrap(found.first { $0.label == "Back to normal: “Plain”" }, "\(found)")
         XCTAssertTrue(back.isButton)

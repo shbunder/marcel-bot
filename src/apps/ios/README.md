@@ -409,7 +409,11 @@ The screens are in `../MarcelChat` (`Projects/`); what they do is in `../MarcelC
 and under them a row for each project, which opens that project's settings: its name, what it is for, and its
 sidekick's name, tone and AI.
 
-Each setting has the server's own line above it, as in the file it comes from, and is changed right there:
+Each setting is one line of a list: its short name on the left ("Tone", "Light or dark"), which the server gives,
+and its value on the right, grey when it is the normal one and dark when it was changed. A long value is cut on
+its line; at the largest text it stands under the name instead. A tap opens the setting where it stands, and the
+one that was open closes; leaving the page closes it too. Open, it shows the server's own line, as in the file it
+comes from, and under it:
 
 - **A choice** (the look, the language, the tone, which AI): the choices side by side, the chosen one dark. The
   choices the app knows have its own words ("Same as this device", "Nederlands", "Playful", "Quick"); a value it
@@ -420,21 +424,27 @@ Each setting has the server's own line above it, as in the file it comes from, a
 - **Words, a number or times**: a field. "Save" appears once it differs from what is saved; Return saves too. A
   number is digits with at most one comma or point and two digits behind it; anything else is sent as typed, and
   the server says what is wrong. An empty number is "No limit", and says so before it is saved.
-- **Yes or no**: a switch. **Some of a list**: the choices, each on or off.
-- **One that only shows how things are** has no control. One whose value this version of the app cannot read says
-  so, and stays in the list.
+- **Yes or no**: two choices, "Yes" and "No", the chosen one dark. **Some of a list**: the choices, each on or
+  off.
+- **One that only shows how things are** has its line and no control. One whose value this version of the app
+  cannot read says so, and stays in the list.
 
-**A page is quiet.** It shows what was changed, under "Changed", each with "Back to normal" in grey words; and what a wrong
-value can do harm with (cost money, show something to somebody else, send something), which is always on a page.
-The rest is there when you look for it: "And 4 more" under the list, or the field that finds a setting. Under a
-setting stands what needs saying about it: a mistake, in the server's words, and what a wrong value can do.
+Under those stands what a wrong value can do (cost money, show something to somebody else, send something), and,
+for a setting that was changed, "Back to normal" in grey words.
 
-**Find a setting.** The field on top of "Settings" finds a setting by the words of its line, its name in the file,
-its value or its choices, in the file's words and in the words on the buttons ("nl" and "Nederlands"), in your own
-file and in every project's. What it finds stands in place of the list, each under the
-name of its file, to change right there.
+**A page is quiet.** It shows a line for what was changed, first, and for what a wrong value can do harm with,
+which is always on a page. The rest is there when you look for it: "And 4 more" under the list, or the field that
+finds a setting. What needs you is open without a tap, and a tap does not close it: a mistake, in the server's
+words; a value that was not saved; one somebody else saved meanwhile; words in a field that are not saved yet; and
+a setting that only shows how things are and is not as it should be, such as an account whose key is not on the
+server.
 
-**Not saved.** A switch or a choice whose save did not arrive goes back to what the server has, and says beside it
+**Find a setting.** The field on top of "Settings" finds a setting by its short name, the words of its line, its
+key in the file, its value or its choices, in the file's words and in the words on the buttons ("nl" and
+"Nederlands"), in your own file and in every project's. What it finds stands in place of the list, a line each
+under the name of its file, to open and change right there.
+
+**Not saved.** A choice whose save did not arrive goes back to what the server has, and says beside it
 what was not saved and why, with "Try again". A field keeps your words, with the reason beside it.
 
 **Saved by somebody else meanwhile.** Only when somebody else changed this very setting. What you gave stays, what
@@ -450,9 +460,9 @@ A name, a tone and an AI have one value, whichever door changed them: Marcel's t
 Marcel" shows under Behaviour, and the other way round.
 
 **The family's settings** are a row under your own, for the owner and parents only (the server names the file `family` for nobody else).
-The page shows first what most parents change, for each member: how many dollars they may spend in a day ("No
-limit" when empty) and whether Marcel may search the web for them, each with what a wrong value can do; and
-whatever was changed. "And 9 more" shows the rest on the same page, in the server's own order:
+The page shows first what most parents change, under each member's name: how many dollars they may spend in a
+day ("No limit" when empty) and whether Marcel may search the web for them; and whatever was changed. A line's
+name says what, not whose ("Dollars a day"): VoiceOver says the member or the account with it. "And 9 more" shows the rest on the same page, in the server's own order:
 
 - **An account**, under its name: which AI company it is with, the model behind each of its three levels, whether
   it costs nothing, and whether the server has its key, which is only shown.
@@ -733,14 +743,14 @@ server on the same machine.
 
 ## Tests
 
-`make -C src/apps/ios test` runs 1,435 tests in six packages:
+`make -C src/apps/ios test` runs 1,443 tests in six packages:
 
 | Package | Tests | What they cover |
 |---|---|---|
 | PixelKit | 53 | Every component's look, contrast, fonts, Markdown, accessibility, the member's colours |
 | AvatarKit | 49 | The fifteen ready-made animals as pictures (light and dark, standing and hopping), the rules every avatar keeps, reading a recipe (broken ones give the stand-in), an avatar of a member's own (its name, every fault at once with where, the drawing as a PNG), an avatar in words, the live avatar on a screen, animation timing and states |
-| MarcelCore | 546 | The pairing link, pairing against a pretend backend, where the token goes, reading recorded event streams, the conversation so far and its older pages (`before`), the phone's own copy of it (filling, what changed, a restore, another pairing, a damaged file, the file protection), reconnecting, unsent messages, the assistant's name and avatar and changing them, reading the connections answer (the kit's example service, unknown states and kinds, missing parts, a connection's lists as the kit answers them) and the connection requests, adding, renaming and removing a list's entries included, the live stream of changes (numbers read, a refused token, out of reach); the files of settings as the contract's examples have them (the member's own, a project's, the family's), a change and a whole file sent, mistakes with their line and setting, and the server's own sentence for what else went wrong; a drawing of an avatar asked for, made again and fetched, as the contract's example has it |
-| MarcelChat | 739 | Opening on the phone's copy, what another phone said showing by itself (and the reader staying in place), the live stream closed in the background and opened again after a drop, out of reach in plain words, iOS's question about notifications only after the first answer and never in the way, sending, where the conversation stands as it grows (follows new words at the bottom, stays put further up), scrolling long and many answers, plain or with headings, lists and tables, without freezing (a screen that stands still for 20 s ends the run), scrolling up to the very first message page by page, the reader staying in place, a failed page tried again, coming back from the background, the reply growing, tool steps, one reply at a time, reconnecting, reloading, loading again by itself after a load that failed, a failed message kept and tried again, signed out, day lines, the failure line, the assistant's name; the connection list's groups and rows, each connection's screen, the form, signing in through the real screens, refusals, out of reach, switching off, no sign-in value left behind, and the look of the list and the form; a connection's lists (KIT-12c): the entries with their links, adding, a refused link, renaming, removing, and their look; the rows of "Your Marcel" and "This phone", the Face ID switch, look and name saved together, the fade under the avatar and the avatar's word on plain ground over a full line of text, and the look of "Your Marcel", Look and name, Behaviour and This phone, the day line and the status word, every row of "Your Marcel" and a connection's page at every text size; the member's own long message whole, inside the margins and its end in view at every text size on the smallest iPhone, also when the size changes while the conversation is open; "Create your Marcel" and "Your Marcel": shuffling, keeping, saving each step, out of reach, a slow connection, and their look; pairing, disconnecting, and a change reaching every screen (`PhoneModel`); what VoiceOver reads for the tones and the avatar, and a VoiceOver double tap on them; a reply as VoiceOver reads it (each table row once, a heading only the heading, each link an action of its own sentence); Copy and Share on a message and an answer: the text they take, their VoiceOver actions, none while an answer is arriving; the settings: what was changed first, one change at a time, a mistake beside its setting, what somebody else saved meanwhile kept beside what the member gave, the look, and the list as pictures in light, dark and the largest text; a drawing of an avatar: one at a time, sent back with its faults until it passes, the server's sentence as it comes, going on after the app was closed, and nothing coming back of what was forgotten while it was made |
+| MarcelCore | 547 | The pairing link, pairing against a pretend backend, where the token goes, reading recorded event streams, the conversation so far and its older pages (`before`), the phone's own copy of it (filling, what changed, a restore, another pairing, a damaged file, the file protection), reconnecting, unsent messages, the assistant's name and avatar and changing them, reading the connections answer (the kit's example service, unknown states and kinds, missing parts, a connection's lists as the kit answers them) and the connection requests, adding, renaming and removing a list's entries included, the live stream of changes (numbers read, a refused token, out of reach); the files of settings as the contract's examples have them (the member's own, a project's, the family's), a change and a whole file sent, mistakes with their line and setting, and the server's own sentence for what else went wrong; a drawing of an avatar asked for, made again and fetched, as the contract's example has it |
+| MarcelChat | 746 | Opening on the phone's copy, what another phone said showing by itself (and the reader staying in place), the live stream closed in the background and opened again after a drop, out of reach in plain words, iOS's question about notifications only after the first answer and never in the way, sending, where the conversation stands as it grows (follows new words at the bottom, stays put further up), scrolling long and many answers, plain or with headings, lists and tables, without freezing (a screen that stands still for 20 s ends the run), scrolling up to the very first message page by page, the reader staying in place, a failed page tried again, coming back from the background, the reply growing, tool steps, one reply at a time, reconnecting, reloading, loading again by itself after a load that failed, a failed message kept and tried again, signed out, day lines, the failure line, the assistant's name; the connection list's groups and rows, each connection's screen, the form, signing in through the real screens, refusals, out of reach, switching off, no sign-in value left behind, and the look of the list and the form; a connection's lists (KIT-12c): the entries with their links, adding, a refused link, renaming, removing, and their look; the rows of "Your Marcel" and "This phone", the Face ID switch, look and name saved together, the fade under the avatar and the avatar's word on plain ground over a full line of text, and the look of "Your Marcel", Look and name, Behaviour and This phone, the day line and the status word, every row of "Your Marcel" and a connection's page at every text size; the member's own long message whole, inside the margins and its end in view at every text size on the smallest iPhone, also when the size changes while the conversation is open; "Create your Marcel" and "Your Marcel": shuffling, keeping, saving each step, out of reach, a slow connection, and their look; pairing, disconnecting, and a change reaching every screen (`PhoneModel`); what VoiceOver reads for the tones and the avatar, and a VoiceOver double tap on them; a reply as VoiceOver reads it (each table row once, a heading only the heading, each link an action of its own sentence); Copy and Share on a message and an answer: the text they take, their VoiceOver actions, none while an answer is arriving; the settings: what was changed first, one change at a time, a mistake beside its setting, what somebody else saved meanwhile kept beside what the member gave, the look, and the list as pictures in light, dark and the largest text; a drawing of an avatar: one at a time, sent back with its faults until it passes, the server's sentence as it comes, going on after the app was closed, and nothing coming back of what was forgotten while it was made |
 | MarcelWelcome | 38 | The lock, the member's avatar on it, the welcome steps (choose, camera, paste at once, type, back, a refused link, copied text that is no link never shown), what VoiceOver reads for the link field, the "No camera here" note at every text size, every button and field of each step reached and tapped at every text size on the smallest iPhone (also with the keyboard up), and the look of each welcome step and the lock screen |
 | MarcelWidget | 10 | The home-screen widget: the assistant's name and avatar, a phone without a card, a rename and a new look, the bubble colour behind it and words that read well on it, a tap that opens the conversation, a long name in its box, and its look light and dark |
 

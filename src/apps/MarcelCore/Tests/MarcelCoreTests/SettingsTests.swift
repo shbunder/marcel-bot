@@ -40,8 +40,12 @@ final class BackendSettingsTests: XCTestCase {
         XCTAssertEqual(mine.settings.map(\.key),
                        ["look", "language", "quiet_hours", "marcel.name", "marcel.tone", "marcel.model"])
         XCTAssertEqual(mine.settings[0], Setting(
-            key: "look", says: "Light, dark, or the same as your device", value: .text("dark"), normal: .text("device"),
-            changed: true, kind: .choice, choices: ["device", "light", "dark"], risks: [], fixed: false))
+            key: "look", name: "Light or dark", says: "Light, dark, or the same as your device", value: .text("dark"),
+            normal: .text("device"), changed: true, kind: .choice, choices: ["device", "light", "dark"], risks: [],
+            fixed: false))
+        XCTAssertEqual(mine.settings.map(\.name),
+                       ["Light or dark", "Language", "No sound between", "Assistant's name", "Tone", "Which AI Marcel uses"],
+                       "what stands on the row of each")
         let hours = mine.settings[2]
         XCTAssertEqual(hours.kind, .time)
         XCTAssertEqual(hours.value, .text("22:00-07:00"))
@@ -146,6 +150,22 @@ final class BackendSettingsTests: XCTestCase {
         XCTAssertFalse(mine.settings[2].changed)
         XCTAssertEqual(mine.settings[2].risks, [])
         XCTAssertTrue(mine.settings[2].canChange)
+    }
+
+    /// Every setting of the contract's examples has a short name for its row: never empty, and at most 30 characters.
+    /// In the family's file no two under one account or member have the same.
+    func testEverySettingOfTheExamplesHasAShortNameForItsRow() throws {
+        for example in ["settings_mine", "settings_project", "settings_family"] {
+            let file = try BackendSettings.read(example, (Data(Contract.text(example).utf8), 200))
+            XCTAssertFalse(file.settings.isEmpty, example)
+            for setting in file.settings {
+                XCTAssertFalse(setting.name.isEmpty, "\(example) \(setting.key)")
+                XCTAssertLessThanOrEqual(setting.name.count, 30, "\(example) \(setting.key)")
+                XCTAssertNotEqual(setting.name, setting.says, "\(example) \(setting.key)")
+            }
+            let rows = file.settings.map { ($0.about ?? "") + "|" + $0.name }
+            XCTAssertEqual(Set(rows).count, rows.count, "\(example): two rows that read the same")
+        }
     }
 
     /// The family's file says whom or what a setting is about: the name of a member or of an account, for a heading.
@@ -301,6 +321,12 @@ final class DemoSettingsTests: XCTestCase {
                        ["look", "language", "quiet_hours", "marcel.name", "marcel.tone", "marcel.model"])
         XCTAssertEqual(mine.settings.first?.says, "Light, dark, or the same as your device")
         XCTAssertEqual(mine.settings.first?.value, .text("device"), "the demo follows the device")
+        // Each with the short name the contract's example gives it.
+        for (example, demo) in [("settings_mine", "mine"), ("settings_project", "projects/prj_garden")] {
+            let contract = try BackendSettings.read(example, (Data(Contract.text(example).utf8), 200))
+            let shown = try await plain.file(demo)
+            XCTAssertEqual(shown.settings.map(\.name), contract.settings.map(\.name), example)
+        }
         XCTAssertEqual(mine.settings.filter(\.changed).map(\.key), ["marcel.tone"])
         let garden = try await plain.file("projects/prj_garden")
         XCTAssertEqual(garden.settings.count, 5)
@@ -319,6 +345,8 @@ final class DemoSettingsTests: XCTestCase {
         XCTAssertEqual(files, ["mine", "family", "projects/prj_garden", "projects/prj_taxes"])
         let family = try await parent.file("family")
         XCTAssertEqual(family.settings.count, 20, "two accounts, the second without its key, and two members")
+        let example = try BackendSettings.read("family", (Data(Contract.text("settings_family").utf8), 200))
+        XCTAssertEqual(family.settings.map(\.name), example.settings.map(\.name))
         // The server says whom each setting is about, and what to do about a key that is not there.
         XCTAssertEqual(Set(family.settings.compactMap(\.about)), ["home", "work", "Ann", "Ben"])
         let noKey = try XCTUnwrap(family.settings.first { $0.key == "accounts.work.has_key" })

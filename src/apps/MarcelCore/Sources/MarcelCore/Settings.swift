@@ -65,6 +65,9 @@ public struct Setting: Equatable, Sendable, Identifiable {
 
     /// Its name in the file, with a dot for what is nested: `marcel.tone`.
     public var key: String
+    /// What it is called in a list, in the member's language: a few words, such as "Tone". The server gives one for
+    /// every setting.
+    public var name: String
     /// One line of explanation, in the member's language.
     public var says: String
     public var value: SettingValue
@@ -92,10 +95,11 @@ public struct Setting: Equatable, Sendable, Identifiable {
         return !fixed && value != .unreadable
     }
 
-    public init(key: String, says: String, value: SettingValue, normal: SettingValue, changed: Bool, kind: Kind,
-                choices: [String]? = nil, risks: [String] = [], fixed: Bool = false, about: String? = nil) {
+    public init(key: String, name: String = "", says: String, value: SettingValue, normal: SettingValue, changed: Bool,
+                kind: Kind, choices: [String]? = nil, risks: [String] = [], fixed: Bool = false, about: String? = nil) {
         self.about = about
         self.key = key
+        self.name = name
         self.says = says
         self.value = value
         self.normal = normal
@@ -241,7 +245,8 @@ public struct BackendSettings: SettingsClient {
         let value = SettingValue(json: read["value"] ?? NSNull())
         // No normal given: its own value, as for a setting that has none. `null` is a normal of its own: no limit.
         let normal = read["normal"].map(SettingValue.init(json:)) ?? value
-        return Setting(key: key, says: read["says"] as? String ?? "", value: value, normal: normal,
+        return Setting(key: key, name: read["name"] as? String ?? "", says: read["says"] as? String ?? "", value: value,
+                       normal: normal,
                        changed: read["changed"] as? Bool ?? (value != normal),
                        kind: Setting.Kind(read["kind"] as? String ?? ""), choices: read["choices"] as? [String],
                        risks: read["risks"] as? [String] ?? [], fixed: read["fixed"] as? Bool ?? false,

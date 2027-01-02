@@ -313,6 +313,36 @@ public final class SettingsModel {
         read[name]?.settings.first { $0.key == key }
     }
 
+    // MARK: One row open
+
+    /// A page shows each setting as one line, and one of them open: its choices or its field, what a wrong value can
+    /// do, and the way back to normal. This is the one the member opened, by its file and its key.
+    public private(set) var opened: Found.ID?
+
+    /// A tap on the line of a setting: it opens, and the one that was open closes. A tap on the open one closes it.
+    public func tapped(_ key: String, in name: String) {
+        let id = name + " " + key
+        opened = opened == id ? nil : id
+    }
+
+    /// The member left the page: the next time it shows lines only, but for what needs them.
+    public func leftThePage() { opened = nil }
+
+    /// Whether a page shows this setting open: the one the member opened, and every one that needs them, which a
+    /// tap does not close.
+    public func showsOpen(_ key: String, in name: String) -> Bool {
+        opened == name + " " + key || needsTheMember(key, in: name)
+    }
+
+    /// What must not wait behind a closed line: a value that was not saved or is wrong, one somebody else saved
+    /// meanwhile, words in a field that were not saved yet, and a setting that only shows how things are and is not
+    /// as it should be, such as an account without its key: its sentence says what to do.
+    private func needsTheMember(_ key: String, in name: String) -> Bool {
+        if kept[name]?[key] != nil || drafts[name]?[key] != nil || mistake(key, in: name) != nil { return true }
+        guard let setting = setting(key, in: name) else { return false }
+        return setting.fixed && setting.changed
+    }
+
     // MARK: The file as text
 
     /// Saves the whole file as the member typed it. True when the server saved it, or when it is the file as it is.
@@ -461,10 +491,10 @@ public final class SettingsModel {
         }
     }
 
-    /// Everything a setting can be found by: its line, its key, its value and its choices, each in the file's own
-    /// words and in the words the app shows for them ("nl" and "Nederlands").
+    /// Everything a setting can be found by: its name, its line, its key, its value and its choices, each in the
+    /// file's own words and in the words the app shows for them ("nl" and "Nederlands").
     static func words(of setting: Setting) -> String {
-        var all = [setting.says, setting.key, SettingWords.typed(setting.value),
+        var all = [setting.name, setting.says, setting.key, SettingWords.typed(setting.value),
                    SettingWords.words(setting.value, key: setting.key, kind: setting.kind)]
         if case .list(let list) = setting.value { all += list }
         for choice in setting.choices ?? [] { all += [choice, SettingWords.choice(choice, key: setting.key)] }
@@ -758,6 +788,7 @@ public final class SettingsModel {
     }
 
     private func forget(_ name: String) {
+        if opened?.hasPrefix(name + " ") == true { opened = nil }
         textDrafts[name] = nil
         keptTexts[name] = nil
         wrongTexts[name] = nil

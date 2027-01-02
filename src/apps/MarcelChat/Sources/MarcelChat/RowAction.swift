@@ -8,6 +8,12 @@ public struct RowAction: View {
     public enum Ground: Sendable {
         case card
         case page
+
+        /// The grey of a choice, a field or a small button that stands on this ground: the other grey, so that it
+        /// shows.
+        func field(_ scheme: ColorScheme) -> PixelColor {
+            self == .card ? Neutral.background(scheme) : ConnectionColors.surface(scheme)
+        }
     }
 
     var title: String
@@ -38,12 +44,17 @@ public struct RowAction: View {
                 .foregroundStyle(Neutral.text(scheme).color)
                 .padding(.horizontal, 14)
                 .frame(minHeight: Self.pill)
-                .background((ground == .card ? Neutral.background(scheme) : ConnectionColors.surface(scheme)).color,
-                            in: Capsule())
+                .background(ground.field(scheme).color, in: Capsule())
                 .frame(minHeight: Self.reach)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(says)
     }
+}
+
+extension EnvironmentValues {
+    /// What a choice, a field or a wide button stands on: the page, or a row of a grey card, as inside a setting that
+    /// is open. They take the other grey than their ground.
+    @Entry var ground: RowAction.Ground = .page
 }
