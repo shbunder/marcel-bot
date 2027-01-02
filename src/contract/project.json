@@ -6,6 +6,7 @@
     "name": "Moss",
     "avatar": "frog",
     "tone": "warm",
+    "own_tone": "",
     "model": "auto"
   },
   "folders": [

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "text": "{\n  // What the project is called\n  \"name\": \"Garden\",\n\n  // What the project is for\n  \"goal\": \"A new terrace before summer\",\n\n  \"sidekick\": {\n    // What the sidekick of this project is called\n    \"name\": \"Moss\",\n\n    // How the sidekick talks to you: plain, warm or playful\n    \"tone\": \"warm\",\n\n    // Which AI the sidekick uses: auto, quick, normal, deep, or an exact model\n    \"model\": \"auto\"\n  }\n}\n",
+  "text": "{\n  // What the project is called\n  \"name\": \"Garden\",\n\n  // What the project is for\n  \"goal\": \"A new terrace before summer\",\n\n  \"sidekick\": {\n    // What the sidekick of this project is called\n    \"name\": \"Moss\",\n\n    // How the sidekick talks to you: plain, warm, playful or own\n    \"tone\": \"warm\",\n\n    // How the sidekick talks to you, in your own words; used when the tone is own\n    \"own_tone\": \"\",\n\n    // Which AI the sidekick uses: auto, quick, normal, deep, or an exact model\n    \"model\": \"auto\"\n  }\n}\n",
   "settings": [
     {
       "key": "name",
@@ -44,7 +44,7 @@
     {
       "key": "sidekick.tone",
       "name": "Sidekick's tone",
-      "says": "How the sidekick talks to you: plain, warm or playful",
+      "says": "How the sidekick talks to you: plain, warm, playful or own",
       "value": "warm",
       "normal": "plain",
       "changed": true,
@@ -52,8 +52,22 @@
       "choices": [
         "plain",
         "warm",
-        "playful"
+        "playful",
+        "own"
       ],
+      "risks": [],
+      "fixed": false,
+      "about": null
+    },
+    {
+      "key": "sidekick.own_tone",
+      "name": "In your own words",
+      "says": "How the sidekick talks to you, in your own words; used when the tone is own",
+      "value": "",
+      "normal": "",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
       "risks": [],
       "fixed": false,
       "about": null

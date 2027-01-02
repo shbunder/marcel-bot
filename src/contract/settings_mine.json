@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "text": "{\n  // Light, dark, or the same as your device\n  \"look\": \"dark\",\n\n  // The language Marcel writes in: English (en), Dutch (nl), or the same as your device\n  \"language\": \"device\",\n\n  // No sound between these times, or off\n  \"quiet_hours\": \"22:00-07:00\",\n\n  \"marcel\": {\n    // What your assistant is called\n    \"name\": \"Marcel\",\n\n    // How your assistant talks to you: plain, warm or playful\n    \"tone\": \"warm\",\n\n    // Which AI Marcel uses: auto, quick, normal, deep, or an exact model\n    \"model\": \"auto\"\n  }\n}\n",
+  "text": "{\n  // Light, dark, or the same as your device\n  \"look\": \"dark\",\n\n  // The language Marcel writes in: English (en), Dutch (nl), or the same as your device\n  \"language\": \"device\",\n\n  // No sound between these times, or off\n  \"quiet_hours\": \"22:00-07:00\",\n\n  \"marcel\": {\n    // What your assistant is called\n    \"name\": \"Marcel\",\n\n    // How your assistant talks to you: plain, warm, playful or own\n    \"tone\": \"warm\",\n\n    // How your assistant talks to you, in your own words; used when the tone is own\n    \"own_tone\": \"\",\n\n    // Which AI Marcel uses: auto, quick, normal, deep, or an exact model\n    \"model\": \"auto\"\n  }\n}\n",
   "settings": [
     {
       "key": "look",
@@ -65,7 +65,7 @@
     {
       "key": "marcel.tone",
       "name": "Tone",
-      "says": "How your assistant talks to you: plain, warm or playful",
+      "says": "How your assistant talks to you: plain, warm, playful or own",
       "value": "warm",
       "normal": "plain",
       "changed": true,
@@ -73,8 +73,22 @@
       "choices": [
         "plain",
         "warm",
-        "playful"
+        "playful",
+        "own"
       ],
+      "risks": [],
+      "fixed": false,
+      "about": null
+    },
+    {
+      "key": "marcel.own_tone",
+      "name": "In your own words",
+      "says": "How your assistant talks to you, in your own words; used when the tone is own",
+      "value": "",
+      "normal": "",
+      "changed": false,
+      "kind": "text",
+      "choices": null,
       "risks": [],
       "fixed": false,
       "about": null
