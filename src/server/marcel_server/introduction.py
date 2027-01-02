@@ -1,9 +1,10 @@
 """The first win (MAR-6): the member's own assistant introduces itself when they finish "Create your Marcel".
 
 Fixed words, written by the server with no model call: who it is with the two things to know about it (ADR-025),
-then one useful thing to do when there is one: a connection that is on to ask about, or else a pointer to Connections
-when the member can connect something there. With nothing to connect, or when nobody can tell, it says who it is and
-no more: the page it would point to might be empty. Written once, as the very first message of an empty conversation;
+then one useful thing to do: a connection that is on to ask about, or else a pointer to Connections when the member
+can connect something there. With nothing to connect, or when nobody can tell, it does not point to a page that might
+be empty. It always says once that its picture can be tapped, since nothing on the picture shows that: the look, name
+and tone behind it are there for everybody. Written once, as the very first message of an empty conversation;
 a conversation that has begun gets none.
 
 It is kept as a part of its own in a request, not as a reply of the model: the model's conversation then still starts
@@ -51,6 +52,10 @@ _NOTHING_CONNECTED = Said(
     'Om te beginnen: tik op je iPhone bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met alles '
     'wat je daar verbindt.',
 )
+_TAP_MY_PICTURE = Said(
+    'On your iPhone, tap my picture at the top to change how I look and talk.',
+    'Tik op je iPhone bovenaan op mijn afbeelding om te veranderen hoe ik eruitzie en praat.',
+)
 _CONNECTED = Said(
     '{connected} is connected already, so you can ask me about it right away.',
     '{connected} is al verbonden, dus je kunt me er meteen iets over vragen.',
@@ -61,11 +66,11 @@ def words(name: str, connected: str | None, language: Language = ENGLISH, *, can
     """Its words, in the assistant's own name, in the member's language (MAR-250). `connected`: the name of a
     connection that is on, if there is one. `can_connect`: the member is offered a connection they can put on."""
     who = _WHO.in_(language).replace('{name}', name)
+    tap = _TAP_MY_PICTURE.in_(language)
     if connected is not None:
-        return f'{who}\n{_CONNECTED.in_(language).replace("{connected}", connected)}'
-    if can_connect:
-        return f'{who}\n{_NOTHING_CONNECTED.in_(language)}'
-    return who
+        return f'{who}\n{_CONNECTED.in_(language).replace("{connected}", connected)}\n{tap}'
+    # The pointer to Connections says where the picture is already.
+    return f'{who}\n{_NOTHING_CONNECTED.in_(language) if can_connect else tap}'
 
 
 async def introduce(conversations: MemberConversations, member_id: str, text: str) -> ConversationEntry | None:

@@ -20,7 +20,11 @@ ANN = {'Authorization': 'Bearer ann-app-token'}
 BEN = {'Authorization': 'Bearer ben-app-token'}
 
 WHO = "Hi, I'm Marcel, your own assistant. I remember what you tell me, and I ask before I change anything for you."
-"""All it says when the family has nothing to connect, or nobody can tell: no pointer to a page that may be empty."""
+TAP = 'On your iPhone, tap my picture at the top to change how I look and talk.'
+"""What is behind its picture for everybody. Nothing on the picture shows that it can be tapped, so it says so once."""
+
+NOTHING_TO_CONNECT = f'{WHO}\n{TAP}'
+"""When the family has nothing to connect, or nobody can tell: no pointer to a page that may be empty."""
 
 NOTHING_CONNECTED = (
     f'{WHO}\n'
@@ -50,7 +54,7 @@ def test_finishing_create_your_marcel_starts_the_conversation_with_the_assistant
     assert response.json() == shown
     assert shown['role'] == 'assistant'
     # A family without a connection service: nothing to point to, so one line.
-    assert shown['content'] == WHO
+    assert shown['content'] == NOTHING_TO_CONNECT
 
 
 def test_the_app_is_given_the_moment_it_was_said_with_its_time_zone(marcel: AppDriver) -> None:
@@ -135,7 +139,7 @@ def test_the_introduction_stays_the_first_message_on_every_load(marcel: AppDrive
 
     first, *_ = _messages(marcel)
 
-    assert first['content'] == WHO
+    assert first['content'] == NOTHING_TO_CONNECT
 
 
 # With a connection service
@@ -186,11 +190,12 @@ def test_with_a_connection_on_it_offers_that_one(marcel_with_a_kit: AppDriver, l
     _introduce(marcel_with_a_kit)
 
     [shown] = _messages(marcel_with_a_kit)
-    first, second = str(shown['content']).splitlines()
+    first, second, third = str(shown['content']).splitlines()
     assert first == (
         "Hi, I'm Marcel, your own assistant. I remember what you tell me, and I ask before I change anything for you."
     )
     assert second == 'Family calendar is connected already, so you can ask me about it right away.'
+    assert third == TAP
 
 
 def test_the_service_is_asked_for_the_connections_of_this_member_in_their_role(
@@ -213,7 +218,7 @@ def test_a_connection_named_in_a_refusal_is_not_offered(marcel_with_a_kit: AppDr
     _introduce(marcel_with_a_kit)
 
     [shown] = _messages(marcel_with_a_kit)
-    assert shown['content'] == WHO
+    assert shown['content'] == NOTHING_TO_CONNECT
 
 
 @pytest.mark.parametrize(
@@ -257,7 +262,7 @@ def test_with_nothing_to_connect_or_an_answer_it_cannot_read_it_does_not_point_t
     _introduce(marcel_with_a_kit)
 
     [shown] = _messages(marcel_with_a_kit)
-    assert shown['content'] == WHO
+    assert shown['content'] == NOTHING_TO_CONNECT
 
 
 def test_a_service_that_does_not_answer_still_gets_the_member_their_introduction_without_the_pointer(
@@ -267,7 +272,7 @@ def test_a_service_that_does_not_answer_still_gets_the_member_their_introduction
 
     assert _introduce(marcel_with_a_kit).status_code == 201
     [shown] = _messages(marcel_with_a_kit)
-    assert shown['content'] == WHO
+    assert shown['content'] == NOTHING_TO_CONNECT
 
 
 def test_the_pointer_to_connections_is_in_the_members_language(marcel_with_a_kit: AppDriver, listing: Listing) -> None:
@@ -281,6 +286,8 @@ def test_the_pointer_to_connections_is_in_the_members_language(marcel_with_a_kit
         'Om te beginnen: tik op je iPhone bovenaan op mijn afbeelding en open Verbindingen, dan kan ik helpen met '
         'alles wat je daar verbindt.'
     )
+    # It names the picture once: the pointer says where it is already.
+    assert response.json()['content'].count('afbeelding') == 1
 
 
 def test_a_member_with_another_name_for_their_assistant_is_introduced_by_it(marcel: AppDriver) -> None:
